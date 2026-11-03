@@ -9,7 +9,7 @@ import {
 } from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
 import { CustomFieldValuesEditor } from '@booking-core/custom-fields';
-import { Button } from '@booking-core/ui';
+import { Button, Icon } from '@booking-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
@@ -105,6 +105,7 @@ export function BookingForm({
 				)}
 
 			<Button type='button' onClick={handleSubmit} disabled={createBooking.isPending}>
+				<Icon isLoading={createBooking.isPending} name='CalendarCheck' />
 				{createBooking.isPending ? 'Booking…' : 'Book this slot'}
 			</Button>
 		</div>

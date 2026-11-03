@@ -44,7 +44,10 @@ export function ErrorFallback({
 					<CardDescription>{getErrorMessage(error)}</CardDescription>
 				</CardHeader>
 				<CardFooter className='justify-center'>
-					<Button onClick={onRetry}>{retryLabel}</Button>
+					<Button onClick={onRetry}>
+						<Icon name='RotateCw' />
+						{retryLabel}
+					</Button>
 				</CardFooter>
 			</Card>
 		</div>

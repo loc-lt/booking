@@ -123,6 +123,7 @@ export function BookingDetailsPanel({
 								onClick={() => setIsApproveOpen(true)}
 								type='button'
 							>
+								<Icon name='Check' />
 								{approveLabel}
 							</Button>
 						) : null}
@@ -134,6 +135,7 @@ export function BookingDetailsPanel({
 								type='button'
 								variant='outline'
 							>
+								<Icon name='X' />
 								{rejectLabel}
 							</Button>
 						) : null}

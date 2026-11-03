@@ -6,7 +6,7 @@ import {
 } from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
 import { BookingCard, BookingTimeline, isCheckInOpen } from '@booking-core/booking-ui';
-import { Button, ConfirmationModal } from '@booking-core/ui';
+import { Button, ConfirmationModal, Icon } from '@booking-core/ui';
 import { useState } from 'react';
 
 const CANCELLABLE_STATUSES = new Set(['awaiting_payment', 'pending_approval', 'confirmed']);
@@ -74,6 +74,7 @@ export function BookingRow({
 									);
 								}}
 							>
+								<Icon name='LogIn' />
 								Check in
 							</Button>
 						)}
@@ -88,6 +89,7 @@ export function BookingRow({
 									setConfirmingCancel(true);
 								}}
 							>
+								<Icon name='Ban' />
 								Cancel
 							</Button>
 						)}

@@ -3,6 +3,7 @@ import {
 	Button,
 	Checkbox,
 	ClearableInput,
+	Icon,
 	Label,
 	Select,
 	SelectContent,
@@ -144,6 +145,7 @@ export function FieldDefinitionsEditor({
 							</Select>
 						</div>
 						<Button type='button' variant='ghost' onClick={() => removeField(index)}>
+							<Icon name='Trash' />
 							Remove
 						</Button>
 					</div>
@@ -187,6 +189,7 @@ export function FieldDefinitionsEditor({
 			))}
 
 			<Button type='button' variant='outline' onClick={addField}>
+				<Icon name='Plus' />
 				Add custom field
 			</Button>
 		</div>
@@ -278,11 +281,13 @@ function FieldOptionsEditor({
 						value={option.value}
 					/>
 					<Button type='button' variant='ghost' size='sm' onClick={() => removeOption(index)}>
+						<Icon name='Trash' />
 						Remove
 					</Button>
 				</div>
 			))}
 			<Button type='button' variant='outline' size='sm' onClick={addOption}>
+				<Icon name='Plus' />
 				Add option
 			</Button>
 		</div>

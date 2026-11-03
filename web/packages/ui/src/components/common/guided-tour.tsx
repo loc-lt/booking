@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 're
 import { createPortal } from 'react-dom';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../ui/card';
+import { Icon } from './icon';
 
 export type GuidedTourStep = {
 	content: ReactNode;
@@ -306,6 +307,7 @@ export function GuidedTour({
 				</CardContent>
 				<CardFooter className='justify-between'>
 					<Button onClick={handleSkip} type='button' variant='ghost'>
+						<Icon name='X' />
 						{skipLabel}
 					</Button>
 					<div className='flex items-center gap-2'>
@@ -314,10 +316,12 @@ export function GuidedTour({
 						</span>
 						{isFirstStep ? null : (
 							<Button onClick={handleBack} type='button' variant='outline'>
+								<Icon name='ChevronLeft' />
 								{backLabel}
 							</Button>
 						)}
 						<Button onClick={handleNext} ref={nextButtonRef} type='button'>
+							<Icon name={isLastStep ? 'Check' : 'ChevronRight'} />
 							{isLastStep ? finishLabel : nextLabel}
 						</Button>
 					</div>

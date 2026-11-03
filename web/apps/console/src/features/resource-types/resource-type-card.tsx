@@ -22,6 +22,7 @@ import {
 	CardHeader,
 	CardTitle,
 	ClearableInput,
+	Icon,
 	Label,
 	Skeleton,
 } from '@booking-core/ui';
@@ -130,6 +131,7 @@ export function ResourceTypeCard({ resourceType }: { resourceType: ResourceType 
 						<p className='text-sm font-medium'>Flow config</p>
 						{!editingFlowConfig && (
 							<Button type='button' size='sm' variant='outline' onClick={startEditingFlowConfig}>
+								<Icon name='Pencil' />
 								Edit flow config
 							</Button>
 						)}
@@ -161,6 +163,7 @@ export function ResourceTypeCard({ resourceType }: { resourceType: ResourceType 
 									onClick={handleSaveFlowConfig}
 									disabled={updateResourceType.isPending}
 								>
+									<Icon isLoading={updateResourceType.isPending} name='Check' />
 									{updateResourceType.isPending ? 'Saving…' : 'Save'}
 								</Button>
 								<Button
@@ -169,6 +172,7 @@ export function ResourceTypeCard({ resourceType }: { resourceType: ResourceType 
 									variant='ghost'
 									onClick={() => setEditingFlowConfig(false)}
 								>
+									<Icon name='X' />
 									Cancel
 								</Button>
 							</div>
@@ -237,6 +241,7 @@ export function ResourceTypeCard({ resourceType }: { resourceType: ResourceType 
 								onClick={handleCreate}
 								disabled={!label.trim() || createResource.isPending}
 							>
+								<Icon isLoading={createResource.isPending} name='Plus' />
 								{createResource.isPending ? 'Creating…' : 'Create resource'}
 							</Button>
 							<Button
@@ -247,12 +252,14 @@ export function ResourceTypeCard({ resourceType }: { resourceType: ResourceType 
 									resetForm();
 								}}
 							>
+								<Icon name='X' />
 								Cancel
 							</Button>
 						</div>
 					</div>
 				) : (
 					<Button type='button' variant='outline' onClick={() => setAdding(true)}>
+						<Icon name='Plus' />
 						Add resource
 					</Button>
 				)}

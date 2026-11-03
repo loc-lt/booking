@@ -58,6 +58,7 @@ The query client disables `refetchOnWindowFocus` and retries, and treats a query
 - Every denial shows its reason from the rule trace.
 - Every screen handles loading, empty and error states.
 - Every new screen adds its tracking events in the same merge request ([analytics.md](analytics.md)).
+- Every `Button` carries an icon (`Icon` from `@booking-core/ui`, leading the label) matching its action — reuse the icon already used for that action elsewhere (e.g. `Check`/`X` for approve/reject, `Plus` for add/create, `Trash` for remove/delete, `Ban` for cancel) rather than picking a new one. Exceptions: a button that is already icon-only (`IconButton`, an avatar trigger, a `size='icon*'` button), and a grid of data-selection buttons standing in for cells (calendar days, availability slots).
 
 ## Mocks
 

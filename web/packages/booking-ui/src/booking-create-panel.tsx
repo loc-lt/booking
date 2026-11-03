@@ -202,6 +202,7 @@ export function BookingCreatePanel({
 			{error}
 
 			<Button disabled={isSubmitting} onClick={handleSubmit} type='button'>
+				<Icon isLoading={isSubmitting} name='CalendarCheck' />
 				{isSubmitting ? submittingLabel : submitLabel}
 			</Button>
 		</div>

@@ -14,6 +14,7 @@ import {
 	CardHeader,
 	CardTitle,
 	ClearableInput,
+	Icon,
 	Label,
 } from '@booking-core/ui';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -168,6 +169,7 @@ export function CreateResourceTypeForm() {
 					)}
 
 					<Button type='submit' disabled={isSubmitting || createResourceType.isPending}>
+						<Icon isLoading={createResourceType.isPending} name='Plus' />
 						{createResourceType.isPending ? 'Creating…' : 'Create resource type'}
 					</Button>
 				</form>

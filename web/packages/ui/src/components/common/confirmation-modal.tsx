@@ -68,6 +68,7 @@ export function ConfirmationModal({
 			type='button'
 			variant='outline'
 		>
+			<Icon name='X' />
 			{cancelLabel}
 		</Button>
 	);

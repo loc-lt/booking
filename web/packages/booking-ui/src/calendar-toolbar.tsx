@@ -53,6 +53,7 @@ export function CalendarToolbar({
 					<Icon name='ChevronLeft' />
 				</Button>
 				<Button onClick={onToday} variant='outline'>
+					<Icon name='Calendar' />
 					{todayLabel}
 				</Button>
 				<Button aria-label={nextLabel} onClick={onNext} size='icon' variant='outline'>

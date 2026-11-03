@@ -5,7 +5,7 @@ import {
 	useRejectBooking,
 } from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
-import { Button, ClearableInput, ConfirmationModal, IconButton } from '@booking-core/ui';
+import { Button, ClearableInput, ConfirmationModal, Icon, IconButton } from '@booking-core/ui';
 import { useState } from 'react';
 
 export function BookingActionsCell({
@@ -63,6 +63,7 @@ export function BookingActionsCell({
 							size='sm'
 							type='button'
 						>
+							<Icon name='Check' />
 							Approve
 						</Button>
 						<Button
@@ -72,6 +73,7 @@ export function BookingActionsCell({
 							type='button'
 							variant='outline'
 						>
+							<Icon name='X' />
 							Reject
 						</Button>
 					</>
