@@ -180,14 +180,18 @@ export function DateTimePicker({
 				placeholder={placeholder}
 				value={value}
 			/>
-			{/* `w-auto` (not the popover default `w-72`) so the popover shrinks to
-			 * the calendar's own natural width instead of leaving empty space to
-			 * its right. `collisionAvoidance={{ side: 'none' }}` keeps it below
-			 * the trigger always — like `DatePicker` — instead of flipping to a
-			 * side when there isn't room below; this popup is taller (calendar
-			 * + time row), so it hit that flip more easily. */}
+			{/* `w-auto` (not the popover default `w-72`) so the popover sizes to
+			 * its widest child instead of leaving empty space to the calendar's
+			 * right — the three time selects are usually that widest child, so
+			 * `Calendar`'s `fullWidth` stretches its day columns to match rather
+			 * than staying at its own `w-fit` content width. `collisionAvoidance={{
+			 * side: 'none' }}` keeps it below the trigger always — like
+			 * `DatePicker` — instead of flipping to a side when there isn't room
+			 * below; this popup is taller (calendar + time row), so it hit that
+			 * flip more easily. */}
 			<PopoverContent className='w-auto p-3' collisionAvoidance={{ side: 'none' }}>
 				<Calendar
+					fullWidth
 					locale={locale}
 					mode='single'
 					month={month}

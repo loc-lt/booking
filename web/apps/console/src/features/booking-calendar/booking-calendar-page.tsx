@@ -139,6 +139,7 @@ export function BookingCalendarPage() {
 				<Card>
 					<CardContent className='px-2'>
 						<Calendar
+							fullWidth
 							mode='single'
 							month={toLocalDate(referenceDate)}
 							onMonthChange={(date) => setReferenceDate(toDateKey(date))}

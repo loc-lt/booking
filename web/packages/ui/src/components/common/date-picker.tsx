@@ -95,11 +95,14 @@ export function DatePicker({
 				placeholder={placeholder}
 				value={value}
 			/>
-			{/* `w-auto` (not the popover default `w-72`) so the popover shrinks to
-			 * the calendar's own natural width instead of leaving empty space
-			 * once there's no time-input row to fill the extra space. */}
+			{/* `w-auto` (not the popover default `w-72`) so the popover sizes to
+			 * its content instead of leaving empty space to the calendar's
+			 * right. `fullWidth` stretches the day columns to match that content
+			 * width (currently just the `Apply` row) rather than the calendar's
+			 * own `w-fit` size, for consistency with `DateTimePicker`. */}
 			<PopoverContent className='w-auto p-3'>
 				<Calendar
+					fullWidth
 					locale={locale}
 					mode='single'
 					month={month}
