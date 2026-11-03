@@ -168,3 +168,4 @@ export {
 	TableRow,
 } from './components/ui/table';
 export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './components/ui/tooltip';
+export { useIsMobile } from './hooks/use-mobile';

@@ -29,10 +29,15 @@ import {
 	CardTitle,
 	Icon,
 	Skeleton,
+	useIsMobile,
 } from '@booking-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { auth } from '@/auth';
+
+/** Matches the page's `lg:` breakpoint, so the stacked layout and the Day-only
+ * view restriction always switch together. */
+const MOBILE_BREAKPOINT = 1024;
 
 type Panel = { mode: 'create'; range: TimeRange } | { mode: 'details'; booking: Booking } | null;
 
@@ -76,6 +81,16 @@ export function BookingCalendarPage() {
 		handleNavigate,
 		handleToday,
 	} = useBookingCalendarNavigation({ onNavigate: clearSelection });
+
+	const isMobile = useIsMobile(MOBILE_BREAKPOINT);
+
+	// Week needs more width than a phone has, and Month's day cells are too
+	// cramped to read on a small screen — mobile sticks to Day only.
+	useEffect(() => {
+		if (isMobile && viewMode !== 'day') {
+			handleViewModeChange('day');
+		}
+	}, [isMobile, viewMode, handleViewModeChange]);
 
 	const resourceTypesQuery = useListResourceTypes();
 	const resourceTypes = resourceTypesQuery.data?.data ?? [];
@@ -191,8 +206,8 @@ export function BookingCalendarPage() {
 	);
 
 	return (
-		<div className='flex h-[calc(100svh-6rem)] w-full flex-col gap-4 overflow-hidden p-6 lg:flex-row'>
-			<div className='flex max-h-[45vh] w-full shrink-0 flex-col gap-4 overflow-y-auto lg:h-full lg:max-h-none lg:min-h-0 lg:w-72'>
+		<div className='flex w-full flex-col gap-4 p-6 lg:h-[calc(100svh-6rem)] lg:flex-row lg:overflow-hidden'>
+			<div className='flex w-full shrink-0 flex-col gap-4 lg:h-full lg:min-h-0 lg:w-72 lg:overflow-y-auto'>
 				<Card className='shrink-0 lg:h-[30%]'>
 					<CardHeader className='shrink-0'>
 						<CardTitle>Resource type</CardTitle>
@@ -232,10 +247,11 @@ export function BookingCalendarPage() {
 				</Card>
 			</div>
 
-			<div className='flex min-h-0 min-w-0 flex-1 flex-col'>
+			<div className='order-3 flex min-h-0 min-w-0 flex-1 flex-col lg:order-none'>
 				<Card className='min-h-0 flex-1'>
 					<CardHeader className='shrink-0'>
 						<CalendarToolbar
+							availableViewModes={isMobile ? ['day'] : undefined}
 							onNext={() => handleNavigate(1)}
 							onPrevious={() => handleNavigate(-1)}
 							onToday={handleToday}
@@ -275,8 +291,8 @@ export function BookingCalendarPage() {
 				</Card>
 			</div>
 
-			<div className='flex max-h-[45vh] w-full shrink-0 flex-col gap-4 overflow-y-auto lg:h-full lg:max-h-none lg:w-80'>
-				<Card className='shrink-0'>
+			<div className='contents lg:flex lg:h-full lg:w-80 lg:shrink-0 lg:flex-col lg:gap-4 lg:overflow-y-auto'>
+				<Card className='order-2 shrink-0 lg:order-none'>
 					<CardContent className='px-2'>
 						<Calendar
 							fullWidth
@@ -290,7 +306,7 @@ export function BookingCalendarPage() {
 					</CardContent>
 				</Card>
 
-				<Card className='shrink-0'>
+				<Card className='order-4 shrink-0 lg:order-none'>
 					<CardContent>
 						{panel?.mode === 'create' ? (
 							<BookingCreatePanel

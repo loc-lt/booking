@@ -61,6 +61,7 @@ const MINUTES_PER_DAY = 24 * 60;
 const NOW_REFRESH_INTERVAL_MS = 60_000;
 // Half the resize handle's own height (`h-5` = 20px), so it centers on the block's border.
 const RESIZE_HANDLE_HALF_HEIGHT_PX = 10;
+const MIN_DAY_COLUMN_WIDTH_PX = 80;
 
 function toLocalDate(date: string): Date {
 	const [year, month, day] = date.split('-').map(Number);
@@ -553,6 +554,9 @@ export function BookingTimeGrid({
 
 	const today = toDateKey(now);
 	const gridTemplateColumns = { gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` };
+	// Only Week view's multiple columns need a scroll floor — Day view's single
+	// column should just fill whatever width it's given, phone included.
+	const minContentWidth = { minWidth: days.length * MIN_DAY_COLUMN_WIDTH_PX };
 	const showNowIndicator = days.includes(today);
 	const nowTopPx = ((now.getHours() * 60 + now.getMinutes()) / 60) * hourHeightPx;
 
@@ -649,7 +653,7 @@ export function BookingTimeGrid({
 
 	return (
 		<div className='flex min-h-0 flex-1 flex-col overflow-x-auto'>
-			<div className='flex min-h-0 min-w-[560px] flex-1 flex-col'>
+			<div className='flex min-h-0 flex-1 flex-col' style={minContentWidth}>
 				<div className='flex shrink-0'>
 					<div className='w-14 shrink-0' />
 					<div className='grid flex-1' style={gridTemplateColumns}>

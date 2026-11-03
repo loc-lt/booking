@@ -5,6 +5,7 @@ import {
 	useListBookings,
 	useListResources,
 } from '@booking-core/api-client';
+import { keepPreviousData } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { getQueryRange, groupBookingsByDay } from './booking-calendar-range';
 import { isBlockingBooking } from './booking-occupancy';
@@ -28,7 +29,11 @@ export function useBookingCalendarData(
 	const { from, to } = getQueryRange(referenceDate, viewMode);
 	const bookingsParams = { resourceId, from, to };
 	const bookingsQuery = useListBookings(bookingsParams, {
-		query: { enabled: !!resourceId, queryKey: getListBookingsQueryKey(bookingsParams) },
+		query: {
+			enabled: !!resourceId,
+			placeholderData: keepPreviousData,
+			queryKey: getListBookingsQueryKey(bookingsParams),
+		},
 	});
 	// Cancelled/rejected/expired/no-show bookings left their slot free — a new
 	// booking can occupy the same range, so showing both would overlap on the

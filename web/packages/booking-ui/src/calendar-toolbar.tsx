@@ -22,6 +22,8 @@ export interface CalendarToolbarProps {
 	onViewModeChange: (viewMode: CalendarViewMode) => void;
 	/** Overrides one or more of the default "Day" / "Week" / "Month" labels. */
 	viewModeLabels?: Partial<Record<CalendarViewMode, string>>;
+	/** Restricts which view modes the picker offers. Defaults to all of Day/Week/Month. */
+	availableViewModes?: CalendarViewMode[];
 	todayLabel?: string;
 	previousLabel?: string;
 	nextLabel?: string;
@@ -41,6 +43,7 @@ export function CalendarToolbar({
 	viewMode,
 	onViewModeChange,
 	viewModeLabels,
+	availableViewModes = VIEW_MODES,
 	todayLabel = 'Today',
 	previousLabel = 'Previous',
 	nextLabel = 'Next',
@@ -59,25 +62,27 @@ export function CalendarToolbar({
 				<Button aria-label={nextLabel} onClick={onNext} size='icon' variant='outline'>
 					<Icon name='ChevronRight' />
 				</Button>
-				<Select
-					items={VIEW_MODES.map((mode) => ({
-						value: mode,
-						label: viewModeLabels?.[mode] ?? DEFAULT_VIEW_MODE_LABELS[mode],
-					}))}
-					onValueChange={(value) => onViewModeChange(value as CalendarViewMode)}
-					value={viewMode}
-				>
-					<SelectTrigger aria-label='View' className='w-28'>
-						<SelectValue />
-					</SelectTrigger>
-					<SelectContent>
-						{VIEW_MODES.map((mode) => (
-							<SelectItem key={mode} value={mode}>
-								{viewModeLabels?.[mode] ?? DEFAULT_VIEW_MODE_LABELS[mode]}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
+				{availableViewModes.length > 1 && (
+					<Select
+						items={availableViewModes.map((mode) => ({
+							value: mode,
+							label: viewModeLabels?.[mode] ?? DEFAULT_VIEW_MODE_LABELS[mode],
+						}))}
+						onValueChange={(value) => onViewModeChange(value as CalendarViewMode)}
+						value={viewMode}
+					>
+						<SelectTrigger aria-label='View' className='w-28'>
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{availableViewModes.map((mode) => (
+								<SelectItem key={mode} value={mode}>
+									{viewModeLabels?.[mode] ?? DEFAULT_VIEW_MODE_LABELS[mode]}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				)}
 			</div>
 		</div>
 	);
