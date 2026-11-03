@@ -5,26 +5,25 @@ import {
 	useRejectBooking,
 } from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
-import { BookingCard } from '@booking-core/booking-ui';
-import { Button, ClearableInput, ConfirmationModal } from '@booking-core/ui';
+import { Button, ClearableInput, ConfirmationModal, IconButton } from '@booking-core/ui';
 import { useState } from 'react';
 
-export function ApprovalRow({
+export function BookingActionsCell({
 	booking,
-	resourceLabel,
-	resourceTypeLabel,
 	onChanged,
+	onView,
 }: {
 	booking: Booking;
-	resourceLabel: string;
-	resourceTypeLabel?: string;
 	onChanged: () => void;
+	onView: () => void;
 }) {
+	const [approving, setApproving] = useState(false);
 	const [rejecting, setRejecting] = useState(false);
 	const [reason, setReason] = useState('');
 	const approveBooking = useApproveBooking();
 	const rejectBooking = useRejectBooking();
 	const error = approveBooking.error ?? rejectBooking.error;
+	const needsApproval = booking.status === 'pending_approval';
 
 	function handleApprove() {
 		approveBooking.mutate(
@@ -32,6 +31,7 @@ export function ApprovalRow({
 			{
 				onSuccess: () => {
 					trackEvent('booking_approved', { resourceTypeId: booking.resourceTypeId });
+					setApproving(false);
 					onChanged();
 				},
 			},
@@ -53,34 +53,49 @@ export function ApprovalRow({
 	}
 
 	return (
-		<div className='flex flex-col gap-2'>
-			<BookingCard
-				booking={booking}
-				resourceLabel={
-					resourceTypeLabel ? `${resourceLabel} · ${resourceTypeLabel}` : resourceLabel
-				}
-				actions={
-					<div className='flex gap-2'>
+		<div className='flex flex-col items-end gap-1'>
+			<div className='flex items-center justify-end gap-1'>
+				{needsApproval && (
+					<>
 						<Button
-							type='button'
-							size='sm'
 							disabled={approveBooking.isPending}
-							onClick={handleApprove}
+							onClick={() => setApproving(true)}
+							size='sm'
+							type='button'
 						>
 							Approve
 						</Button>
 						<Button
-							type='button'
-							size='sm'
-							variant='ghost'
 							disabled={rejectBooking.isPending}
 							onClick={() => setRejecting(true)}
+							size='sm'
+							type='button'
+							variant='outline'
 						>
 							Reject
 						</Button>
-					</div>
-				}
+					</>
+				)}
+				<IconButton icon='Eye' label='View details' onClick={onView} variant='ghost' />
+			</div>
+
+			{error && (
+				<p className='text-destructive text-xs'>
+					Couldn't update the booking ({error instanceof ApiError ? error.code : 'UNKNOWN_ERROR'}).
+				</p>
+			)}
+
+			<ConfirmationModal
+				cancelLabel='Cancel'
+				confirmLabel='Approve'
+				description='This confirms the booking for the member.'
+				isConfirming={approveBooking.isPending}
+				onConfirm={handleApprove}
+				onOpenChange={setApproving}
+				open={approving}
+				title='Approve booking'
 			/>
+
 			<ConfirmationModal
 				cancelLabel='Cancel'
 				confirmDisabled={!reason.trim()}
@@ -100,11 +115,6 @@ export function ApprovalRow({
 					value={reason}
 				/>
 			</ConfirmationModal>
-			{error && (
-				<p className='text-destructive pl-4 text-sm'>
-					Couldn't update the booking ({error instanceof ApiError ? error.code : 'UNKNOWN_ERROR'}).
-				</p>
-			)}
 		</div>
 	);
 }

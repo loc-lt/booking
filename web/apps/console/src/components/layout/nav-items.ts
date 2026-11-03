@@ -8,8 +8,8 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS: NavItem[] = [
-	{ icon: Boxes, label: 'Resource types', to: '/resource-types' },
+	{ icon: CalendarClock, label: 'Calendar', to: '/booking-calendar' },
 	{ icon: ClipboardCheck, label: 'Approvals', to: '/approvals' },
 	{ icon: CalendarDays, label: 'Bookings', to: '/bookings' },
-	{ icon: CalendarClock, label: 'Calendar', to: '/booking-calendar' },
+	{ icon: Boxes, label: 'Resource', to: '/resource-types' },
 ];

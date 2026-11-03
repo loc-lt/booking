@@ -34,6 +34,7 @@ export interface BookingDetailsPanelProps {
 	approveLabel?: string;
 	rejectLabel?: string;
 	rejectReasonPlaceholder?: string;
+	approveConfirmDescription?: ReactNode;
 }
 
 /** Read-only view of a booking, clicked from the grid or month overview — with status-appropriate actions. */
@@ -59,7 +60,9 @@ export function BookingDetailsPanel({
 	approveLabel = 'Approve',
 	rejectLabel = 'Reject',
 	rejectReasonPlaceholder = 'Reason shown to the member',
+	approveConfirmDescription = 'The member will be notified that their booking is confirmed.',
 }: BookingDetailsPanelProps) {
+	const [isApproveOpen, setIsApproveOpen] = useState(false);
 	const [isRejectOpen, setIsRejectOpen] = useState(false);
 	const [reason, setReason] = useState('');
 
@@ -71,6 +74,10 @@ export function BookingDetailsPanel({
 			booking.status === 'confirmed');
 	const canApprove = !!onApprove && booking.status === 'pending_approval';
 	const canReject = !!onReject && booking.status === 'pending_approval';
+
+	const handleApprove = () => {
+		onApprove?.();
+	};
 
 	const handleReject = () => {
 		onReject?.(reason);
@@ -107,20 +114,30 @@ export function BookingDetailsPanel({
 			{error}
 
 			<div className='flex flex-col gap-2'>
-				{canApprove ? (
-					<Button disabled={isApproving} onClick={onApprove} type='button'>
-						{approveLabel}
-					</Button>
-				) : null}
-				{canReject ? (
-					<Button
-						disabled={isRejecting}
-						onClick={() => setIsRejectOpen(true)}
-						type='button'
-						variant='ghost'
-					>
-						{rejectLabel}
-					</Button>
+				{canApprove || canReject ? (
+					<div className='flex gap-2'>
+						{canApprove ? (
+							<Button
+								className='flex-1'
+								disabled={isApproving}
+								onClick={() => setIsApproveOpen(true)}
+								type='button'
+							>
+								{approveLabel}
+							</Button>
+						) : null}
+						{canReject ? (
+							<Button
+								className='flex-1'
+								disabled={isRejecting}
+								onClick={() => setIsRejectOpen(true)}
+								type='button'
+								variant='outline'
+							>
+								{rejectLabel}
+							</Button>
+						) : null}
+					</div>
 				) : null}
 				{canCheckIn ? (
 					<Button disabled={isCheckingIn} onClick={onCheckIn} type='button'>
@@ -135,6 +152,17 @@ export function BookingDetailsPanel({
 					</Button>
 				) : null}
 			</div>
+
+			<ConfirmationModal
+				cancelLabel='Cancel'
+				confirmLabel={approveLabel}
+				description={approveConfirmDescription}
+				isConfirming={isApproving}
+				onConfirm={handleApprove}
+				onOpenChange={setIsApproveOpen}
+				open={isApproveOpen}
+				title='Approve booking'
+			/>
 
 			<ConfirmationModal
 				cancelLabel='Cancel'
