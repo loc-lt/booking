@@ -38,8 +38,8 @@ export function ApprovalsPage() {
 	}
 
 	return (
-		<div className='flex flex-col gap-4 p-6 lg:h-[calc(100svh-5.5rem)] lg:flex-row'>
-			<div className='flex w-full shrink-0 flex-col gap-2 lg:w-96'>
+		<div className='flex flex-col gap-4 lg:h-[calc(100svh-6rem)] lg:flex-row'>
+			<div className='flex w-full shrink-0 flex-col gap-4 lg:w-96'>
 				<h1 className='px-1 text-xl font-semibold'>Approvals</h1>
 
 				{bookingsQuery.error && (

@@ -9,7 +9,7 @@ export interface PageContainerProps {
 /** Standard content wrapper for a page rendered inside `AppShell`. */
 export function PageContainer({ children, className }: PageContainerProps) {
 	return (
-		<main className={cn('bg-background min-h-[calc(100svh-4rem)] min-w-0 p-3', className)}>
+		<main className={cn('bg-background min-h-[calc(100svh-4rem)] min-w-0 p-4', className)}>
 			{children}
 		</main>
 	);
