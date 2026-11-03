@@ -3,6 +3,7 @@ import {
 	getListBookingsQueryKey,
 	useCancelBooking,
 	useCreateBooking,
+	useListResourceTypes,
 } from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
 import {
@@ -12,20 +13,30 @@ import {
 	BookingTimeGrid,
 	CalendarToolbar,
 	getErrorCode,
-	ResourceSelect,
+	ResourceCardList,
+	ResourceTypeCardList,
 	type TimeRange,
 	toDateKey,
 	toLocalDate,
 	useBookingCalendarNavigation,
 } from '@booking-core/booking-ui';
-import { Calendar, Card, CardContent, CardHeader, Icon, Skeleton } from '@booking-core/ui';
+import { isResourceScoped } from '@booking-core/custom-fields';
+import {
+	Calendar,
+	Card,
+	CardContent,
+	CardHeader,
+	CardTitle,
+	Icon,
+	Skeleton,
+} from '@booking-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { auth } from '@/auth';
 
 type Panel = { mode: 'create'; range: TimeRange } | { mode: 'details'; booking: Booking } | null;
 
-/** Member calendar — pick a resource, see every booking on it by Day/Week/Month, book a free slot by dragging on the grid, and cancel a booking of your own. */
+/** Member calendar — pick a resource type then a resource, see every booking on it by Day/Week/Month, book a free slot by dragging on the grid, and cancel a booking of your own. */
 export function BookingCalendarPage() {
 	const [panel, setPanel] = useState<Panel>(null);
 	// The grid's highlight tracks this separately from `panel.range` (which only
@@ -65,6 +76,32 @@ export function BookingCalendarPage() {
 		handleNavigate,
 		handleToday,
 	} = useBookingCalendarNavigation({ onNavigate: clearSelection });
+
+	const resourceTypesQuery = useListResourceTypes();
+	const resourceTypes = resourceTypesQuery.data?.data ?? [];
+	const [selectedResourceTypeId, setSelectedResourceTypeId] = useState<string>();
+
+	// Pick the first resource type once the list loads, if nothing's selected yet —
+	// same reasoning as the resource auto-select in useBookingCalendarNavigation.
+	useEffect(() => {
+		if (!selectedResourceTypeId && resourceTypes.length > 0) {
+			setSelectedResourceTypeId(resourceTypes[0]?.id);
+		}
+	}, [resourceTypes, selectedResourceTypeId]);
+
+	const resourcesOfSelectedType = resources.filter(
+		(resource) => resource.resourceTypeId === selectedResourceTypeId,
+	);
+	const selectedResourceType = resourceTypes.find((type) => type.id === selectedResourceTypeId);
+	const resourceScopedFields = selectedResourceType?.fields.filter(isResourceScoped) ?? [];
+
+	// Resolves `reference`-type custom field values regardless of which type is selected.
+	const referenceOptions: Record<string, { value: string; label: string }[]> = {};
+	for (const resource of resources) {
+		const existing = referenceOptions[resource.resourceTypeId] ?? [];
+		existing.push({ value: resource.id, label: resource.label });
+		referenceOptions[resource.resourceTypeId] = existing;
+	}
 
 	const queryClient = useQueryClient();
 	const createBooking = useCreateBooking();
@@ -144,25 +181,52 @@ export function BookingCalendarPage() {
 
 	const isOwnBooking = (booking: Booking) => booking.memberId === auth.currentMemberId();
 
-	return (
-		<div className='flex flex-col gap-4 p-6 lg:h-[calc(100vh-3rem)] lg:flex-row'>
-			<div className='flex w-full shrink-0 flex-col gap-4 lg:w-56'>
-				<ResourceSelect
-					disabled={resources.length === 0}
-					onValueChange={handleResourceChange}
-					placeholder='Select a resource'
-					resources={resources}
-					value={selectedResourceId}
-				/>
+	const gridTitle = selectedResource ? (
+		<>
+			{selectedResource.label}
+			<span className='text-muted-foreground ml-2 text-base font-normal'>{toolbarTitle}</span>
+		</>
+	) : (
+		toolbarTitle
+	);
 
-				<Card>
-					<CardContent className='px-2'>
-						<Calendar
-							mode='single'
-							month={toLocalDate(referenceDate)}
-							onMonthChange={(date) => setReferenceDate(toDateKey(date))}
-							onSelect={(date) => date && setReferenceDate(toDateKey(date))}
-							selected={toLocalDate(referenceDate)}
+	return (
+		<div className='flex h-[calc(100svh-6rem)] w-full flex-col gap-4 overflow-hidden p-6 lg:flex-row'>
+			<div className='flex max-h-[45vh] w-full shrink-0 flex-col gap-4 overflow-y-auto lg:h-full lg:max-h-none lg:min-h-0 lg:w-72'>
+				<Card className='shrink-0 lg:h-[30%]'>
+					<CardHeader className='shrink-0'>
+						<CardTitle>Resource type</CardTitle>
+					</CardHeader>
+					<CardContent className='lg:min-h-0 lg:flex-1 lg:overflow-y-auto'>
+						{resourceTypesQuery.isPending ? (
+							<Skeleton className='h-24 w-full' />
+						) : resourceTypesQuery.error ? (
+							<p className='text-destructive text-sm'>
+								Couldn't load resource types ({getErrorCode(resourceTypesQuery.error)}).
+							</p>
+						) : (
+							<ResourceTypeCardList
+								onValueChange={setSelectedResourceTypeId}
+								resourceTypes={resourceTypes}
+								resources={resources}
+								value={selectedResourceTypeId}
+							/>
+						)}
+					</CardContent>
+				</Card>
+
+				<Card className='shrink-0 lg:min-h-0 lg:flex-1'>
+					<CardHeader className='shrink-0'>
+						<CardTitle>Resource</CardTitle>
+					</CardHeader>
+					<CardContent className='lg:min-h-0 lg:flex-1 lg:overflow-y-auto'>
+						<ResourceCardList
+							disabled={resourcesOfSelectedType.length === 0}
+							fields={resourceScopedFields}
+							onValueChange={handleResourceChange}
+							referenceOptions={referenceOptions}
+							resources={resourcesOfSelectedType}
+							value={selectedResourceId}
 						/>
 					</CardContent>
 				</Card>
@@ -176,7 +240,7 @@ export function BookingCalendarPage() {
 							onPrevious={() => handleNavigate(-1)}
 							onToday={handleToday}
 							onViewModeChange={handleViewModeChange}
-							title={toolbarTitle}
+							title={gridTitle}
 							viewMode={viewMode}
 						/>
 					</CardHeader>
@@ -211,8 +275,22 @@ export function BookingCalendarPage() {
 				</Card>
 			</div>
 
-			<div className='w-full shrink-0 lg:w-80'>
-				<Card>
+			<div className='flex max-h-[45vh] w-full shrink-0 flex-col gap-4 overflow-y-auto lg:h-full lg:max-h-none lg:w-80'>
+				<Card className='shrink-0'>
+					<CardContent className='px-2'>
+						<Calendar
+							fullWidth
+							highlightCurrentWeek
+							mode='single'
+							month={toLocalDate(referenceDate)}
+							onMonthChange={(date) => setReferenceDate(toDateKey(date))}
+							onSelect={(date) => date && setReferenceDate(toDateKey(date))}
+							selected={toLocalDate(referenceDate)}
+						/>
+					</CardContent>
+				</Card>
+
+				<Card className='shrink-0'>
 					<CardContent>
 						{panel?.mode === 'create' ? (
 							<BookingCreatePanel
