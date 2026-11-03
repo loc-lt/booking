@@ -1,14 +1,15 @@
-import type { KeyboardEvent } from 'react';
 import { useMemo, useState } from 'react';
 import type { Locale } from 'react-day-picker';
 import { enUS } from 'react-day-picker/locale';
 import { Button } from '../ui/button';
 import { Calendar } from '../ui/calendar';
-import { Input } from '../ui/input';
 import { Popover, PopoverContent } from '../ui/popover';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { CalendarPickerTrigger } from './calendar-picker-trigger';
 import { buildCalendarDate, formatCalendarDate, padNumber } from './calendar-picker-utils';
 import { Icon } from './icon';
+
+type Period = 'AM' | 'PM';
 
 type Props = {
 	className?: string;
@@ -23,9 +24,9 @@ type Props = {
 	/** Defaults to `"Minute"`. */
 	minuteLabel?: string;
 	onValueChange: (value: string) => void;
+	/** Defaults to `"Period"`. */
+	periodLabel?: string;
 	placeholder?: string;
-	/** Defaults to `"Second"`. */
-	secondLabel?: string;
 	submitLabel: string;
 	/** Defaults to `"Time"`. */
 	timeLabel?: string;
@@ -33,6 +34,10 @@ type Props = {
 };
 
 const DATE_TIME_PATTERN = /^(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?$/;
+
+const HOURS = Array.from({ length: 12 }, (_, index) => padNumber(index + 1));
+const MINUTES = Array.from({ length: 60 }, (_, index) => padNumber(index));
+const PERIODS: Period[] = ['AM', 'PM'];
 
 function normalizeTime(value: string) {
 	const [hour = '00', minute = '00', second = '00'] = value.split(':');
@@ -61,13 +66,27 @@ function getTimeFromValue(value: string, defaultTime: string) {
 	return normalizeTime([match[4] ?? '00', match[5] ?? '00', match[6] ?? '00'].join(':'));
 }
 
+/** Converts a 24-hour `0-23` hour into the 12-hour hour + AM/PM period the time row displays. */
+function to12Hour(hour24: number): { hour: string; period: Period } {
+	const period: Period = hour24 >= 12 ? 'PM' : 'AM';
+	const hour12 = hour24 % 12 || 12;
+
+	return { hour: padNumber(hour12), period };
+}
+
+/** Converts a 12-hour hour + AM/PM period back into the 24-hour `HH` the picker's value stores. */
+function to24Hour(hour12: string, period: Period) {
+	const hour = Number(hour12) % 12;
+
+	return padNumber(period === 'PM' ? hour + 12 : hour);
+}
+
 function getTimeParts(value: string, defaultTime: string) {
-	const [hour, minute, second] = getTimeFromValue(value, defaultTime).split(':');
+	const [hour, minute] = getTimeFromValue(value, defaultTime).split(':');
 
 	return {
-		hour,
+		...to12Hour(Number(hour)),
 		minute,
-		second,
 	};
 }
 
@@ -91,8 +110,8 @@ export function DateTimePicker({
 	locale = enUS,
 	minuteLabel = 'Minute',
 	onValueChange,
+	periodLabel = 'Period',
 	placeholder,
-	secondLabel = 'Second',
 	submitLabel,
 	timeLabel = 'Time',
 	value,
@@ -120,10 +139,7 @@ export function DateTimePicker({
 	};
 
 	const handleTimePartChange = (key: keyof typeof draftTime, nextValue: string) => {
-		setDraftTime((currentTime) => ({
-			...currentTime,
-			[key]: nextValue.replace(/\D/g, '').slice(0, 2),
-		}));
+		setDraftTime((currentTime) => ({ ...currentTime, [key]: nextValue }));
 	};
 
 	const handleApply = () => {
@@ -131,19 +147,10 @@ export function DateTimePicker({
 			return;
 		}
 
-		onValueChange(
-			`${formatCalendarDate(draftDate)} ${normalizeTime([draftTime.hour, draftTime.minute, draftTime.second].join(':'))}`,
-		);
+		const hour = to24Hour(draftTime.hour, draftTime.period);
+
+		onValueChange(`${formatCalendarDate(draftDate)} ${hour}:${draftTime.minute}:00`);
 		setOpen(false);
-	};
-
-	const handleTimeInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-		if (event.key !== 'Enter') {
-			return;
-		}
-
-		event.preventDefault();
-		handleApply();
 	};
 
 	const handleClear = () => {
@@ -191,48 +198,53 @@ export function DateTimePicker({
 
 				<div className='mt-3 grid gap-1.5 border-t pt-3'>
 					<div className='text-xs/relaxed font-medium'>{timeLabel}</div>
-					{/*
-					 * `justify-items-center` + a fixed `w-14` on each `Input` below —
-					 * without an explicit width, a plain `<input>`'s intrinsic size
-					 * defaults to roughly 20 characters regardless of `maxLength`,
-					 * so these 2-digit fields rendered far wider than their content
-					 * needs. The `1fr` columns still spread the three fields evenly
-					 * across the calendar's width above them; only the input boxes
-					 * themselves are now small.
-					 */}
-					<div className='grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center justify-items-center gap-1'>
-						<Input
-							aria-label={hourLabel}
-							className='w-14 text-center'
-							inputMode='numeric'
-							maxLength={2}
-							onChange={(event) => handleTimePartChange('hour', event.target.value)}
-							onKeyDown={handleTimeInputKeyDown}
-							placeholder='HH'
+					<div className='flex items-center justify-center gap-1.5'>
+						<Select
+							onValueChange={(nextValue) => nextValue && handleTimePartChange('hour', nextValue)}
 							value={draftTime.hour}
-						/>
+						>
+							<SelectTrigger aria-label={hourLabel} className='w-18'>
+								<SelectValue placeholder='HH' />
+							</SelectTrigger>
+							<SelectContent>
+								{HOURS.map((hour) => (
+									<SelectItem key={hour} value={hour}>
+										{hour}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
 						<span className='text-muted-foreground text-center'>:</span>
-						<Input
-							aria-label={minuteLabel}
-							className='w-14 text-center'
-							inputMode='numeric'
-							maxLength={2}
-							onChange={(event) => handleTimePartChange('minute', event.target.value)}
-							onKeyDown={handleTimeInputKeyDown}
-							placeholder='mm'
+						<Select
+							onValueChange={(nextValue) => nextValue && handleTimePartChange('minute', nextValue)}
 							value={draftTime.minute}
-						/>
-						<span className='text-muted-foreground text-center'>:</span>
-						<Input
-							aria-label={secondLabel}
-							className='w-14 text-center'
-							inputMode='numeric'
-							maxLength={2}
-							onChange={(event) => handleTimePartChange('second', event.target.value)}
-							onKeyDown={handleTimeInputKeyDown}
-							placeholder='ss'
-							value={draftTime.second}
-						/>
+						>
+							<SelectTrigger aria-label={minuteLabel} className='w-18'>
+								<SelectValue placeholder='MM' />
+							</SelectTrigger>
+							<SelectContent>
+								{MINUTES.map((minute) => (
+									<SelectItem key={minute} value={minute}>
+										{minute}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+						<Select
+							onValueChange={(nextValue) => nextValue && handleTimePartChange('period', nextValue)}
+							value={draftTime.period}
+						>
+							<SelectTrigger aria-label={periodLabel} className='w-18'>
+								<SelectValue placeholder='AM' />
+							</SelectTrigger>
+							<SelectContent>
+								{PERIODS.map((period) => (
+									<SelectItem key={period} value={period}>
+										{period}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
 					</div>
 				</div>
 
