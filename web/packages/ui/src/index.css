@@ -134,6 +134,7 @@
 	}
 	html {
 		@apply font-sans;
+		scrollbar-gutter: stable;
 	}
 
 	/* Mac/YouTube-style scrollbar everywhere: transparent track, simple gray thumb. */
