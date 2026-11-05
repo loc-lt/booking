@@ -557,9 +557,15 @@ function DayColumn({
 					style={{ height: blockHeight, top: (highlight.startMinutes / 60) * hourHeightPx }}
 					type='button'
 				>
-					<span className='text-primary truncate px-1 text-xs font-medium'>
-						{formatDuration(highlight.endMinutes - highlight.startMinutes)}
-					</span>
+					{/* Hidden below one slot's worth of drag — right after
+					pointer-down, before any movement, the selection is still
+					zero-width ("0h 0m"), which reads as a glitch rather than a
+					real duration. */}
+					{highlight.endMinutes - highlight.startMinutes >= minSelectionMinutes ? (
+						<span className='text-primary truncate px-1 text-xs font-medium'>
+							{formatDuration(highlight.endMinutes - highlight.startMinutes)}
+						</span>
+					) : null}
 				</button>
 			) : null}
 
