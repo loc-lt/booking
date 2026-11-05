@@ -21,7 +21,7 @@ import {
 	toLocalDate,
 	useBookingCalendarNavigation,
 } from '@booking-core/booking-ui';
-import { isResourceScoped } from '@booking-core/custom-fields';
+import { isBookingScoped, isResourceScoped } from '@booking-core/custom-fields';
 import {
 	Calendar,
 	Card,
@@ -64,6 +64,18 @@ export function BookingCalendarPage() {
 		setCreateValues({});
 	}, [clearSelection]);
 
+	const resourceTypesQuery = useListResourceTypes();
+	const resourceTypes = resourceTypesQuery.data?.data ?? [];
+	const [selectedResourceTypeId, setSelectedResourceTypeId] = useState<string>();
+
+	// Pick the first resource type once the list loads, if nothing's selected yet —
+	// same reasoning as the resource auto-select in useBookingCalendarNavigation.
+	useEffect(() => {
+		if (!selectedResourceTypeId && resourceTypes.length > 0) {
+			setSelectedResourceTypeId(resourceTypes[0]?.id);
+		}
+	}, [resourceTypes, selectedResourceTypeId]);
+
 	const {
 		bookingsByDay,
 		fields,
@@ -82,7 +94,10 @@ export function BookingCalendarPage() {
 		handleSelectDay,
 		handleNavigate,
 		handleToday,
-	} = useBookingCalendarNavigation({ onNavigate: clearSelection });
+	} = useBookingCalendarNavigation({
+		onNavigate: clearSelection,
+		resourceTypeId: selectedResourceTypeId,
+	});
 
 	const isMobile = useIsMobile(MOBILE_BREAKPOINT);
 	// Browser-local, matching `referenceDate`/`handleToday` below rather than
@@ -98,23 +113,16 @@ export function BookingCalendarPage() {
 		}
 	}, [isMobile, viewMode, handleViewModeChange]);
 
-	const resourceTypesQuery = useListResourceTypes();
-	const resourceTypes = resourceTypesQuery.data?.data ?? [];
-	const [selectedResourceTypeId, setSelectedResourceTypeId] = useState<string>();
-
-	// Pick the first resource type once the list loads, if nothing's selected yet —
-	// same reasoning as the resource auto-select in useBookingCalendarNavigation.
-	useEffect(() => {
-		if (!selectedResourceTypeId && resourceTypes.length > 0) {
-			setSelectedResourceTypeId(resourceTypes[0]?.id);
-		}
-	}, [resourceTypes, selectedResourceTypeId]);
-
 	const resourcesOfSelectedType = resources.filter(
 		(resource) => resource.resourceTypeId === selectedResourceTypeId,
 	);
 	const selectedResourceType = resourceTypes.find((type) => type.id === selectedResourceTypeId);
 	const resourceScopedFields = selectedResourceType?.fields.filter(isResourceScoped) ?? [];
+	// The create panel collects values from the member, so it only ever asks
+	// for booking-scoped fields — a resource-scoped field (e.g. "has phone
+	// charger") is fixed once on the resource itself and must never be asked
+	// again at booking time (docs/domain/configuration.md's field scope table).
+	const bookingScopedFields = selectedResourceType?.fields.filter(isBookingScoped) ?? [];
 	// Falls back to the grid/panel's own default (15) until the resource type loads.
 	const slotMinutes = selectedResourceType?.availabilityConfig.slotMinutes;
 	const bufferMinutes = selectedResourceType?.availabilityConfig.bufferMinutes;
@@ -337,7 +345,7 @@ export function BookingCalendarPage() {
 										</p>
 									) : undefined
 								}
-								fields={fields}
+								fields={bookingScopedFields}
 								initialRange={panel.range}
 								isSubmitting={createBooking.isPending}
 								onRangeChange={handleRangeChange}

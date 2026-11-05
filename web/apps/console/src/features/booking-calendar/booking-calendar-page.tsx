@@ -41,6 +41,18 @@ const MOBILE_BREAKPOINT = 1024;
 export function BookingCalendarPage() {
 	const [selectedBooking, setSelectedBooking] = useState<Booking>();
 
+	const resourceTypesQuery = useListResourceTypes();
+	const resourceTypes = resourceTypesQuery.data?.data ?? [];
+	const [selectedResourceTypeId, setSelectedResourceTypeId] = useState<string>();
+
+	// Pick the first resource type once the list loads, if nothing's selected yet —
+	// same reasoning as the resource auto-select in useBookingCalendarNavigation.
+	useEffect(() => {
+		if (!selectedResourceTypeId && resourceTypes.length > 0) {
+			setSelectedResourceTypeId(resourceTypes[0]?.id);
+		}
+	}, [resourceTypes, selectedResourceTypeId]);
+
 	const {
 		bookingsByDay,
 		fields,
@@ -59,7 +71,10 @@ export function BookingCalendarPage() {
 		handleSelectDay,
 		handleNavigate,
 		handleToday,
-	} = useBookingCalendarNavigation({ onNavigate: () => setSelectedBooking(undefined) });
+	} = useBookingCalendarNavigation({
+		onNavigate: () => setSelectedBooking(undefined),
+		resourceTypeId: selectedResourceTypeId,
+	});
 
 	const isMobile = useIsMobile(MOBILE_BREAKPOINT);
 
@@ -70,18 +85,6 @@ export function BookingCalendarPage() {
 			handleViewModeChange('day');
 		}
 	}, [isMobile, viewMode, handleViewModeChange]);
-
-	const resourceTypesQuery = useListResourceTypes();
-	const resourceTypes = resourceTypesQuery.data?.data ?? [];
-	const [selectedResourceTypeId, setSelectedResourceTypeId] = useState<string>();
-
-	// Pick the first resource type once the list loads, if nothing's selected yet —
-	// same reasoning as the resource auto-select in useBookingCalendarNavigation.
-	useEffect(() => {
-		if (!selectedResourceTypeId && resourceTypes.length > 0) {
-			setSelectedResourceTypeId(resourceTypes[0]?.id);
-		}
-	}, [resourceTypes, selectedResourceTypeId]);
 
 	const resourcesOfSelectedType = resources.filter(
 		(resource) => resource.resourceTypeId === selectedResourceTypeId,
