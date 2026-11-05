@@ -30,7 +30,9 @@ export const DEMO_SITE_ID = '0193f4c2-8b4c-7d4f-9f3b-2a0c7d6e5f4b';
  * e.g. "-05:00" is all a US-based deployment of this same demo would need.
  */
 export const DEMO_SITE_TIMEZONE_OFFSET = '+07:00';
-const PHONE_BOOTH_TYPE_ID = '0193f4c2-7a3b-7c3e-8e2a-1f9b6c5d4e3a';
+/** Exported (like TABLE_TYPE_ID/TABLE_A_ID above) so bookingsOperations.ts's dynamic-time seeded booking can reference Phone Booth 1 without a circular import. */
+export const PHONE_BOOTH_TYPE_ID = '0193f4c2-7a3b-7c3e-8e2a-1f9b6c5d4e3a';
+export const PHONE_BOOTH_1_ID = '0193f4c2-9c5d-7e5a-af4c-3b1d8e7f6a5c';
 const TABLE_TYPE_ID = '0193f4c2-7a3b-7c3e-8e2a-2f0c7d6e5f4b';
 const CONFERENCE_ROOM_TYPE_ID = '0193f4c2-7a3b-7c3e-8e2a-3f1c7d6e5f4b';
 const TABLE_A_ID = '0193f4c3-2c3d-7b4e-af5d-6d4f1a0b9c8e';
@@ -39,6 +41,18 @@ const TABLE_B_ID = '0193f4c3-3d4e-7c5f-8a6e-7e5a2b1c0d9f';
 /** Shared with bookingsOperations.ts, whose seeded bookings are against this type/resource — defined here (not there) so both can see them without a circular import. */
 export const MEETING_ROOM_TYPE_ID = '0193f4c4-2d6e-7f6b-ba5d-4c2e9f8a7b6c';
 export const MEETING_ROOM_A_ID = '0193f4c4-3e7f-7a7c-ab6e-5d3f0a9b8c7d';
+
+/**
+ * The "sports court" of docs/demo-plan.md's intro ("a co-working space, a
+ * company office and a sports court running on the same core") — phone
+ * booth/table cover co-working, conference/meeting room cover the company
+ * office, this covers the third. Exported (like MEETING_ROOM_* above) so
+ * bookingsOperations.ts's dynamic-time seeded booking can reference Court 1
+ * without a circular import.
+ */
+export const SPORTS_COURT_TYPE_ID = 'cc495f34-379b-41ff-92c7-c555a590ea31';
+export const COURT_1_ID = 'e46c3bab-42e4-4297-9dc0-a30a3971af1f';
+export const COURT_2_ID = '3dd784fb-3be2-4b24-9a4a-19e751f2b72d';
 
 function seedResourceTypes(): ResourceType[] {
 	return [
@@ -127,13 +141,44 @@ function seedResourceTypes(): ResourceType[] {
 			createdAt: `2026-10-30T09:00:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 			updatedAt: `2026-10-30T09:00:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 		},
+		{
+			id: SPORTS_COURT_TYPE_ID,
+			key: 'sports_court',
+			label: 'Sports court',
+			version: 1,
+			fields: [
+				{
+					key: 'surface',
+					label: 'Surface',
+					type: 'select',
+					scope: 'resource',
+					options: [
+						{ value: 'hard', label: 'Hard court' },
+						{ value: 'clay', label: 'Clay' },
+						{ value: 'grass', label: 'Grass' },
+					],
+				},
+			],
+			flowConfig: {
+				confirmation: 'instant',
+				checkIn: { required: true, opensMinutesBefore: 15, noShowAfterMinutes: 15 },
+				// A longer cancellation notice than the other types — a court
+				// held and dropped last-minute is harder to re-let than a desk.
+				cancellation: { allowedUntilMinutesBefore: 120 },
+			},
+			// Hour-long sessions with a turnaround gap to reset the court,
+			// exactly the AvailabilityConfig contract's own example.
+			availabilityConfig: { slotMinutes: 60, bufferMinutes: 15 },
+			createdAt: `2026-10-30T09:00:00${DEMO_SITE_TIMEZONE_OFFSET}`,
+			updatedAt: `2026-10-30T09:00:00${DEMO_SITE_TIMEZONE_OFFSET}`,
+		},
 	];
 }
 
 function seedResources(): Resource[] {
 	return [
 		{
-			id: '0193f4c2-9c5d-7e5a-af4c-3b1d8e7f6a5c',
+			id: PHONE_BOOTH_1_ID,
 			resourceTypeId: PHONE_BOOTH_TYPE_ID,
 			siteId: DEMO_SITE_ID,
 			label: 'Phone Booth 1',
@@ -203,6 +248,24 @@ function seedResources(): Resource[] {
 			customFieldValues: {},
 			createdAt: `2026-10-30T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 			updatedAt: `2026-10-30T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
+		},
+		{
+			id: COURT_1_ID,
+			resourceTypeId: SPORTS_COURT_TYPE_ID,
+			siteId: DEMO_SITE_ID,
+			label: 'Court 1',
+			customFieldValues: { surface: 'hard' },
+			createdAt: `2026-10-30T09:10:00${DEMO_SITE_TIMEZONE_OFFSET}`,
+			updatedAt: `2026-10-30T09:10:00${DEMO_SITE_TIMEZONE_OFFSET}`,
+		},
+		{
+			id: COURT_2_ID,
+			resourceTypeId: SPORTS_COURT_TYPE_ID,
+			siteId: DEMO_SITE_ID,
+			label: 'Court 2',
+			customFieldValues: { surface: 'clay' },
+			createdAt: `2026-10-30T09:10:00${DEMO_SITE_TIMEZONE_OFFSET}`,
+			updatedAt: `2026-10-30T09:10:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 		},
 	];
 }

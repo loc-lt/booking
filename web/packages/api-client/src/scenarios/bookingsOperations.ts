@@ -8,6 +8,7 @@ import type {
 	RuleReason,
 } from '../generated/models';
 import {
+	COURT_1_ID,
 	DEMO_SITE_ID,
 	DEMO_SITE_TIMEZONE_OFFSET,
 	findResource,
@@ -15,6 +16,9 @@ import {
 	MEETING_ROOM_A_ID,
 	MEETING_ROOM_TYPE_ID,
 	type OperationResult,
+	PHONE_BOOTH_1_ID,
+	PHONE_BOOTH_TYPE_ID,
+	SPORTS_COURT_TYPE_ID,
 } from './resourceTypesOperations';
 import { bookingToEvalContext, evaluateBooking } from './rulesOperations';
 
@@ -48,8 +52,21 @@ const SEEDED_APPROVAL_CONFIG: AppliedConfig = {
 	confirmation: 'approval',
 };
 
+/** Formats the instant `ms` as an ISO string written in `offset` (e.g. "+07:00") — the wall-clock digits are shifted to that offset first, not just relabelled, so the string still names the same real instant. Needed because `Date`'s own `toISOString()` only ever writes "Z"/UTC. */
+function isoStringAtOffset(ms: number, offset: string): string {
+	const sign = offset.startsWith('-') ? -1 : 1;
+	const [offsetHours = 0, offsetMinutes = 0] = offset.slice(1).split(':').map(Number);
+	const shifted = new Date(ms + sign * (offsetHours * 60 + offsetMinutes) * 60_000);
+	const pad = (n: number) => String(n).padStart(2, '0');
+	return (
+		`${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())}` +
+		`T${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}:${pad(shifted.getUTCSeconds())}${offset}`
+	);
+}
+
 function seedBookings(): Booking[] {
 	const createdAt = `2026-12-15T08:00:00${DEMO_SITE_TIMEZONE_OFFSET}`;
+	const nowMs = Date.now();
 	return [
 		{
 			id: '0193f4c6-5a91-7c9e-cd80-7f5b2c1d0e9f',
@@ -92,6 +109,63 @@ function seedBookings(): Booking[] {
 			],
 			createdAt,
 			updatedAt: createdAt,
+		},
+		// Dynamic-time seeds, below: computed from `nowMs` at reset time rather
+		// than a fixed calendar date, so self-check-in is actually demoable on
+		// any rehearsal day — the fixed-date bookings above are ~6 weeks out
+		// from "today" during November rehearsals, so their check-in window
+		// (opensMinutesBefore/noShowAfterMinutes, both 15) never overlaps real
+		// wall-clock time until Dec 15 itself.
+		{
+			id: '8a4bf29c-4883-4836-8ce8-9126b41a873b',
+			resourceId: PHONE_BOOTH_1_ID,
+			resourceTypeId: PHONE_BOOTH_TYPE_ID,
+			siteId: DEMO_SITE_ID,
+			memberId: MEMBER_ID,
+			// Started 5 minutes ago — comfortably inside the 15-minute check-in
+			// window (opensMinutesBefore 15 before start, noShowAfterMinutes 15
+			// after) no matter when the rehearsal actually runs.
+			start: isoStringAtOffset(nowMs - 5 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
+			end: isoStringAtOffset(nowMs + 10 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
+			status: 'confirmed',
+			customFieldValues: { has_phone_charger: true },
+			appliedConfig: SEEDED_APPLIED_CONFIG,
+			history: [
+				{
+					toStatus: 'confirmed',
+					occurredAt: isoStringAtOffset(nowMs - 20 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
+					actor: { type: 'user', id: MEMBER_ID },
+				},
+			],
+			createdAt: isoStringAtOffset(nowMs - 20 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
+			updatedAt: isoStringAtOffset(nowMs - 20 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
+		},
+		{
+			id: '06364cc3-eea0-474a-af58-c86c15e8f0cf',
+			resourceId: COURT_1_ID,
+			resourceTypeId: SPORTS_COURT_TYPE_ID,
+			siteId: DEMO_SITE_ID,
+			memberId: MEMBER_ID,
+			start: isoStringAtOffset(nowMs - 5 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
+			end: isoStringAtOffset(nowMs + 55 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
+			status: 'confirmed',
+			customFieldValues: {},
+			appliedConfig: {
+				flowConfigVersion: 1,
+				ruleSetVersion: 1,
+				confirmation: 'instant',
+				checkIn: { required: true, opensMinutesBefore: 15, noShowAfterMinutes: 15 },
+				cancellation: { allowedUntilMinutesBefore: 120 },
+			},
+			history: [
+				{
+					toStatus: 'confirmed',
+					occurredAt: isoStringAtOffset(nowMs - 20 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
+					actor: { type: 'user', id: MEMBER_ID },
+				},
+			],
+			createdAt: isoStringAtOffset(nowMs - 20 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
+			updatedAt: isoStringAtOffset(nowMs - 20 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
 		},
 	];
 }

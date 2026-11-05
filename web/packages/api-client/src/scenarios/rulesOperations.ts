@@ -13,6 +13,7 @@ import {
 	DEMO_SITE_TIMEZONE_OFFSET,
 	MEETING_ROOM_TYPE_ID,
 	type OperationResult,
+	SPORTS_COURT_TYPE_ID,
 } from './resourceTypesOperations';
 
 /**
@@ -39,6 +40,26 @@ jsonLogic.add_operation('activeBookingsCountInWindow', (starts: unknown, windowD
 });
 
 const NO_EARLY_BOOKINGS_RULE_ID = '0193f4c8-6bb2-7dbe-9e80-8a6c3d2e1f0a';
+/**
+ * Demo preset (docs/demo-plan.md step 4's "over 4h needs approval" half) —
+ * seeded disabled so that step is "enable this rule" instead of building it
+ * from the form live. Tenant-wide scope (no resourceTypeId) so it applies no
+ * matter which resource type step 1's live "create a space" moment produces
+ * that day. Deliberately doesn't also preset "guests max 2h" — that half is
+ * step 6's AI-moment content (typed as one plain-language sentence); seeding
+ * it here would create a duplicate once the AI assistant publishes it live.
+ */
+const OVER_4H_NEEDS_APPROVAL_RULE_ID = '0193f4c8-8dd4-7fda-ba02-ac8e5f4a3b2c';
+/**
+ * Demo presets covering the condition clause types no other seeded rule
+ * exercises yet ("Max active bookings" and "Booking starts within/after" —
+ * see rules-editor/condition.ts) — also disabled, enable-to-demo. The quota
+ * rule's cap (2, within 7 days) is deliberately already met by the two
+ * dynamic-time seeded bookings in bookingsOperations.ts, so enabling it and
+ * attempting any new booking denies instantly — no extra setup live.
+ */
+const GUEST_QUOTA_RULE_ID = 'ec47df1d-75a0-499c-a7d0-c8f2ce193cc8';
+const COURT_ADVANCE_NOTICE_RULE_ID = '4bc9491c-4bce-4953-9927-4f85a58f7284';
 
 function seedRules(): Rule[] {
 	const createdAt = `2026-10-28T09:00:00${DEMO_SITE_TIMEZONE_OFFSET}`;
@@ -51,6 +72,49 @@ function seedRules(): Rule[] {
 			priority: 10,
 			when: { '<': [{ var: 'booking.startHour' }, 9] },
 			enabled: true,
+			version: 1,
+			createdAt,
+			updatedAt: createdAt,
+		},
+		{
+			id: OVER_4H_NEEDS_APPROVAL_RULE_ID,
+			label: 'Bookings over 4 hours need approval',
+			scope: {},
+			consequence: 'require_approval',
+			priority: 5,
+			when: { '>': [{ var: 'booking.durationMinutes' }, 240] },
+			enabled: false,
+			version: 1,
+			createdAt,
+			updatedAt: createdAt,
+		},
+		{
+			id: GUEST_QUOTA_RULE_ID,
+			label: 'Guests get at most 2 upcoming bookings',
+			scope: {},
+			consequence: 'deny',
+			priority: 5,
+			when: {
+				and: [
+					{ in: ['guest', { var: 'user.groups' }] },
+					{
+						'>=': [{ activeBookingsCountInWindow: [{ var: 'usage.activeBookingStarts' }, 7] }, 2],
+					},
+				],
+			},
+			enabled: false,
+			version: 1,
+			createdAt,
+			updatedAt: createdAt,
+		},
+		{
+			id: COURT_ADVANCE_NOTICE_RULE_ID,
+			label: 'Courts need 2 hours notice',
+			scope: { resourceTypeId: SPORTS_COURT_TYPE_ID },
+			consequence: 'deny',
+			priority: 5,
+			when: { '<=': [{ var: 'booking.startsInMinutes' }, 120] },
+			enabled: false,
 			version: 1,
 			createdAt,
 			updatedAt: createdAt,
