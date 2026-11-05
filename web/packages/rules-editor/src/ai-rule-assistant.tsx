@@ -3,6 +3,25 @@ import { useState } from 'react';
 import { type ParsedRuleDraft, parsePlainLanguageRule } from './plain-language';
 
 /**
+ * TEMP: every phrasing `parsePlainLanguageRule` (plain-language.ts) actually
+ * recognises, straight from its own test cases — one button per prompt, so
+ * trying each one doesn't depend on remembering the exact keywords. The last
+ * one is a deliberate non-match, to see the "couldn't recognise" state too.
+ * Remove this block (and the row that renders it below) once it's no longer
+ * needed for testing.
+ */
+const TEST_PROMPTS = [
+	'Guests book at most 2 hours',
+	'Bookings over 4 hours need approval',
+	'Phone booths closed for maintenance',
+	'Guests are not allowed to book',
+	'Only staff can book meeting rooms',
+	'Meeting rooms need approval',
+	'Members book at most 1 hour 30 minutes',
+	'The sky is blue today',
+];
+
+/**
  * The demo's "AI moment" (docs/demo-plan.md step 6): plain language → a
  * structured rule draft. This is a mocked heuristic, not a real model call —
  * deterministic and offline, same as the rest of this app's mocks. Either
@@ -15,8 +34,8 @@ export function AiRuleAssistant({ onGenerate }: { onGenerate: (draft: ParsedRule
 	const [status, setStatus] = useState<'idle' | 'generated' | 'unrecognised'>('idle');
 	const [lastDraft, setLastDraft] = useState<ParsedRuleDraft>();
 
-	function handleGenerate() {
-		const draft = parsePlainLanguageRule(text);
+	function handleGenerate(value: string) {
+		const draft = parsePlainLanguageRule(value);
 		if (!draft) {
 			setStatus('unrecognised');
 			setLastDraft(undefined);
@@ -25,6 +44,11 @@ export function AiRuleAssistant({ onGenerate }: { onGenerate: (draft: ParsedRule
 		setStatus('generated');
 		setLastDraft(draft);
 		onGenerate(draft);
+	}
+
+	function handleTestPrompt(prompt: string) {
+		setText(prompt);
+		handleGenerate(prompt);
 	}
 
 	return (
@@ -39,13 +63,13 @@ export function AiRuleAssistant({ onGenerate }: { onGenerate: (draft: ParsedRule
 					onKeyDown={(e) => {
 						if (e.key === 'Enter') {
 							e.preventDefault();
-							handleGenerate();
+							handleGenerate(text);
 						}
 					}}
 					placeholder='Guests book at most 2 hours'
 					value={text}
 				/>
-				<Button disabled={!text.trim()} onClick={handleGenerate} type='button'>
+				<Button disabled={!text.trim()} onClick={() => handleGenerate(text)} type='button'>
 					<Icon name='Sparkles' />
 					Generate draft
 				</Button>
@@ -62,6 +86,25 @@ export function AiRuleAssistant({ onGenerate }: { onGenerate: (draft: ParsedRule
 					Couldn't recognise a rule in that — try different wording, or build it manually below.
 				</p>
 			)}
+
+			<div className='flex flex-col gap-1.5 border-t pt-2'>
+				<span className='text-muted-foreground text-xs'>
+					Test prompts (temporary, every phrasing the parser recognises):
+				</span>
+				<div className='flex flex-wrap gap-1.5'>
+					{TEST_PROMPTS.map((prompt) => (
+						<Button
+							key={prompt}
+							onClick={() => handleTestPrompt(prompt)}
+							size='sm'
+							type='button'
+							variant='outline'
+						>
+							{prompt}
+						</Button>
+					))}
+				</div>
+			</div>
 		</div>
 	);
 }
