@@ -59,6 +59,30 @@ describe('BookingDetailsPanel approve flow', () => {
 
 		expect(onApprove).toHaveBeenCalledTimes(1);
 	});
+
+	// A caller showing a list of pending bookings (the approvals screen) reuses
+	// this same component instance as the admin moves between them, including
+	// advancing straight to the next one right after approving — see
+	// `group-pending-bookings.ts`'s `resolveSelectedBooking`. The confirmation
+	// modal must not carry over to that next booking still open, or one modal
+	// could approve/reject several bookings in a row with no further
+	// confirmation — a real bug this test catches.
+	it('closes the confirmation modal when the panel is reused for a different booking', async () => {
+		const user = userEvent.setup();
+		const onApprove = vi.fn();
+		const { rerender } = render(
+			<BookingDetailsPanel booking={makeBooking({ id: 'booking-1' })} onApprove={onApprove} />,
+		);
+
+		await user.click(screen.getByRole('button', { name: 'Approve' }));
+		expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+		rerender(
+			<BookingDetailsPanel booking={makeBooking({ id: 'booking-2' })} onApprove={onApprove} />,
+		);
+
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+	});
 });
 
 describe('BookingDetailsPanel reject flow', () => {

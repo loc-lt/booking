@@ -2,7 +2,7 @@ import type { Booking, BookingStatus, FieldDefinition } from '@booking-core/api-
 import { FieldValueView, type ReferenceOption } from '@booking-core/custom-fields';
 import { Button, ClearableInput, ConfirmationModal, Icon } from '@booking-core/ui';
 import type { ReactNode } from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BookingStatusBadge } from './booking-status-badge';
 import { isCheckInOpen } from './check-in-window';
 import { formatTimeRange } from './format-date-time';
@@ -65,6 +65,19 @@ export function BookingDetailsPanel({
 	const [isApproveOpen, setIsApproveOpen] = useState(false);
 	const [isRejectOpen, setIsRejectOpen] = useState(false);
 	const [reason, setReason] = useState('');
+
+	// A caller showing a list of bookings (e.g. the approvals screen) reuses
+	// this same panel instance as the admin moves between them — including
+	// advancing automatically to the next pending booking right after this
+	// one is approved/rejected (see `resolveSelectedBooking`). Without this,
+	// an open confirmation modal carried over to the next booking still
+	// open, letting one modal approve/reject several bookings in a row.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: booking.id is deliberately the only dependency — it's the trigger to reset on, not a value the effect body reads.
+	useEffect(() => {
+		setIsApproveOpen(false);
+		setIsRejectOpen(false);
+		setReason('');
+	}, [booking.id]);
 
 	const canCheckIn = !!onCheckIn && isCheckInOpen(booking, now);
 	const canCancel =
