@@ -53,3 +53,11 @@ export const NoValidation: Story = {
 	args: { type: 'boolean' },
 	render: (args) => <FieldValidationFieldsDemo {...args} />,
 };
+
+export const FileField: Story = {
+	args: {
+		type: 'file',
+		value: { maxSizeBytes: 5 * 1024 * 1024, allowedMimeTypes: ['application/pdf'] },
+	},
+	render: (args) => <FieldValidationFieldsDemo {...args} />,
+};

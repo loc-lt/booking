@@ -13,6 +13,7 @@
     "@booking-core/app-kit": "workspace:*",
     "@booking-core/booking-ui": "workspace:*",
     "@booking-core/custom-fields": "workspace:*",
+    "@booking-core/rules-editor": "workspace:*",
     "@booking-core/ui": "workspace:*",
     "@hookform/resolvers": "^6.0.0",
     "@tanstack/react-query": "^5.105.0",

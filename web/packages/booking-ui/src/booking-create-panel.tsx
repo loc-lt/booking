@@ -1,4 +1,4 @@
-import type { Booking, FieldDefinition } from '@booking-core/api-client';
+import type { BlackoutDate, Booking, FieldDefinition } from '@booking-core/api-client';
 import { CustomFieldValuesEditor, type ReferenceOption } from '@booking-core/custom-fields';
 import {
 	Button,
@@ -12,8 +12,11 @@ import {
 } from '@booking-core/ui';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
+import { isDateDisabled } from './blackout';
 import type { TimeRange } from './booking-occupancy';
 import { findOverlappingBooking, isBlockingBooking } from './booking-occupancy';
+import { toDateKey } from './calendar-navigation';
+import { combineDateAndTimeAtOffset, siteDateKey, siteNow, siteTimeKey } from './site-time';
 
 export interface BookingCreatePanelProps {
 	/** The range seeded by the grid's drag-to-select, as ISO start/end. */
@@ -39,28 +42,21 @@ export interface BookingCreatePanelProps {
 	dateLabel?: string;
 	startTimeLabel?: string;
 	endTimeLabel?: string;
+	/** The site's real timezone offset (e.g. "+07:00") — the start/end this panel produces are written in it, not the viewer's browser timezone. See site-time.ts. */
+	siteOffset?: string;
+	/** The resource type's slot size — Start/End options step by this instead of a fixed 15 minutes. */
+	stepMinutes?: number;
+	/** The resource type's closed date ranges — the Date field refuses to pick into one of these, or into the past. */
+	blackoutDates?: BlackoutDate[];
 }
 
-const TIME_OPTIONS = Array.from({ length: 96 }, (_, index) => {
-	const minutes = index * 15;
-	return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-});
+const DEFAULT_STEP_MINUTES = 15;
 
-function toDateKey(date: Date): string {
-	const year = date.getFullYear();
-	const month = String(date.getMonth() + 1).padStart(2, '0');
-	const day = String(date.getDate()).padStart(2, '0');
-	return `${year}-${month}-${day}`;
-}
-
-function toTimeKey(date: Date): string {
-	return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-}
-
-function combine(date: string, time: string): string {
-	const [year, month, day] = date.split('-').map(Number);
-	const [hours, minutes] = time.split(':').map(Number);
-	return new Date(year ?? 0, (month ?? 1) - 1, day ?? 1, hours ?? 0, minutes ?? 0).toISOString();
+export function buildTimeOptions(stepMinutes: number): string[] {
+	return Array.from({ length: Math.floor((24 * 60) / stepMinutes) }, (_, index) => {
+		const minutes = index * stepMinutes;
+		return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+	});
 }
 
 function formatDuration(startTime: string, endTime: string): string {
@@ -77,12 +73,14 @@ function TimeSelect({
 	id,
 	minTime,
 	onValueChange,
+	options,
 	value,
 }: {
 	id?: string;
 	/** Exclusive lower bound — e.g. the end-time select passes the current start time. */
 	minTime?: string;
 	onValueChange: (value: string) => void;
+	options: string[];
 	value: string;
 }) {
 	return (
@@ -91,7 +89,7 @@ function TimeSelect({
 				<SelectValue />
 			</SelectTrigger>
 			<SelectContent className='max-h-64'>
-				{TIME_OPTIONS.map((time) => (
+				{options.map((time) => (
 					<SelectItem disabled={minTime !== undefined && time <= minTime} key={time} value={time}>
 						{time}
 					</SelectItem>
@@ -120,19 +118,26 @@ export function BookingCreatePanel({
 	dateLabel = 'Date',
 	startTimeLabel = 'Start',
 	endTimeLabel = 'End',
+	siteOffset = '+00:00',
+	stepMinutes = DEFAULT_STEP_MINUTES,
+	blackoutDates = [],
 }: BookingCreatePanelProps) {
-	const [date, setDate] = useState(() => toDateKey(new Date(initialRange.start)));
-	const [startTime, setStartTime] = useState(() => toTimeKey(new Date(initialRange.start)));
-	const [endTime, setEndTime] = useState(() => toTimeKey(new Date(initialRange.end)));
+	const [date, setDate] = useState(() => siteDateKey(initialRange.start));
+	const [startTime, setStartTime] = useState(() => siteTimeKey(initialRange.start));
+	const [endTime, setEndTime] = useState(() => siteTimeKey(initialRange.end));
 	const [overlapError, setOverlapError] = useState<string>();
+	const timeOptions = buildTimeOptions(stepMinutes);
+	const today = siteNow(siteOffset).dateKey;
+	const isCalendarDateDisabled = (candidate: Date): boolean =>
+		isDateDisabled(toDateKey(candidate), today, blackoutDates);
 
 	// Re-dragging on the grid while this panel is already open should only
 	// update the time/date fields — a genuinely fresh attempt gets a new
 	// instance of this panel instead (the caller remounts it by key).
 	useEffect(() => {
-		setDate(toDateKey(new Date(initialRange.start)));
-		setStartTime(toTimeKey(new Date(initialRange.start)));
-		setEndTime(toTimeKey(new Date(initialRange.end)));
+		setDate(siteDateKey(initialRange.start));
+		setStartTime(siteTimeKey(initialRange.start));
+		setEndTime(siteTimeKey(initialRange.end));
 	}, [initialRange]);
 
 	// Keep the grid's highlight following the date/start/end fields as the
@@ -140,7 +145,10 @@ export function BookingCreatePanel({
 	// range the original drag produced.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: onRangeChange is a stable callback the caller owns, not state to resync on
 	useEffect(() => {
-		onRangeChange({ start: combine(date, startTime), end: combine(date, endTime) });
+		onRangeChange({
+			start: combineDateAndTimeAtOffset(date, startTime, siteOffset),
+			end: combineDateAndTimeAtOffset(date, endTime, siteOffset),
+		});
 	}, [date, startTime, endTime]);
 
 	// The end-time select already excludes times at or before `startTime`, so
@@ -150,14 +158,17 @@ export function BookingCreatePanel({
 		setStartTime(value);
 
 		if (endTime <= value) {
-			const nextIndex = TIME_OPTIONS.indexOf(value) + 1;
-			setEndTime(TIME_OPTIONS[nextIndex] ?? value);
+			const nextIndex = timeOptions.indexOf(value) + 1;
+			setEndTime(timeOptions[nextIndex] ?? value);
 		}
 	};
 
 	const handleSubmit = () => {
 		setOverlapError(undefined);
-		const range = { start: combine(date, startTime), end: combine(date, endTime) };
+		const range = {
+			start: combineDateAndTimeAtOffset(date, startTime, siteOffset),
+			end: combineDateAndTimeAtOffset(date, endTime, siteOffset),
+		};
 		const overlapping = findOverlappingBooking(range, bookingsByDay.get(date) ?? [], isBlocking);
 
 		if (overlapping) {
@@ -173,12 +184,21 @@ export function BookingCreatePanel({
 			<div className='flex items-end gap-2'>
 				<div className='flex-1'>
 					<span className='mb-1.5 block text-sm font-medium'>{startTimeLabel}</span>
-					<TimeSelect onValueChange={handleStartTimeChange} value={startTime} />
+					<TimeSelect
+						onValueChange={handleStartTimeChange}
+						options={timeOptions}
+						value={startTime}
+					/>
 				</div>
 				<Icon className='text-muted-foreground mb-2.5' name='ArrowRight' />
 				<div className='flex-1'>
 					<span className='mb-1.5 block text-sm font-medium'>{endTimeLabel}</span>
-					<TimeSelect minTime={startTime} onValueChange={setEndTime} value={endTime} />
+					<TimeSelect
+						minTime={startTime}
+						onValueChange={setEndTime}
+						options={timeOptions}
+						value={endTime}
+					/>
 				</div>
 				<span className='text-muted-foreground mb-2.5 shrink-0 text-sm whitespace-nowrap'>
 					{formatDuration(startTime, endTime)}
@@ -187,7 +207,13 @@ export function BookingCreatePanel({
 
 			<div>
 				<span className='mb-1.5 block text-sm font-medium'>{dateLabel}</span>
-				<DatePicker clearLabel='Clear' onValueChange={setDate} submitLabel='Apply' value={date} />
+				<DatePicker
+					clearLabel='Clear'
+					isDateDisabled={isCalendarDateDisabled}
+					onValueChange={setDate}
+					submitLabel='Apply'
+					value={date}
+				/>
 			</div>
 
 			<CustomFieldValuesEditor

@@ -52,6 +52,23 @@ type Story = StoryObj<typeof meta>;
 // like the real app.
 export const PendingApproval: Story = {};
 
+// Uses the scenario store's other seeded booking — the one already
+// `confirmed` — so Check in, No-show and Cancel here also run for real.
+const CONFIRMED_BOOKING: Booking = {
+	...PENDING_BOOKING,
+	id: '0193f4c6-5a91-7c9e-cd80-7f5b2c1d0e9f',
+	status: 'confirmed',
+	start: '2026-12-15T09:00:00+07:00',
+	end: '2026-12-15T09:30:00+07:00',
+	appliedConfig: { ...PENDING_BOOKING.appliedConfig, confirmation: 'instant' },
+};
+
 export const Confirmed: Story = {
-	args: { booking: { ...PENDING_BOOKING, status: 'confirmed' } },
+	args: { booking: CONFIRMED_BOOKING },
+};
+
+// No seeded checked_in booking exists, so Complete here is visual only —
+// clicking it would 409 against the mocked backend.
+export const CheckedIn: Story = {
+	args: { booking: { ...CONFIRMED_BOOKING, status: 'checked_in' } },
 };

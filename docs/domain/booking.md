@@ -50,7 +50,7 @@ Nine fixed statuses. Tenants never add statuses; their policies switch optional 
 | awaiting_payment | `payment_failed`, timeout | expired | Payment provider or timer | Slot released |
 | pending_approval | `reject` | rejected | Approver | Money released, member told why |
 | awaiting_payment, pending_approval, confirmed | `cancel` | cancelled | Member or admin | Cancellation policy, refund if any |
-| confirmed | `check_in` | checked_in | Member | Only inside the check-in window |
+| confirmed | `check_in` | checked_in | Member (if `selfCheckInAllowed`) or admin | Only if check-in is `required`, and only inside the check-in window |
 | confirmed | `no_show` | no_show | Timer | No-show policy: release, fee or strike |
 | checked_in | `complete` | completed | Timer or check-out | Usage recorded; charge if pay-after-use |
 
@@ -59,6 +59,8 @@ Every move goes through one `transition()` function. It runs the rules and the p
 ## Policies per resource type
 
 Each resource type carries policies for confirmation, check-in, cancellation and payment. Example: [examples/flow-config.json](../examples/flow-config.json).
+
+Check-in has two independent flags: `required` (whether check-in is part of this resource type's lifecycle at all — i.e. whether no-shows get tracked) and `selfCheckInAllowed` (whether a member can check themselves in, default `true`). A staffed meeting room might require check-in but leave it to the front desk (`selfCheckInAllowed: false`); an unstaffed phone booth leaves both on. `selfCheckInAllowed` never restricts an admin's own check-in action — an operator can always check a booking in manually once `required` is true.
 
 Each booking stores a copy of the policies it was made under. Changing settings never changes existing bookings.
 

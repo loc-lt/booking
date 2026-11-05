@@ -1,12 +1,21 @@
 import { setupServer } from 'msw/node';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bookingsScenarioHandlers, resetBookingsScenario } from './bookingsStore';
 import { resetResourceTypesScenario, resourceTypesScenarioHandlers } from './resourceTypesStore';
+import { resetRulesScenario, rulesScenarioHandlers } from './rulesStore';
 
 const MEETING_ROOM_A_ID = '0193f4c4-3e7f-7a7c-ab6e-5d3f0a9b8c7d';
 const SEEDED_BOOKING_ID = '0193f4c6-5a91-7c9e-cd80-7f5b2c1d0e9f';
+const SEEDED_PENDING_BOOKING_ID = '0193f4c7-6ba2-7dae-de91-805c3d2e1f0a';
+const NO_EARLY_BOOKINGS_RULE_ID = '0193f4c8-6bb2-7dbe-9e80-8a6c3d2e1f0a';
+// 60-minute slots, 15-minute buffer (resourceTypesOperations.ts's seed data).
+const CONFERENCE_ROOM_1_ID = '0193f4c3-4e5f-7d6a-9b7f-8f6b3c2d1e0a';
 
-const server = setupServer(...bookingsScenarioHandlers, ...resourceTypesScenarioHandlers);
+const server = setupServer(
+	...bookingsScenarioHandlers,
+	...resourceTypesScenarioHandlers,
+	...rulesScenarioHandlers,
+);
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => server.resetHandlers());
@@ -14,6 +23,7 @@ afterAll(() => server.close());
 beforeEach(() => {
 	resetBookingsScenario();
 	resetResourceTypesScenario();
+	resetRulesScenario();
 });
 
 describe('bookingsScenarioHandlers', () => {
@@ -33,6 +43,86 @@ describe('bookingsScenarioHandlers', () => {
 		expect(body.code).toBe('SLOT_TAKEN');
 	});
 
+	it("409s with SLOT_TAKEN when a booking starts inside the resource type's required buffer after the previous one ends", async () => {
+		const firstBooking = await fetch('http://localhost/bookings', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				resourceId: CONFERENCE_ROOM_1_ID,
+				start: '2026-12-16T10:00:00+07:00',
+				end: '2026-12-16T11:00:00+07:00',
+			}),
+		});
+		expect(firstBooking.status).toBe(201);
+
+		// Back-to-back, zero gap — the type's 15-minute buffer should block this.
+		const backToBack = await fetch('http://localhost/bookings', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				resourceId: CONFERENCE_ROOM_1_ID,
+				start: '2026-12-16T11:00:00+07:00',
+				end: '2026-12-16T12:00:00+07:00',
+			}),
+		});
+		expect(backToBack.status).toBe(409);
+		expect((await backToBack.json()).code).toBe('SLOT_TAKEN');
+
+		// Exactly at the buffer boundary — should be free.
+		const afterBuffer = await fetch('http://localhost/bookings', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				resourceId: CONFERENCE_ROOM_1_ID,
+				start: '2026-12-16T11:15:00+07:00',
+				end: '2026-12-16T12:15:00+07:00',
+			}),
+		});
+		expect(afterBuffer.status).toBe(201);
+	});
+
+	it('409s with SLOT_TAKEN and names the blackout when booking a resource type on a blacked-out date', async () => {
+		// Meeting room's seed data blacks out Christmas Day.
+		const response = await fetch('http://localhost/bookings', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				resourceId: MEETING_ROOM_A_ID,
+				start: '2026-12-25T10:00:00+07:00',
+				end: '2026-12-25T10:30:00+07:00',
+			}),
+		});
+
+		expect(response.status).toBe(409);
+		const body = await response.json();
+		expect(body.code).toBe('SLOT_TAKEN');
+		expect(body.detail).toContain('Christmas Day');
+	});
+
+	it('search availability reports the blackout and zero free resources on a blacked-out date, but not on an ordinary one', async () => {
+		const blackedOut = await fetch(
+			'http://localhost/availability?resourceTypeId=0193f4c4-2d6e-7f6b-ba5d-4c2e9f8a7b6c&resourceId=' +
+				`${MEETING_ROOM_A_ID}&date=2026-12-25`,
+		);
+		const blackedOutBody = await blackedOut.json();
+		expect(blackedOutBody.blackoutLabel).toBe('Christmas Day');
+		expect(
+			blackedOutBody.slots.every(
+				(slot: { resourceIds: string[] }) => slot.resourceIds.length === 0,
+			),
+		).toBe(true);
+
+		const ordinaryDay = await fetch(
+			'http://localhost/availability?resourceTypeId=0193f4c4-2d6e-7f6b-ba5d-4c2e9f8a7b6c&resourceId=' +
+				`${MEETING_ROOM_A_ID}&date=2026-12-16`,
+		);
+		const ordinaryDayBody = await ordinaryDay.json();
+		expect(ordinaryDayBody.blackoutLabel).toBeUndefined();
+		expect(
+			ordinaryDayBody.slots.some((slot: { resourceIds: string[] }) => slot.resourceIds.length > 0),
+		).toBe(true);
+	});
+
 	it('422s with BOOKING_DENIED and reasons when a rule blocks the request', async () => {
 		const response = await fetch('http://localhost/bookings', {
 			method: 'POST',
@@ -48,7 +138,7 @@ describe('bookingsScenarioHandlers', () => {
 		const body = await response.json();
 		expect(body.code).toBe('BOOKING_DENIED');
 		expect(body.reasons).toEqual([
-			{ ruleId: 'no-early-bookings', message: 'This resource cannot be booked before 9am.' },
+			{ ruleId: NO_EARLY_BOOKINGS_RULE_ID, message: 'No early bookings' },
 		]);
 	});
 
@@ -81,14 +171,39 @@ describe('bookingsScenarioHandlers', () => {
 	});
 
 	it('moves a booking to checked_in and records the transition in history', async () => {
+		// The seeded booking's check-in window is ±15 minutes around its fixed
+		// demo start time — pin the clock inside it rather than relying on
+		// whenever this suite happens to run in real time.
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2026-12-15T09:05:00+07:00'));
+
+		try {
+			const response = await fetch(`http://localhost/bookings/${SEEDED_BOOKING_ID}/check-in`, {
+				method: 'POST',
+			});
+
+			expect(response.status).toBe(200);
+			const body = await response.json();
+			expect(body.status).toBe('checked_in');
+			expect(body.history.at(-1)).toMatchObject({
+				fromStatus: 'confirmed',
+				toStatus: 'checked_in',
+			});
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('409s with INVALID_TRANSITION when checking in a booking outside its check-in window', async () => {
+		// Real wall-clock time is nowhere near the seeded booking's fixed demo
+		// date, so its check-in window is never open.
 		const response = await fetch(`http://localhost/bookings/${SEEDED_BOOKING_ID}/check-in`, {
 			method: 'POST',
 		});
 
-		expect(response.status).toBe(200);
+		expect(response.status).toBe(409);
 		const body = await response.json();
-		expect(body.status).toBe('checked_in');
-		expect(body.history.at(-1)).toMatchObject({ fromStatus: 'confirmed', toStatus: 'checked_in' });
+		expect(body.code).toBe('INVALID_TRANSITION');
 	});
 
 	it('creates a pending_approval booking for a resource whose type requires approval', async () => {
@@ -104,6 +219,7 @@ describe('bookingsScenarioHandlers', () => {
 					checkIn: { required: true, opensMinutesBefore: 15, noShowAfterMinutes: 15 },
 					cancellation: { allowedUntilMinutesBefore: 60 },
 				},
+				availabilityConfig: { slotMinutes: 30 },
 			}),
 		});
 		const resourceType = await typeResponse.json();
@@ -134,6 +250,23 @@ describe('bookingsScenarioHandlers', () => {
 		expect(body.status).toBe('pending_approval');
 		expect(body.appliedConfig.confirmation).toBe('approval');
 		expect(body.history).toEqual([expect.objectContaining({ toStatus: 'pending_approval' })]);
+	});
+
+	it('rejects a pending booking and records the reason in its history, to show the member', async () => {
+		const response = await fetch(`http://localhost/bookings/${SEEDED_PENDING_BOOKING_ID}/reject`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ reason: 'Room needed for an all-hands that day' }),
+		});
+
+		expect(response.status).toBe(200);
+		const body = await response.json();
+		expect(body.status).toBe('rejected');
+		expect(body.history.at(-1)).toMatchObject({
+			fromStatus: 'pending_approval',
+			toStatus: 'rejected',
+			reason: 'Room needed for an all-hands that day',
+		});
 	});
 
 	it('404s when acting on a booking that does not exist', async () => {

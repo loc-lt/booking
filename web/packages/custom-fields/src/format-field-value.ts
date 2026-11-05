@@ -1,5 +1,6 @@
 import type { FieldDefinition } from '@booking-core/api-client';
 import type { ReferenceOption } from './custom-field-value-input';
+import { mockFileName } from './mock-file-id';
 
 /** Formats a custom field's stored value for display, given its definition. */
 export function formatFieldValue(
@@ -20,8 +21,12 @@ export function formatFieldValue(
 			return Array.isArray(value)
 				? value.map((item) => optionLabel(field, String(item))).join(', ')
 				: String(value);
+		case 'file':
+			return mockFileName(String(value));
 		case 'multi_file':
-			return Array.isArray(value) ? `${value.length} file(s)` : String(value);
+			return Array.isArray(value)
+				? value.map((item) => mockFileName(String(item))).join(', ')
+				: String(value);
 		case 'date':
 		case 'datetime':
 			return formatDate(String(value), field.type);

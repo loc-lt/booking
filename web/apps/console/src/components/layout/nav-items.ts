@@ -1,8 +1,8 @@
-import { Boxes, CalendarClock, CalendarDays, ClipboardCheck } from 'lucide-react';
+import { Boxes, CalendarClock, CalendarDays, ClipboardCheck, ShieldCheck } from 'lucide-react';
 import type { ComponentType } from 'react';
 
 export interface NavItem {
-	to: '/resource-types' | '/approvals' | '/bookings' | '/booking-calendar';
+	to: '/resource-types' | '/approvals' | '/bookings' | '/booking-calendar' | '/rules';
 	label: string;
 	icon: ComponentType<{ className?: string }>;
 }
@@ -12,4 +12,5 @@ export const NAV_ITEMS: NavItem[] = [
 	{ icon: ClipboardCheck, label: 'Approvals', to: '/approvals' },
 	{ icon: CalendarDays, label: 'Bookings', to: '/bookings' },
 	{ icon: Boxes, label: 'Resource', to: '/resource-types' },
+	{ icon: ShieldCheck, label: 'Rules', to: '/rules' },
 ];

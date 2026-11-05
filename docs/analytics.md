@@ -40,7 +40,8 @@ We build product and UX analytics first, to answer the boss's questions: how man
 | `resource_type_created` | Admin saves a type | fieldCount | Tenant setup |
 | `resource_created` | Admin adds a resource to a type | resourceTypeId | Tenant setup |
 | `resource_type_flow_config_updated` | Admin saves a type's flow config | resourceTypeId, confirmation | Tenant setup |
-| `rule_published` | Admin publishes a rule | stage, effect, previewUsed | Rule change |
+| `rule_published` | Admin publishes a rule | consequence, previewUsed | Rule change |
+| `rule_ai_draft_generated` | Admin generates a rule draft from plain language | consequence | Rule change |
 | `survey_answered` | Member answers the post-booking survey | score | Do they like it |
 | `my_bookings_viewed` | Member opens "My bookings" | resultsCount | — |
 | `booking_calendar_viewed` | Member opens the booking calendar | — | — |
@@ -48,3 +49,5 @@ We build product and UX analytics first, to answer the boss's questions: how man
 | `booking_cancelled` | Member cancels a booking | resourceTypeId | — |
 | `booking_approved` | Admin approves a pending booking | resourceTypeId | Admin approvals |
 | `booking_rejected` | Admin rejects a pending booking | resourceTypeId | Admin approvals |
+| `booking_completed` | Admin ends a checked-in booking early | resourceTypeId | — |
+| `booking_no_show` | Admin marks a confirmed booking as no-show | resourceTypeId | What blocks them |

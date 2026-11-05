@@ -48,6 +48,7 @@ export function BookingCalendarPage() {
 		resources,
 		selectedResource,
 		selectedResourceId,
+		siteOffset,
 		viewMode,
 		referenceDate,
 		setReferenceDate,
@@ -259,6 +260,7 @@ export function BookingCalendarPage() {
 								onSelectBooking={handleSelectBooking}
 								onSelectDay={handleSelectDay}
 								referenceDate={referenceDate}
+								siteOffset={siteOffset}
 							/>
 						) : (
 							<BookingTimeGrid
@@ -268,6 +270,7 @@ export function BookingCalendarPage() {
 								onSelectRange={() => {}}
 								readOnly
 								selectedBookingId={selectedBooking?.id}
+								siteOffset={siteOffset}
 							/>
 						)}
 					</CardContent>

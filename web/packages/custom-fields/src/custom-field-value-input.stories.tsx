@@ -87,6 +87,43 @@ export const Select: Story = {
 	render: (args) => <CustomFieldValueInputDemo {...args} />,
 };
 
+const MULTI_SELECT_FIELD: FieldDefinition = {
+	key: 'amenities',
+	label: 'Amenities',
+	type: 'multi_select',
+	options: [
+		{ value: 'whiteboard', label: 'Whiteboard' },
+		{ value: 'tv', label: 'TV screen' },
+		{ value: 'phone', label: 'Conference phone' },
+	],
+};
+export const MultiSelect: Story = {
+	args: { field: MULTI_SELECT_FIELD, value: ['whiteboard'] },
+	render: (args) => <CustomFieldValueInputDemo {...args} />,
+};
+
+const FILE_FIELD: FieldDefinition = {
+	key: 'floorPlan',
+	label: 'Floor plan',
+	type: 'file',
+	validation: { maxSizeBytes: 5 * 1024 * 1024, allowedMimeTypes: ['application/pdf'] },
+};
+export const File: Story = {
+	args: { field: FILE_FIELD, value: undefined },
+	render: (args) => <CustomFieldValueInputDemo {...args} />,
+};
+
+const MULTI_FILE_FIELD: FieldDefinition = {
+	key: 'photos',
+	label: 'Photos',
+	type: 'multi_file',
+	validation: { allowedMimeTypes: ['image/png', 'image/jpeg'] },
+};
+export const MultiFile: Story = {
+	args: { field: MULTI_FILE_FIELD, value: undefined },
+	render: (args) => <CustomFieldValueInputDemo {...args} />,
+};
+
 const REFERENCE_FIELD: FieldDefinition = {
 	key: 'building',
 	label: 'Building',

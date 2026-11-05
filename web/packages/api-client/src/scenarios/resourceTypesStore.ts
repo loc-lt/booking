@@ -9,6 +9,7 @@ import {
 	createResourceTypeOp,
 	getResourceOp,
 	getResourceTypeOp,
+	getSiteOp,
 	listResourcesOp,
 	listResourceTypesOp,
 	resetResourceTypesState,
@@ -75,5 +76,10 @@ export const resourceTypesScenarioHandlers = [
 	http.get('*/resources/:resourceId', async ({ params }) => {
 		await delay(300);
 		return json(getResourceOp(params.resourceId as string));
+	}),
+
+	http.get('*/sites/:siteId', async ({ params }) => {
+		await delay(300);
+		return json(getSiteOp(params.siteId as string));
 	}),
 ];

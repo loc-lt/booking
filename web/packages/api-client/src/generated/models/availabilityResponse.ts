@@ -15,5 +15,7 @@ export interface AvailabilityResponse {
   date: string;
   /** Size of each slot, from the resource type's configuration. */
   slotMinutes: number;
+  /** Set when `date` falls within one of the resource type's blackout ranges — every slot will show zero free `resourceIds`, and this names why (e.g. "New Year's Day") so the UI can explain it instead of just showing nothing bookable. */
+  blackoutLabel?: string;
   slots: AvailabilitySlot[];
 }

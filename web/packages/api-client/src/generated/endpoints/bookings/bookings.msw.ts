@@ -38,6 +38,10 @@ export const getListBookingsResponseMock = (
       ),
       checkIn: {
         required: faker.datatype.boolean(),
+        selfCheckInAllowed: faker.helpers.arrayElement([
+          faker.datatype.boolean(),
+          undefined,
+        ]),
         opensMinutesBefore: faker.number.int({
           min: undefined,
           max: undefined,
@@ -68,6 +72,10 @@ export const getListBookingsResponseMock = (
         type: faker.helpers.arrayElement(["user", "system"] as const),
         id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
       },
+      reason: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
     })),
     createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
     updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
@@ -155,6 +163,10 @@ export const getCheckInBookingResponseMock = (
     ),
     checkIn: {
       required: faker.datatype.boolean(),
+      selfCheckInAllowed: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
       opensMinutesBefore: faker.number.int({ min: undefined, max: undefined }),
       noShowAfterMinutes: faker.number.int({ min: undefined, max: undefined }),
     },
@@ -179,6 +191,126 @@ export const getCheckInBookingResponseMock = (
       type: faker.helpers.arrayElement(["user", "system"] as const),
       id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
     },
+    reason: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+  })),
+  createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  ...overrideResponse,
+});
+
+export const getCompleteBookingResponseMock = (
+  overrideResponse: Partial<Booking> = {},
+): Booking => ({
+  id: faker.string.uuid(),
+  resourceId: faker.string.uuid(),
+  resourceTypeId: faker.string.uuid(),
+  siteId: faker.string.uuid(),
+  memberId: faker.string.uuid(),
+  start: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  end: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  status: faker.helpers.arrayElement(Object.values(BookingStatus)),
+  customFieldValues: {},
+  appliedConfig: {
+    flowConfigVersion: faker.number.int({ min: undefined, max: undefined }),
+    ruleSetVersion: faker.number.int({ min: undefined, max: undefined }),
+    confirmation: faker.helpers.arrayElement(
+      Object.values(BookingConfirmation),
+    ),
+    checkIn: {
+      required: faker.datatype.boolean(),
+      selfCheckInAllowed: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      opensMinutesBefore: faker.number.int({ min: undefined, max: undefined }),
+      noShowAfterMinutes: faker.number.int({ min: undefined, max: undefined }),
+    },
+    cancellation: {
+      allowedUntilMinutesBefore: faker.number.int({
+        min: undefined,
+        max: undefined,
+      }),
+    },
+  },
+  history: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    fromStatus: faker.helpers.arrayElement([
+      faker.helpers.arrayElement(Object.values(BookingStatus)),
+      undefined,
+    ]),
+    toStatus: faker.helpers.arrayElement(Object.values(BookingStatus)),
+    occurredAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+    actor: {
+      type: faker.helpers.arrayElement(["user", "system"] as const),
+      id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+    },
+    reason: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+  })),
+  createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  ...overrideResponse,
+});
+
+export const getMarkBookingNoShowResponseMock = (
+  overrideResponse: Partial<Booking> = {},
+): Booking => ({
+  id: faker.string.uuid(),
+  resourceId: faker.string.uuid(),
+  resourceTypeId: faker.string.uuid(),
+  siteId: faker.string.uuid(),
+  memberId: faker.string.uuid(),
+  start: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  end: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  status: faker.helpers.arrayElement(Object.values(BookingStatus)),
+  customFieldValues: {},
+  appliedConfig: {
+    flowConfigVersion: faker.number.int({ min: undefined, max: undefined }),
+    ruleSetVersion: faker.number.int({ min: undefined, max: undefined }),
+    confirmation: faker.helpers.arrayElement(
+      Object.values(BookingConfirmation),
+    ),
+    checkIn: {
+      required: faker.datatype.boolean(),
+      selfCheckInAllowed: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      opensMinutesBefore: faker.number.int({ min: undefined, max: undefined }),
+      noShowAfterMinutes: faker.number.int({ min: undefined, max: undefined }),
+    },
+    cancellation: {
+      allowedUntilMinutesBefore: faker.number.int({
+        min: undefined,
+        max: undefined,
+      }),
+    },
+  },
+  history: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    fromStatus: faker.helpers.arrayElement([
+      faker.helpers.arrayElement(Object.values(BookingStatus)),
+      undefined,
+    ]),
+    toStatus: faker.helpers.arrayElement(Object.values(BookingStatus)),
+    occurredAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+    actor: {
+      type: faker.helpers.arrayElement(["user", "system"] as const),
+      id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+    },
+    reason: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
   })),
   createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
   updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
@@ -205,6 +337,10 @@ export const getCancelBookingResponseMock = (
     ),
     checkIn: {
       required: faker.datatype.boolean(),
+      selfCheckInAllowed: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
       opensMinutesBefore: faker.number.int({ min: undefined, max: undefined }),
       noShowAfterMinutes: faker.number.int({ min: undefined, max: undefined }),
     },
@@ -229,6 +365,10 @@ export const getCancelBookingResponseMock = (
       type: faker.helpers.arrayElement(["user", "system"] as const),
       id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
     },
+    reason: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
   })),
   createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
   updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
@@ -255,6 +395,10 @@ export const getApproveBookingResponseMock = (
     ),
     checkIn: {
       required: faker.datatype.boolean(),
+      selfCheckInAllowed: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
       opensMinutesBefore: faker.number.int({ min: undefined, max: undefined }),
       noShowAfterMinutes: faker.number.int({ min: undefined, max: undefined }),
     },
@@ -279,6 +423,10 @@ export const getApproveBookingResponseMock = (
       type: faker.helpers.arrayElement(["user", "system"] as const),
       id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
     },
+    reason: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
   })),
   createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
   updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
@@ -305,6 +453,10 @@ export const getRejectBookingResponseMock = (
     ),
     checkIn: {
       required: faker.datatype.boolean(),
+      selfCheckInAllowed: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
       opensMinutesBefore: faker.number.int({ min: undefined, max: undefined }),
       noShowAfterMinutes: faker.number.int({ min: undefined, max: undefined }),
     },
@@ -329,6 +481,10 @@ export const getRejectBookingResponseMock = (
       type: faker.helpers.arrayElement(["user", "system"] as const),
       id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
     },
+    reason: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
   })),
   createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
   updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
@@ -447,6 +603,62 @@ export const getCheckInBookingMockHandler = (
   );
 };
 
+export const getCompleteBookingMockHandler = (
+  overrideResponse?:
+    | Booking
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<Booking> | Booking),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/bookings/:bookingId/complete",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getCompleteBookingResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getMarkBookingNoShowMockHandler = (
+  overrideResponse?:
+    | Booking
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<Booking> | Booking),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/bookings/:bookingId/no-show",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getMarkBookingNoShowResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
 export const getCancelBookingMockHandler = (
   overrideResponse?:
     | Booking
@@ -535,6 +747,8 @@ export const getBookingsMock = () => [
   getCreateBookingMockHandler(),
   getGetBookingMockHandler(),
   getCheckInBookingMockHandler(),
+  getCompleteBookingMockHandler(),
+  getMarkBookingNoShowMockHandler(),
   getCancelBookingMockHandler(),
   getApproveBookingMockHandler(),
   getRejectBookingMockHandler(),

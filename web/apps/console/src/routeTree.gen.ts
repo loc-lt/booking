@@ -14,6 +14,7 @@ import { Route as ApprovalsRouteImport } from './routes/approvals'
 import { Route as BookingCalendarRouteImport } from './routes/booking-calendar'
 import { Route as BookingsRouteImport } from './routes/bookings'
 import { Route as ResourceTypesRouteImport } from './routes/resource-types'
+import { Route as RulesRouteImport } from './routes/rules'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -40,6 +41,11 @@ const ResourceTypesRoute = ResourceTypesRouteImport.update({
   path: '/resource-types',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RulesRoute = RulesRouteImport.update({
+  id: '/rules',
+  path: '/rules',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -47,6 +53,7 @@ export interface FileRoutesByFullPath {
   '/booking-calendar': typeof BookingCalendarRoute
   '/bookings': typeof BookingsRoute
   '/resource-types': typeof ResourceTypesRoute
+  '/rules': typeof RulesRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -54,6 +61,7 @@ export interface FileRoutesByTo {
   '/booking-calendar': typeof BookingCalendarRoute
   '/bookings': typeof BookingsRoute
   '/resource-types': typeof ResourceTypesRoute
+  '/rules': typeof RulesRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -62,13 +70,25 @@ export interface FileRoutesById {
   '/booking-calendar': typeof BookingCalendarRoute
   '/bookings': typeof BookingsRoute
   '/resource-types': typeof ResourceTypesRoute
+  '/rules': typeof RulesRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/approvals' | '/booking-calendar' | '/bookings' | '/resource-types'
+    | '/'
+    | '/approvals'
+    | '/booking-calendar'
+    | '/bookings'
+    | '/resource-types'
+    | '/rules'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/approvals' | '/booking-calendar' | '/bookings' | '/resource-types'
+  to:
+    | '/'
+    | '/approvals'
+    | '/booking-calendar'
+    | '/bookings'
+    | '/resource-types'
+    | '/rules'
   id:
     | '__root__'
     | '/'
@@ -76,6 +96,7 @@ export interface FileRouteTypes {
     | '/booking-calendar'
     | '/bookings'
     | '/resource-types'
+    | '/rules'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -84,6 +105,7 @@ export interface RootRouteChildren {
   BookingCalendarRoute: typeof BookingCalendarRoute
   BookingsRoute: typeof BookingsRoute
   ResourceTypesRoute: typeof ResourceTypesRoute
+  RulesRoute: typeof RulesRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -123,6 +145,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ResourceTypesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/rules': {
+      id: '/rules'
+      path: '/rules'
+      fullPath: '/rules'
+      preLoaderRoute: typeof RulesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -132,6 +161,7 @@ const rootRouteChildren: RootRouteChildren = {
   BookingCalendarRoute: BookingCalendarRoute,
   BookingsRoute: BookingsRoute,
   ResourceTypesRoute: ResourceTypesRoute,
+  RulesRoute: RulesRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

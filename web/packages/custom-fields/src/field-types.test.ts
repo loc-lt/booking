@@ -51,10 +51,15 @@ describe('fieldTypeValidationKind', () => {
 		expect(fieldTypeValidationKind('datetime')).toBe('none');
 	});
 
-	it('is "none" for boolean, select, file and multi_file', () => {
-		for (const type of ['boolean', 'select', 'file', 'multi_file'] as const) {
+	it('is "none" for boolean and select', () => {
+		for (const type of ['boolean', 'select'] as const) {
 			expect(fieldTypeValidationKind(type)).toBe('none');
 		}
+	});
+
+	it('is "file" for file and multi_file — max size and allowed MIME types', () => {
+		expect(fieldTypeValidationKind('file')).toBe('file');
+		expect(fieldTypeValidationKind('multi_file')).toBe('file');
 	});
 
 	it('is "reference" for reference fields, so switching away clears the target type', () => {

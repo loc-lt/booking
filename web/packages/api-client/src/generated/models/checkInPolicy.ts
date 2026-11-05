@@ -8,7 +8,11 @@
  */
 
 export interface CheckInPolicy {
+  /** Whether check-in is part of this resource type's lifecycle at all (i.e. whether no-shows get tracked). */
   required: boolean;
+  /** Whether a member can check themselves in, independent of `required` — e.g. a staffed meeting room can require check-in while leaving it to the front desk (`selfCheckInAllowed: false`). Never gates an operator's own check-in action, only the member's. Defaults to `true` (today's only behavior).
+   */
+  selfCheckInAllowed?: boolean;
   /** Check-in opens this many minutes before the booking starts. */
   opensMinutesBefore: number;
   /** Minutes after the start with no check-in before the booking is marked no_show. */

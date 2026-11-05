@@ -40,6 +40,8 @@ export const listResourceTypesResponseDataItemFieldsItemKeyRegExp = new RegExp(
   "^[a-z][a-z0-9_]\*$",
 );
 export const listResourceTypesResponseDataItemFieldsItemRequiredDefault = false;
+export const listResourceTypesResponseDataItemFlowConfigCheckInSelfCheckInAllowedDefault = true;
+export const listResourceTypesResponseDataItemAvailabilityConfigBufferMinutesDefault = 0;
 
 export const listResourceTypesResponse = zod.object({
   data: zod.array(
@@ -103,6 +105,16 @@ export const listResourceTypesResponse = zod.object({
               multipleOf: zod.number().optional(),
               minItems: zod.number().optional(),
               maxItems: zod.number().optional(),
+              maxSizeBytes: zod
+                .number()
+                .optional()
+                .describe("For file\/multi_file fields."),
+              allowedMimeTypes: zod
+                .array(zod.string())
+                .optional()
+                .describe(
+                  'For file\/multi_file fields, e.g. [\"application\/pdf\", \"image\/png\"]. Empty or absent means any type.',
+                ),
               targetResourceTypeId: zod
                 .string()
                 .uuid()
@@ -122,7 +134,19 @@ export const listResourceTypesResponse = zod.object({
         .object({
           confirmation: zod.enum(["instant", "approval"]),
           checkIn: zod.object({
-            required: zod.boolean(),
+            required: zod
+              .boolean()
+              .describe(
+                "Whether check-in is part of this resource type's lifecycle at all (i.e. whether no-shows get tracked).",
+              ),
+            selfCheckInAllowed: zod
+              .boolean()
+              .default(
+                listResourceTypesResponseDataItemFlowConfigCheckInSelfCheckInAllowedDefault,
+              )
+              .describe(
+                "Whether a member can check themselves in, independent of `required` — e.g. a staffed meeting room can require check-in while leaving it to the front desk (`selfCheckInAllowed: false`). Never gates an operator's own check-in action, only the member's. Defaults to `true` (today's only behavior).\n",
+              ),
             opensMinutesBefore: zod
               .number()
               .describe(
@@ -144,6 +168,37 @@ export const listResourceTypesResponse = zod.object({
         })
         .describe(
           "The resource type's booking policies. Example: docs\/examples\/flow-config.json. Payment is a later addition.\n",
+        ),
+      availabilityConfig: zod
+        .object({
+          slotMinutes: zod
+            .number()
+            .describe("Length of one bookable slot, in minutes."),
+          bufferMinutes: zod
+            .number()
+            .optional()
+            .describe(
+              "Minimum gap required between two bookings of the same resource. Defaults to 0 (back-to-back allowed).",
+            ),
+          blackoutDates: zod
+            .array(
+              zod.object({
+                label: zod
+                  .string()
+                  .describe(
+                    'Shown to the member when their requested date falls in this window, e.g. \"New Year\'s Day\".',
+                  ),
+                startDate: zod.string().date(),
+                endDate: zod.string().date(),
+              }),
+            )
+            .optional()
+            .describe(
+              "Calendar-date ranges (inclusive) when no resource of this type can be booked, e.g. a public holiday or planned maintenance. Defaults to none.",
+            ),
+        })
+        .describe(
+          "The resource type's scheduling grain — how search slices up free time into bookable slots, and the gap required between bookings (docs\/domain\/booking.md's pipeline step 2, \"Check availability\"). A phone booth might use 15-minute slots with no gap, a sports court 60-minute ones with a 15-minute turnaround — the same core, configured differently per resource type.\n",
         ),
       createdAt: zod.string().datetime({}),
       updatedAt: zod.string().datetime({}),
@@ -171,6 +226,8 @@ export const createResourceTypeBodyFieldsItemKeyRegExp = new RegExp(
 );
 export const createResourceTypeBodyFieldsItemRequiredDefault = false;
 export const createResourceTypeBodyFieldsDefault = [];
+export const createResourceTypeBodyFlowConfigCheckInSelfCheckInAllowedDefault = true;
+export const createResourceTypeBodyAvailabilityConfigBufferMinutesDefault = 0;
 
 export const createResourceTypeBody = zod.object({
   key: zod.string().regex(createResourceTypeBodyKeyRegExp),
@@ -229,6 +286,16 @@ export const createResourceTypeBody = zod.object({
             multipleOf: zod.number().optional(),
             minItems: zod.number().optional(),
             maxItems: zod.number().optional(),
+            maxSizeBytes: zod
+              .number()
+              .optional()
+              .describe("For file\/multi_file fields."),
+            allowedMimeTypes: zod
+              .array(zod.string())
+              .optional()
+              .describe(
+                'For file\/multi_file fields, e.g. [\"application\/pdf\", \"image\/png\"]. Empty or absent means any type.',
+              ),
             targetResourceTypeId: zod
               .string()
               .uuid()
@@ -249,7 +316,19 @@ export const createResourceTypeBody = zod.object({
     .object({
       confirmation: zod.enum(["instant", "approval"]),
       checkIn: zod.object({
-        required: zod.boolean(),
+        required: zod
+          .boolean()
+          .describe(
+            "Whether check-in is part of this resource type's lifecycle at all (i.e. whether no-shows get tracked).",
+          ),
+        selfCheckInAllowed: zod
+          .boolean()
+          .default(
+            createResourceTypeBodyFlowConfigCheckInSelfCheckInAllowedDefault,
+          )
+          .describe(
+            "Whether a member can check themselves in, independent of `required` — e.g. a staffed meeting room can require check-in while leaving it to the front desk (`selfCheckInAllowed: false`). Never gates an operator's own check-in action, only the member's. Defaults to `true` (today's only behavior).\n",
+          ),
         opensMinutesBefore: zod
           .number()
           .describe(
@@ -271,6 +350,37 @@ export const createResourceTypeBody = zod.object({
     })
     .describe(
       "The resource type's booking policies. Example: docs\/examples\/flow-config.json. Payment is a later addition.\n",
+    ),
+  availabilityConfig: zod
+    .object({
+      slotMinutes: zod
+        .number()
+        .describe("Length of one bookable slot, in minutes."),
+      bufferMinutes: zod
+        .number()
+        .optional()
+        .describe(
+          "Minimum gap required between two bookings of the same resource. Defaults to 0 (back-to-back allowed).",
+        ),
+      blackoutDates: zod
+        .array(
+          zod.object({
+            label: zod
+              .string()
+              .describe(
+                'Shown to the member when their requested date falls in this window, e.g. \"New Year\'s Day\".',
+              ),
+            startDate: zod.string().date(),
+            endDate: zod.string().date(),
+          }),
+        )
+        .optional()
+        .describe(
+          "Calendar-date ranges (inclusive) when no resource of this type can be booked, e.g. a public holiday or planned maintenance. Defaults to none.",
+        ),
+    })
+    .describe(
+      "The resource type's scheduling grain — how search slices up free time into bookable slots, and the gap required between bookings (docs\/domain\/booking.md's pipeline step 2, \"Check availability\"). A phone booth might use 15-minute slots with no gap, a sports court 60-minute ones with a 15-minute turnaround — the same core, configured differently per resource type.\n",
     ),
 });
 
@@ -298,6 +408,8 @@ export const getResourceTypeResponseFieldsItemKeyRegExp = new RegExp(
   "^[a-z][a-z0-9_]\*$",
 );
 export const getResourceTypeResponseFieldsItemRequiredDefault = false;
+export const getResourceTypeResponseFlowConfigCheckInSelfCheckInAllowedDefault = true;
+export const getResourceTypeResponseAvailabilityConfigBufferMinutesDefault = 0;
 
 export const getResourceTypeResponse = zod.object({
   id: zod.string().uuid().describe("UUIDv7 string."),
@@ -357,6 +469,16 @@ export const getResourceTypeResponse = zod.object({
           multipleOf: zod.number().optional(),
           minItems: zod.number().optional(),
           maxItems: zod.number().optional(),
+          maxSizeBytes: zod
+            .number()
+            .optional()
+            .describe("For file\/multi_file fields."),
+          allowedMimeTypes: zod
+            .array(zod.string())
+            .optional()
+            .describe(
+              'For file\/multi_file fields, e.g. [\"application\/pdf\", \"image\/png\"]. Empty or absent means any type.',
+            ),
           targetResourceTypeId: zod
             .string()
             .uuid()
@@ -374,7 +496,19 @@ export const getResourceTypeResponse = zod.object({
     .object({
       confirmation: zod.enum(["instant", "approval"]),
       checkIn: zod.object({
-        required: zod.boolean(),
+        required: zod
+          .boolean()
+          .describe(
+            "Whether check-in is part of this resource type's lifecycle at all (i.e. whether no-shows get tracked).",
+          ),
+        selfCheckInAllowed: zod
+          .boolean()
+          .default(
+            getResourceTypeResponseFlowConfigCheckInSelfCheckInAllowedDefault,
+          )
+          .describe(
+            "Whether a member can check themselves in, independent of `required` — e.g. a staffed meeting room can require check-in while leaving it to the front desk (`selfCheckInAllowed: false`). Never gates an operator's own check-in action, only the member's. Defaults to `true` (today's only behavior).\n",
+          ),
         opensMinutesBefore: zod
           .number()
           .describe(
@@ -396,6 +530,37 @@ export const getResourceTypeResponse = zod.object({
     })
     .describe(
       "The resource type's booking policies. Example: docs\/examples\/flow-config.json. Payment is a later addition.\n",
+    ),
+  availabilityConfig: zod
+    .object({
+      slotMinutes: zod
+        .number()
+        .describe("Length of one bookable slot, in minutes."),
+      bufferMinutes: zod
+        .number()
+        .optional()
+        .describe(
+          "Minimum gap required between two bookings of the same resource. Defaults to 0 (back-to-back allowed).",
+        ),
+      blackoutDates: zod
+        .array(
+          zod.object({
+            label: zod
+              .string()
+              .describe(
+                'Shown to the member when their requested date falls in this window, e.g. \"New Year\'s Day\".',
+              ),
+            startDate: zod.string().date(),
+            endDate: zod.string().date(),
+          }),
+        )
+        .optional()
+        .describe(
+          "Calendar-date ranges (inclusive) when no resource of this type can be booked, e.g. a public holiday or planned maintenance. Defaults to none.",
+        ),
+    })
+    .describe(
+      "The resource type's scheduling grain — how search slices up free time into bookable slots, and the gap required between bookings (docs\/domain\/booking.md's pipeline step 2, \"Check availability\"). A phone booth might use 15-minute slots with no gap, a sports court 60-minute ones with a 15-minute turnaround — the same core, configured differently per resource type.\n",
     ),
   createdAt: zod.string().datetime({}),
   updatedAt: zod.string().datetime({}),
@@ -419,6 +584,9 @@ export const updateResourceTypeHeader = zod.object({
     ),
 });
 
+export const updateResourceTypeBodyFlowConfigCheckInSelfCheckInAllowedDefault = true;
+export const updateResourceTypeBodyAvailabilityConfigBufferMinutesDefault = 0;
+
 export const updateResourceTypeBody = zod.object({
   baseVersion: zod
     .number()
@@ -429,7 +597,19 @@ export const updateResourceTypeBody = zod.object({
     .object({
       confirmation: zod.enum(["instant", "approval"]),
       checkIn: zod.object({
-        required: zod.boolean(),
+        required: zod
+          .boolean()
+          .describe(
+            "Whether check-in is part of this resource type's lifecycle at all (i.e. whether no-shows get tracked).",
+          ),
+        selfCheckInAllowed: zod
+          .boolean()
+          .default(
+            updateResourceTypeBodyFlowConfigCheckInSelfCheckInAllowedDefault,
+          )
+          .describe(
+            "Whether a member can check themselves in, independent of `required` — e.g. a staffed meeting room can require check-in while leaving it to the front desk (`selfCheckInAllowed: false`). Never gates an operator's own check-in action, only the member's. Defaults to `true` (today's only behavior).\n",
+          ),
         opensMinutesBefore: zod
           .number()
           .describe(
@@ -452,6 +632,37 @@ export const updateResourceTypeBody = zod.object({
     .describe(
       "The resource type's booking policies. Example: docs\/examples\/flow-config.json. Payment is a later addition.\n",
     ),
+  availabilityConfig: zod
+    .object({
+      slotMinutes: zod
+        .number()
+        .describe("Length of one bookable slot, in minutes."),
+      bufferMinutes: zod
+        .number()
+        .optional()
+        .describe(
+          "Minimum gap required between two bookings of the same resource. Defaults to 0 (back-to-back allowed).",
+        ),
+      blackoutDates: zod
+        .array(
+          zod.object({
+            label: zod
+              .string()
+              .describe(
+                'Shown to the member when their requested date falls in this window, e.g. \"New Year\'s Day\".',
+              ),
+            startDate: zod.string().date(),
+            endDate: zod.string().date(),
+          }),
+        )
+        .optional()
+        .describe(
+          "Calendar-date ranges (inclusive) when no resource of this type can be booked, e.g. a public holiday or planned maintenance. Defaults to none.",
+        ),
+    })
+    .describe(
+      "The resource type's scheduling grain — how search slices up free time into bookable slots, and the gap required between bookings (docs\/domain\/booking.md's pipeline step 2, \"Check availability\"). A phone booth might use 15-minute slots with no gap, a sports court 60-minute ones with a 15-minute turnaround — the same core, configured differently per resource type.\n",
+    ),
 });
 
 export const updateResourceTypeResponseKeyRegExp = new RegExp(
@@ -461,6 +672,8 @@ export const updateResourceTypeResponseFieldsItemKeyRegExp = new RegExp(
   "^[a-z][a-z0-9_]\*$",
 );
 export const updateResourceTypeResponseFieldsItemRequiredDefault = false;
+export const updateResourceTypeResponseFlowConfigCheckInSelfCheckInAllowedDefault = true;
+export const updateResourceTypeResponseAvailabilityConfigBufferMinutesDefault = 0;
 
 export const updateResourceTypeResponse = zod.object({
   id: zod.string().uuid().describe("UUIDv7 string."),
@@ -520,6 +733,16 @@ export const updateResourceTypeResponse = zod.object({
           multipleOf: zod.number().optional(),
           minItems: zod.number().optional(),
           maxItems: zod.number().optional(),
+          maxSizeBytes: zod
+            .number()
+            .optional()
+            .describe("For file\/multi_file fields."),
+          allowedMimeTypes: zod
+            .array(zod.string())
+            .optional()
+            .describe(
+              'For file\/multi_file fields, e.g. [\"application\/pdf\", \"image\/png\"]. Empty or absent means any type.',
+            ),
           targetResourceTypeId: zod
             .string()
             .uuid()
@@ -537,7 +760,19 @@ export const updateResourceTypeResponse = zod.object({
     .object({
       confirmation: zod.enum(["instant", "approval"]),
       checkIn: zod.object({
-        required: zod.boolean(),
+        required: zod
+          .boolean()
+          .describe(
+            "Whether check-in is part of this resource type's lifecycle at all (i.e. whether no-shows get tracked).",
+          ),
+        selfCheckInAllowed: zod
+          .boolean()
+          .default(
+            updateResourceTypeResponseFlowConfigCheckInSelfCheckInAllowedDefault,
+          )
+          .describe(
+            "Whether a member can check themselves in, independent of `required` — e.g. a staffed meeting room can require check-in while leaving it to the front desk (`selfCheckInAllowed: false`). Never gates an operator's own check-in action, only the member's. Defaults to `true` (today's only behavior).\n",
+          ),
         opensMinutesBefore: zod
           .number()
           .describe(
@@ -560,8 +795,72 @@ export const updateResourceTypeResponse = zod.object({
     .describe(
       "The resource type's booking policies. Example: docs\/examples\/flow-config.json. Payment is a later addition.\n",
     ),
+  availabilityConfig: zod
+    .object({
+      slotMinutes: zod
+        .number()
+        .describe("Length of one bookable slot, in minutes."),
+      bufferMinutes: zod
+        .number()
+        .optional()
+        .describe(
+          "Minimum gap required between two bookings of the same resource. Defaults to 0 (back-to-back allowed).",
+        ),
+      blackoutDates: zod
+        .array(
+          zod.object({
+            label: zod
+              .string()
+              .describe(
+                'Shown to the member when their requested date falls in this window, e.g. \"New Year\'s Day\".',
+              ),
+            startDate: zod.string().date(),
+            endDate: zod.string().date(),
+          }),
+        )
+        .optional()
+        .describe(
+          "Calendar-date ranges (inclusive) when no resource of this type can be booked, e.g. a public holiday or planned maintenance. Defaults to none.",
+        ),
+    })
+    .describe(
+      "The resource type's scheduling grain — how search slices up free time into bookable slots, and the gap required between bookings (docs\/domain\/booking.md's pipeline step 2, \"Check availability\"). A phone booth might use 15-minute slots with no gap, a sports court 60-minute ones with a 15-minute turnaround — the same core, configured differently per resource type.\n",
+    ),
   createdAt: zod.string().datetime({}),
   updatedAt: zod.string().datetime({}),
+});
+
+/**
+ * Returns one site by id, including its timezone offset. Every booking/availability timestamp for that site's resources is written in this offset, so console and member read/write times the same way regardless of where either app happens to be used from (see docs/api.md's Time row).
+
+ * @summary Get a site
+ */
+export const getSiteParams = zod.object({
+  siteId: zod.string().uuid(),
+});
+
+export const getSiteHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const getSiteResponseTimezoneOffsetRegExp = new RegExp(
+  "^[+-]\\d{2}:\\d{2}$",
+);
+
+export const getSiteResponse = zod.object({
+  id: zod.string().uuid().describe("UUIDv7 string."),
+  label: zod.string(),
+  timezoneOffset: zod
+    .string()
+    .regex(getSiteResponseTimezoneOffsetRegExp)
+    .describe(
+      "This site's fixed UTC offset (e.g. \"+07:00\"). Every booking\/availability timestamp for the site's resources is written in local wall-clock time with this exact offset — see docs\/api.md's Time row. Console and member both read this value instead of assuming a timezone, so they always agree regardless of where either app is deployed or used from.\n",
+    ),
 });
 
 /**
@@ -701,6 +1000,12 @@ export const searchAvailabilityResponse = zod.object({
   slotMinutes: zod
     .number()
     .describe("Size of each slot, from the resource type's configuration."),
+  blackoutLabel: zod
+    .string()
+    .optional()
+    .describe(
+      "Set when `date` falls within one of the resource type's blackout ranges — every slot will show zero free `resourceIds`, and this names why (e.g. \"New Year's Day\") so the UI can explain it instead of just showing nothing bookable.",
+    ),
   slots: zod.array(
     zod.object({
       start: zod.string().datetime({}),
@@ -763,6 +1068,8 @@ export const listBookingsHeader = zod.object({
     ),
 });
 
+export const listBookingsResponseDataItemAppliedConfigCheckInSelfCheckInAllowedDefault = true;
+
 export const listBookingsResponse = zod.object({
   data: zod.array(
     zod.object({
@@ -791,7 +1098,19 @@ export const listBookingsResponse = zod.object({
           ruleSetVersion: zod.number(),
           confirmation: zod.enum(["instant", "approval"]),
           checkIn: zod.object({
-            required: zod.boolean(),
+            required: zod
+              .boolean()
+              .describe(
+                "Whether check-in is part of this resource type's lifecycle at all (i.e. whether no-shows get tracked).",
+              ),
+            selfCheckInAllowed: zod
+              .boolean()
+              .default(
+                listBookingsResponseDataItemAppliedConfigCheckInSelfCheckInAllowedDefault,
+              )
+              .describe(
+                "Whether a member can check themselves in, independent of `required` — e.g. a staffed meeting room can require check-in while leaving it to the front desk (`selfCheckInAllowed: false`). Never gates an operator's own check-in action, only the member's. Defaults to `true` (today's only behavior).\n",
+              ),
             opensMinutesBefore: zod
               .number()
               .describe(
@@ -850,6 +1169,12 @@ export const listBookingsResponse = zod.object({
               id: zod.string().uuid().optional().describe("UUIDv7 string."),
             })
             .describe("Who or what triggered a history entry."),
+          reason: zod
+            .string()
+            .optional()
+            .describe(
+              "Shown to the member — set on moves that carry one, e.g. a rejection.",
+            ),
         }),
       ),
       createdAt: zod.string().datetime({}),
@@ -914,6 +1239,8 @@ export const getBookingHeader = zod.object({
     ),
 });
 
+export const getBookingResponseAppliedConfigCheckInSelfCheckInAllowedDefault = true;
+
 export const getBookingResponse = zod.object({
   id: zod.string().uuid().describe("UUIDv7 string."),
   resourceId: zod.string().uuid().describe("UUIDv7 string."),
@@ -940,7 +1267,19 @@ export const getBookingResponse = zod.object({
       ruleSetVersion: zod.number(),
       confirmation: zod.enum(["instant", "approval"]),
       checkIn: zod.object({
-        required: zod.boolean(),
+        required: zod
+          .boolean()
+          .describe(
+            "Whether check-in is part of this resource type's lifecycle at all (i.e. whether no-shows get tracked).",
+          ),
+        selfCheckInAllowed: zod
+          .boolean()
+          .default(
+            getBookingResponseAppliedConfigCheckInSelfCheckInAllowedDefault,
+          )
+          .describe(
+            "Whether a member can check themselves in, independent of `required` — e.g. a staffed meeting room can require check-in while leaving it to the front desk (`selfCheckInAllowed: false`). Never gates an operator's own check-in action, only the member's. Defaults to `true` (today's only behavior).\n",
+          ),
         opensMinutesBefore: zod
           .number()
           .describe(
@@ -999,6 +1338,12 @@ export const getBookingResponse = zod.object({
           id: zod.string().uuid().optional().describe("UUIDv7 string."),
         })
         .describe("Who or what triggered a history entry."),
+      reason: zod
+        .string()
+        .optional()
+        .describe(
+          "Shown to the member — set on moves that carry one, e.g. a rejection.",
+        ),
     }),
   ),
   createdAt: zod.string().datetime({}),
@@ -1021,6 +1366,8 @@ export const checkInBookingHeader = zod.object({
       "The tenant to act on behalf of, checked against the caller's memberships.",
     ),
 });
+
+export const checkInBookingResponseAppliedConfigCheckInSelfCheckInAllowedDefault = true;
 
 export const checkInBookingResponse = zod.object({
   id: zod.string().uuid().describe("UUIDv7 string."),
@@ -1048,7 +1395,19 @@ export const checkInBookingResponse = zod.object({
       ruleSetVersion: zod.number(),
       confirmation: zod.enum(["instant", "approval"]),
       checkIn: zod.object({
-        required: zod.boolean(),
+        required: zod
+          .boolean()
+          .describe(
+            "Whether check-in is part of this resource type's lifecycle at all (i.e. whether no-shows get tracked).",
+          ),
+        selfCheckInAllowed: zod
+          .boolean()
+          .default(
+            checkInBookingResponseAppliedConfigCheckInSelfCheckInAllowedDefault,
+          )
+          .describe(
+            "Whether a member can check themselves in, independent of `required` — e.g. a staffed meeting room can require check-in while leaving it to the front desk (`selfCheckInAllowed: false`). Never gates an operator's own check-in action, only the member's. Defaults to `true` (today's only behavior).\n",
+          ),
         opensMinutesBefore: zod
           .number()
           .describe(
@@ -1107,6 +1466,268 @@ export const checkInBookingResponse = zod.object({
           id: zod.string().uuid().optional().describe("UUIDv7 string."),
         })
         .describe("Who or what triggered a history entry."),
+      reason: zod
+        .string()
+        .optional()
+        .describe(
+          "Shown to the member — set on moves that carry one, e.g. a rejection.",
+        ),
+    }),
+  ),
+  createdAt: zod.string().datetime({}),
+  updatedAt: zod.string().datetime({}),
+});
+
+/**
+ * Moves a checked_in booking to completed. Normally run by a timer at the end of the slot; exposed here for an admin to end a stay early.
+ * @summary Complete
+ */
+export const completeBookingParams = zod.object({
+  bookingId: zod.string().uuid(),
+});
+
+export const completeBookingHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const completeBookingResponseAppliedConfigCheckInSelfCheckInAllowedDefault = true;
+
+export const completeBookingResponse = zod.object({
+  id: zod.string().uuid().describe("UUIDv7 string."),
+  resourceId: zod.string().uuid().describe("UUIDv7 string."),
+  resourceTypeId: zod.string().uuid().describe("UUIDv7 string."),
+  siteId: zod.string().uuid().describe("UUIDv7 string."),
+  memberId: zod.string().uuid().describe("UUIDv7 string."),
+  start: zod.string().datetime({}),
+  end: zod.string().datetime({}),
+  status: zod.enum([
+    "awaiting_payment",
+    "pending_approval",
+    "confirmed",
+    "checked_in",
+    "completed",
+    "expired",
+    "rejected",
+    "cancelled",
+    "no_show",
+  ]),
+  customFieldValues: zod.record(zod.string(), zod.unknown()),
+  appliedConfig: zod
+    .object({
+      flowConfigVersion: zod.number(),
+      ruleSetVersion: zod.number(),
+      confirmation: zod.enum(["instant", "approval"]),
+      checkIn: zod.object({
+        required: zod
+          .boolean()
+          .describe(
+            "Whether check-in is part of this resource type's lifecycle at all (i.e. whether no-shows get tracked).",
+          ),
+        selfCheckInAllowed: zod
+          .boolean()
+          .default(
+            completeBookingResponseAppliedConfigCheckInSelfCheckInAllowedDefault,
+          )
+          .describe(
+            "Whether a member can check themselves in, independent of `required` — e.g. a staffed meeting room can require check-in while leaving it to the front desk (`selfCheckInAllowed: false`). Never gates an operator's own check-in action, only the member's. Defaults to `true` (today's only behavior).\n",
+          ),
+        opensMinutesBefore: zod
+          .number()
+          .describe(
+            "Check-in opens this many minutes before the booking starts.",
+          ),
+        noShowAfterMinutes: zod
+          .number()
+          .describe(
+            "Minutes after the start with no check-in before the booking is marked no_show.",
+          ),
+      }),
+      cancellation: zod.object({
+        allowedUntilMinutesBefore: zod
+          .number()
+          .describe(
+            "Cancellation is allowed up to this many minutes before the booking starts.",
+          ),
+      }),
+    })
+    .describe(
+      "The resource type's policies at the moment this booking was made. Changing settings later never changes this.",
+    ),
+  history: zod.array(
+    zod.object({
+      fromStatus: zod
+        .enum([
+          "awaiting_payment",
+          "pending_approval",
+          "confirmed",
+          "checked_in",
+          "completed",
+          "expired",
+          "rejected",
+          "cancelled",
+          "no_show",
+        ])
+        .optional()
+        .describe(
+          "Absent for the first entry, written when the booking was submitted.",
+        ),
+      toStatus: zod.enum([
+        "awaiting_payment",
+        "pending_approval",
+        "confirmed",
+        "checked_in",
+        "completed",
+        "expired",
+        "rejected",
+        "cancelled",
+        "no_show",
+      ]),
+      occurredAt: zod.string().datetime({}),
+      actor: zod
+        .object({
+          type: zod.enum(["user", "system"]),
+          id: zod.string().uuid().optional().describe("UUIDv7 string."),
+        })
+        .describe("Who or what triggered a history entry."),
+      reason: zod
+        .string()
+        .optional()
+        .describe(
+          "Shown to the member — set on moves that carry one, e.g. a rejection.",
+        ),
+    }),
+  ),
+  createdAt: zod.string().datetime({}),
+  updatedAt: zod.string().datetime({}),
+});
+
+/**
+ * Moves a confirmed booking to no_show. Normally run by a timer when the no-show window elapses; exposed here for an admin to mark it directly.
+ * @summary Mark no-show
+ */
+export const markBookingNoShowParams = zod.object({
+  bookingId: zod.string().uuid(),
+});
+
+export const markBookingNoShowHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const markBookingNoShowResponseAppliedConfigCheckInSelfCheckInAllowedDefault = true;
+
+export const markBookingNoShowResponse = zod.object({
+  id: zod.string().uuid().describe("UUIDv7 string."),
+  resourceId: zod.string().uuid().describe("UUIDv7 string."),
+  resourceTypeId: zod.string().uuid().describe("UUIDv7 string."),
+  siteId: zod.string().uuid().describe("UUIDv7 string."),
+  memberId: zod.string().uuid().describe("UUIDv7 string."),
+  start: zod.string().datetime({}),
+  end: zod.string().datetime({}),
+  status: zod.enum([
+    "awaiting_payment",
+    "pending_approval",
+    "confirmed",
+    "checked_in",
+    "completed",
+    "expired",
+    "rejected",
+    "cancelled",
+    "no_show",
+  ]),
+  customFieldValues: zod.record(zod.string(), zod.unknown()),
+  appliedConfig: zod
+    .object({
+      flowConfigVersion: zod.number(),
+      ruleSetVersion: zod.number(),
+      confirmation: zod.enum(["instant", "approval"]),
+      checkIn: zod.object({
+        required: zod
+          .boolean()
+          .describe(
+            "Whether check-in is part of this resource type's lifecycle at all (i.e. whether no-shows get tracked).",
+          ),
+        selfCheckInAllowed: zod
+          .boolean()
+          .default(
+            markBookingNoShowResponseAppliedConfigCheckInSelfCheckInAllowedDefault,
+          )
+          .describe(
+            "Whether a member can check themselves in, independent of `required` — e.g. a staffed meeting room can require check-in while leaving it to the front desk (`selfCheckInAllowed: false`). Never gates an operator's own check-in action, only the member's. Defaults to `true` (today's only behavior).\n",
+          ),
+        opensMinutesBefore: zod
+          .number()
+          .describe(
+            "Check-in opens this many minutes before the booking starts.",
+          ),
+        noShowAfterMinutes: zod
+          .number()
+          .describe(
+            "Minutes after the start with no check-in before the booking is marked no_show.",
+          ),
+      }),
+      cancellation: zod.object({
+        allowedUntilMinutesBefore: zod
+          .number()
+          .describe(
+            "Cancellation is allowed up to this many minutes before the booking starts.",
+          ),
+      }),
+    })
+    .describe(
+      "The resource type's policies at the moment this booking was made. Changing settings later never changes this.",
+    ),
+  history: zod.array(
+    zod.object({
+      fromStatus: zod
+        .enum([
+          "awaiting_payment",
+          "pending_approval",
+          "confirmed",
+          "checked_in",
+          "completed",
+          "expired",
+          "rejected",
+          "cancelled",
+          "no_show",
+        ])
+        .optional()
+        .describe(
+          "Absent for the first entry, written when the booking was submitted.",
+        ),
+      toStatus: zod.enum([
+        "awaiting_payment",
+        "pending_approval",
+        "confirmed",
+        "checked_in",
+        "completed",
+        "expired",
+        "rejected",
+        "cancelled",
+        "no_show",
+      ]),
+      occurredAt: zod.string().datetime({}),
+      actor: zod
+        .object({
+          type: zod.enum(["user", "system"]),
+          id: zod.string().uuid().optional().describe("UUIDv7 string."),
+        })
+        .describe("Who or what triggered a history entry."),
+      reason: zod
+        .string()
+        .optional()
+        .describe(
+          "Shown to the member — set on moves that carry one, e.g. a rejection.",
+        ),
     }),
   ),
   createdAt: zod.string().datetime({}),
@@ -1129,6 +1750,8 @@ export const cancelBookingHeader = zod.object({
       "The tenant to act on behalf of, checked against the caller's memberships.",
     ),
 });
+
+export const cancelBookingResponseAppliedConfigCheckInSelfCheckInAllowedDefault = true;
 
 export const cancelBookingResponse = zod.object({
   id: zod.string().uuid().describe("UUIDv7 string."),
@@ -1156,7 +1779,19 @@ export const cancelBookingResponse = zod.object({
       ruleSetVersion: zod.number(),
       confirmation: zod.enum(["instant", "approval"]),
       checkIn: zod.object({
-        required: zod.boolean(),
+        required: zod
+          .boolean()
+          .describe(
+            "Whether check-in is part of this resource type's lifecycle at all (i.e. whether no-shows get tracked).",
+          ),
+        selfCheckInAllowed: zod
+          .boolean()
+          .default(
+            cancelBookingResponseAppliedConfigCheckInSelfCheckInAllowedDefault,
+          )
+          .describe(
+            "Whether a member can check themselves in, independent of `required` — e.g. a staffed meeting room can require check-in while leaving it to the front desk (`selfCheckInAllowed: false`). Never gates an operator's own check-in action, only the member's. Defaults to `true` (today's only behavior).\n",
+          ),
         opensMinutesBefore: zod
           .number()
           .describe(
@@ -1215,6 +1850,12 @@ export const cancelBookingResponse = zod.object({
           id: zod.string().uuid().optional().describe("UUIDv7 string."),
         })
         .describe("Who or what triggered a history entry."),
+      reason: zod
+        .string()
+        .optional()
+        .describe(
+          "Shown to the member — set on moves that carry one, e.g. a rejection.",
+        ),
     }),
   ),
   createdAt: zod.string().datetime({}),
@@ -1237,6 +1878,8 @@ export const approveBookingHeader = zod.object({
       "The tenant to act on behalf of, checked against the caller's memberships.",
     ),
 });
+
+export const approveBookingResponseAppliedConfigCheckInSelfCheckInAllowedDefault = true;
 
 export const approveBookingResponse = zod.object({
   id: zod.string().uuid().describe("UUIDv7 string."),
@@ -1264,7 +1907,19 @@ export const approveBookingResponse = zod.object({
       ruleSetVersion: zod.number(),
       confirmation: zod.enum(["instant", "approval"]),
       checkIn: zod.object({
-        required: zod.boolean(),
+        required: zod
+          .boolean()
+          .describe(
+            "Whether check-in is part of this resource type's lifecycle at all (i.e. whether no-shows get tracked).",
+          ),
+        selfCheckInAllowed: zod
+          .boolean()
+          .default(
+            approveBookingResponseAppliedConfigCheckInSelfCheckInAllowedDefault,
+          )
+          .describe(
+            "Whether a member can check themselves in, independent of `required` — e.g. a staffed meeting room can require check-in while leaving it to the front desk (`selfCheckInAllowed: false`). Never gates an operator's own check-in action, only the member's. Defaults to `true` (today's only behavior).\n",
+          ),
         opensMinutesBefore: zod
           .number()
           .describe(
@@ -1323,6 +1978,12 @@ export const approveBookingResponse = zod.object({
           id: zod.string().uuid().optional().describe("UUIDv7 string."),
         })
         .describe("Who or what triggered a history entry."),
+      reason: zod
+        .string()
+        .optional()
+        .describe(
+          "Shown to the member — set on moves that carry one, e.g. a rejection.",
+        ),
     }),
   ),
   createdAt: zod.string().datetime({}),
@@ -1350,6 +2011,8 @@ export const rejectBookingBody = zod.object({
   reason: zod.string().min(1).describe("Shown to the member."),
 });
 
+export const rejectBookingResponseAppliedConfigCheckInSelfCheckInAllowedDefault = true;
+
 export const rejectBookingResponse = zod.object({
   id: zod.string().uuid().describe("UUIDv7 string."),
   resourceId: zod.string().uuid().describe("UUIDv7 string."),
@@ -1376,7 +2039,19 @@ export const rejectBookingResponse = zod.object({
       ruleSetVersion: zod.number(),
       confirmation: zod.enum(["instant", "approval"]),
       checkIn: zod.object({
-        required: zod.boolean(),
+        required: zod
+          .boolean()
+          .describe(
+            "Whether check-in is part of this resource type's lifecycle at all (i.e. whether no-shows get tracked).",
+          ),
+        selfCheckInAllowed: zod
+          .boolean()
+          .default(
+            rejectBookingResponseAppliedConfigCheckInSelfCheckInAllowedDefault,
+          )
+          .describe(
+            "Whether a member can check themselves in, independent of `required` — e.g. a staffed meeting room can require check-in while leaving it to the front desk (`selfCheckInAllowed: false`). Never gates an operator's own check-in action, only the member's. Defaults to `true` (today's only behavior).\n",
+          ),
         opensMinutesBefore: zod
           .number()
           .describe(
@@ -1435,8 +2110,282 @@ export const rejectBookingResponse = zod.object({
           id: zod.string().uuid().optional().describe("UUIDv7 string."),
         })
         .describe("Who or what triggered a history entry."),
+      reason: zod
+        .string()
+        .optional()
+        .describe(
+          "Shown to the member — set on moves that carry one, e.g. a rejection.",
+        ),
     }),
   ),
   createdAt: zod.string().datetime({}),
   updatedAt: zod.string().datetime({}),
+});
+
+/**
+ * Lists the tenant's published rules, highest priority first, optionally filtered by scope and consequence. Scope filters return rules at that exact scope only; the pipeline itself still evaluates every scope above it (docs/domain/rules.md).
+
+ * @summary List rules
+ */
+export const listRulesQueryLimitDefault = 50;
+export const listRulesQueryLimitMax = 100;
+
+export const listRulesQueryParams = zod.object({
+  limit: zod
+    .number()
+    .min(1)
+    .max(listRulesQueryLimitMax)
+    .default(listRulesQueryLimitDefault),
+  cursor: zod.string().optional(),
+  siteId: zod.string().uuid().optional(),
+  resourceTypeId: zod.string().uuid().optional(),
+  resourceId: zod.string().uuid().optional(),
+  consequence: zod.enum(["deny", "require_approval"]).optional(),
+});
+
+export const listRulesHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const listRulesResponse = zod.object({
+  data: zod.array(
+    zod
+      .object({
+        id: zod.string().uuid().describe("UUIDv7 string."),
+        label: zod.string(),
+        scope: zod
+          .object({
+            siteId: zod.string().uuid().describe("UUIDv7 string.").optional(),
+            resourceTypeId: zod
+              .string()
+              .uuid()
+              .describe("UUIDv7 string.")
+              .optional(),
+            resourceId: zod
+              .string()
+              .uuid()
+              .describe("UUIDv7 string.")
+              .optional(),
+          })
+          .describe(
+            "Where a rule applies. Empty matches the whole tenant. Set exactly one of siteId, resourceTypeId or resourceId for a narrower scope — the pipeline evaluates every scope above the booking's, most general first, and ties go to the more specific one (docs\/domain\/rules.md).\n",
+          ),
+        consequence: zod
+          .enum(["deny", "require_approval"])
+          .describe(
+            "What happens when a rule's condition matches — `deny` blocks the booking outright, `require_approval` lets it through but routes it to `pending_approval` instead of auto-confirming. Replaces the old three-value `stage` (`eligibility`\/`limits`\/`approval`): `eligibility` and `limits` were never functionally different, so this names the one real choice directly.\n",
+          ),
+        priority: zod
+          .number()
+          .describe("Higher runs first within the same consequence and scope."),
+        when: zod
+          .record(zod.string(), zod.unknown())
+          .nullish()
+          .describe(
+            "JSONLogic condition. Null or absent means the rule always applies.",
+          ),
+        enabled: zod.boolean(),
+        version: zod.number(),
+        createdAt: zod.string().datetime({}),
+        updatedAt: zod.string().datetime({}),
+      })
+      .describe(
+        'Scope + consequence + condition + priority (docs\/domain\/rules.md). `when` is JSONLogic over the fixed evaluation context (booking, resource, user, user.groups, time, usage); absent means \"always\". Example: docs\/examples\/rule.json.\n',
+      ),
+  ),
+  nextCursor: zod.string().nullable(),
+});
+
+/**
+ * Creates a rule, published immediately. Bumps the tenant's ruleSetVersion.
+ * @summary Create a rule
+ */
+export const createRuleHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const createRuleBodyPriorityDefault = 0;
+export const createRuleBodyEnabledDefault = true;
+
+export const createRuleBody = zod.object({
+  label: zod.string(),
+  scope: zod
+    .object({
+      siteId: zod.string().uuid().describe("UUIDv7 string.").optional(),
+      resourceTypeId: zod.string().uuid().describe("UUIDv7 string.").optional(),
+      resourceId: zod.string().uuid().describe("UUIDv7 string.").optional(),
+    })
+    .describe(
+      "Where a rule applies. Empty matches the whole tenant. Set exactly one of siteId, resourceTypeId or resourceId for a narrower scope — the pipeline evaluates every scope above the booking's, most general first, and ties go to the more specific one (docs\/domain\/rules.md).\n",
+    ),
+  consequence: zod
+    .enum(["deny", "require_approval"])
+    .describe(
+      "What happens when a rule's condition matches — `deny` blocks the booking outright, `require_approval` lets it through but routes it to `pending_approval` instead of auto-confirming. Replaces the old three-value `stage` (`eligibility`\/`limits`\/`approval`): `eligibility` and `limits` were never functionally different, so this names the one real choice directly.\n",
+    ),
+  priority: zod.number(),
+  when: zod.record(zod.string(), zod.unknown()).nullish(),
+  enabled: zod.boolean().default(createRuleBodyEnabledDefault),
+});
+
+/**
+ * Changes a rule's label, priority, condition or enabled flag. Scope and consequence are fixed at creation. Carries `baseVersion` so a stale edit is rejected instead of silently overwriting a newer change. Bumps the tenant's ruleSetVersion.
+
+ * @summary Update a rule
+ */
+export const updateRuleParams = zod.object({
+  ruleId: zod.string().uuid(),
+});
+
+export const updateRuleHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const updateRuleBody = zod.object({
+  baseVersion: zod
+    .number()
+    .describe(
+      "The rule's `version` this edit was based on. Stale → `STALE_VERSION`.",
+    ),
+  label: zod.string(),
+  priority: zod.number(),
+  when: zod.record(zod.string(), zod.unknown()).nullish(),
+  enabled: zod.boolean(),
+});
+
+export const updateRuleResponse = zod
+  .object({
+    id: zod.string().uuid().describe("UUIDv7 string."),
+    label: zod.string(),
+    scope: zod
+      .object({
+        siteId: zod.string().uuid().describe("UUIDv7 string.").optional(),
+        resourceTypeId: zod
+          .string()
+          .uuid()
+          .describe("UUIDv7 string.")
+          .optional(),
+        resourceId: zod.string().uuid().describe("UUIDv7 string.").optional(),
+      })
+      .describe(
+        "Where a rule applies. Empty matches the whole tenant. Set exactly one of siteId, resourceTypeId or resourceId for a narrower scope — the pipeline evaluates every scope above the booking's, most general first, and ties go to the more specific one (docs\/domain\/rules.md).\n",
+      ),
+    consequence: zod
+      .enum(["deny", "require_approval"])
+      .describe(
+        "What happens when a rule's condition matches — `deny` blocks the booking outright, `require_approval` lets it through but routes it to `pending_approval` instead of auto-confirming. Replaces the old three-value `stage` (`eligibility`\/`limits`\/`approval`): `eligibility` and `limits` were never functionally different, so this names the one real choice directly.\n",
+      ),
+    priority: zod
+      .number()
+      .describe("Higher runs first within the same consequence and scope."),
+    when: zod
+      .record(zod.string(), zod.unknown())
+      .nullish()
+      .describe(
+        "JSONLogic condition. Null or absent means the rule always applies.",
+      ),
+    enabled: zod.boolean(),
+    version: zod.number(),
+    createdAt: zod.string().datetime({}),
+    updatedAt: zod.string().datetime({}),
+  })
+  .describe(
+    'Scope + consequence + condition + priority (docs\/domain\/rules.md). `when` is JSONLogic over the fixed evaluation context (booking, resource, user, user.groups, time, usage); absent means \"always\". Example: docs\/examples\/rule.json.\n',
+  );
+
+/**
+ * Removes a rule. Bumps the tenant's ruleSetVersion.
+ * @summary Delete a rule
+ */
+export const deleteRuleParams = zod.object({
+  ruleId: zod.string().uuid(),
+});
+
+export const deleteRuleHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+/**
+ * Evaluates one rule (usually a draft, not yet saved) against a sample context and returns the decision it would produce, with the same trace shape bookings get. Runs the same evaluator used at booking time (docs/domain/rules.md), so a preview never disagrees with what publishing the rule would actually do.
+
+ * @summary Preview a rule against a sample booking
+ */
+export const previewRuleHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const previewRuleBodyContextUserGroupsDefault = [];
+export const previewRuleBodyContextDurationMinutesDefault = 60;
+export const previewRuleBodyContextStartsInMinutesDefault = 1440;
+export const previewRuleBodyContextActiveBookingsForMemberDefault = 0;
+
+export const previewRuleBody = zod.object({
+  consequence: zod
+    .enum(["deny", "require_approval"])
+    .describe(
+      "What happens when a rule's condition matches — `deny` blocks the booking outright, `require_approval` lets it through but routes it to `pending_approval` instead of auto-confirming. Replaces the old three-value `stage` (`eligibility`\/`limits`\/`approval`): `eligibility` and `limits` were never functionally different, so this names the one real choice directly.\n",
+    ),
+  when: zod.record(zod.string(), zod.unknown()).nullish(),
+  context: zod
+    .object({
+      userGroups: zod
+        .array(zod.string())
+        .default(previewRuleBodyContextUserGroupsDefault),
+      durationMinutes: zod
+        .number()
+        .default(previewRuleBodyContextDurationMinutesDefault),
+      startsInMinutes: zod
+        .number()
+        .default(previewRuleBodyContextStartsInMinutesDefault)
+        .describe("How far from now the sample booking starts."),
+      activeBookingsForMember: zod
+        .number()
+        .optional()
+        .describe(
+          "Sample count of the member's other active bookings, for previewing quota rules.",
+        ),
+    })
+    .describe(
+      "A simplified sample context for previewing one rule, not a real booking.",
+    ),
+});
+
+export const previewRuleResponse = zod.object({
+  matched: zod
+    .boolean()
+    .describe("Whether the rule's `when` condition matched the context."),
+  decision: zod.enum(["allow", "deny", "require_approval"]),
+  reasons: zod.array(
+    zod
+      .object({
+        ruleId: zod.string(),
+        message: zod.string(),
+      })
+      .describe("One rule from the evaluation trace that blocked the request."),
+  ),
 });

@@ -4,6 +4,10 @@
   "scope": { "resourceType": "meeting_room" },
   "stage": "limits",
   "priority": 10,
-  "when": { "in": ["guest", { "var": "user.groups" }] },
-  "effect": { "type": "max_duration", "minutes": 120 }
+  "when": {
+    "and": [
+      { "in": ["guest", { "var": "user.groups" }] },
+      { ">": [{ "var": "booking.durationMinutes" }, 120] }
+    ]
+  }
 }

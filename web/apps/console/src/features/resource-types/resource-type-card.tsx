@@ -28,6 +28,7 @@ import {
 } from '@booking-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { AvailabilityConfigFields } from './availability-config-fields';
 import { FlowConfigFields } from './flow-config-fields';
 
 // Sites aren't built yet, so new resources land at this fixed demo site.
@@ -40,6 +41,9 @@ export function ResourceTypeCard({ resourceType }: { resourceType: ResourceType 
 	const [values, setValues] = useState<Record<string, unknown>>({});
 	const [editingFlowConfig, setEditingFlowConfig] = useState(false);
 	const [flowConfigDraft, setFlowConfigDraft] = useState(resourceType.flowConfig);
+	const [availabilityConfigDraft, setAvailabilityConfigDraft] = useState(
+		resourceType.availabilityConfig,
+	);
 	const createResource = useCreateResource();
 	const updateResourceType = useUpdateResourceType();
 	const resourcesQuery = useListResources({ resourceTypeId: resourceType.id });
@@ -53,6 +57,7 @@ export function ResourceTypeCard({ resourceType }: { resourceType: ResourceType 
 
 	function startEditingFlowConfig() {
 		setFlowConfigDraft(resourceType.flowConfig);
+		setAvailabilityConfigDraft(resourceType.availabilityConfig);
 		setEditingFlowConfig(true);
 	}
 
@@ -60,7 +65,11 @@ export function ResourceTypeCard({ resourceType }: { resourceType: ResourceType 
 		updateResourceType.mutate(
 			{
 				resourceTypeId: resourceType.id,
-				data: { baseVersion: resourceType.version, flowConfig: flowConfigDraft },
+				data: {
+					baseVersion: resourceType.version,
+					flowConfig: flowConfigDraft,
+					availabilityConfig: availabilityConfigDraft,
+				},
 			},
 			{
 				onSuccess: () => {
@@ -128,7 +137,7 @@ export function ResourceTypeCard({ resourceType }: { resourceType: ResourceType 
 
 				<div className='flex flex-col gap-3 border-t pt-4'>
 					<div className='flex items-center justify-between'>
-						<p className='text-sm font-medium'>Flow config</p>
+						<p className='text-sm font-medium'>Flow config &amp; availability</p>
 						{!editingFlowConfig && (
 							<Button type='button' size='sm' variant='outline' onClick={startEditingFlowConfig}>
 								<Icon name='Pencil' />
@@ -139,6 +148,11 @@ export function ResourceTypeCard({ resourceType }: { resourceType: ResourceType 
 
 					{editingFlowConfig ? (
 						<>
+							<AvailabilityConfigFields
+								idPrefix={`resource-type-${resourceType.id}`}
+								value={availabilityConfigDraft}
+								onChange={setAvailabilityConfigDraft}
+							/>
 							<FlowConfigFields
 								idPrefix={`resource-type-${resourceType.id}`}
 								value={flowConfigDraft}
@@ -178,7 +192,12 @@ export function ResourceTypeCard({ resourceType }: { resourceType: ResourceType 
 							</div>
 						</>
 					) : (
-						<Badge variant='outline'>{resourceType.flowConfig.confirmation}</Badge>
+						<div className='flex gap-2'>
+							<Badge variant='outline'>{resourceType.flowConfig.confirmation}</Badge>
+							<Badge variant='outline'>
+								{resourceType.availabilityConfig.slotMinutes}-minute slots
+							</Badge>
+						</div>
 					)}
 				</div>
 

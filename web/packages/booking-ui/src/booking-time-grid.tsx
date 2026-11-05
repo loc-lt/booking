@@ -1,4 +1,4 @@
-import type { Booking } from '@booking-core/api-client';
+import type { BlackoutDate, Booking } from '@booking-core/api-client';
 import { Icon } from '@booking-core/ui';
 import { cn } from 'cn';
 import {
@@ -9,11 +9,18 @@ import {
 	useRef,
 	useState,
 } from 'react';
+import { blackoutLabelForDate, isDateDisabled } from './blackout';
 import type { TimeRange } from './booking-occupancy';
 import { isBlockingBooking } from './booking-occupancy';
 import { BOOKING_STATUS_LABELS } from './booking-status-badge';
 import { bookingStatusTone } from './booking-status-tone';
 import { formatTime } from './format-date-time';
+import {
+	combineDateAndMinutesAtOffset,
+	siteDateKey,
+	siteMinutesFromMidnight,
+	siteNow,
+} from './site-time';
 
 /** Left-accent + tint per status tone — an at-a-glance read before the label loads. */
 const BOOKING_BLOCK_TONE_CLASSES: Record<ReturnType<typeof bookingStatusTone>, string> = {
@@ -46,15 +53,23 @@ export interface BookingTimeGridProps {
 	hourHeightPx?: number;
 	snapMinutes?: number;
 	minSelectionMinutes?: number;
+	/** The resource type's required buffer around each booking — shown as a dashed zone attached to it, and off-limits to a drag, resize or move, same as the booking itself. */
+	bufferMinutes?: number;
+	/** The resource type's closed date ranges — each greyed out and disabled on the grid, labelled with its reason. */
+	blackoutDates?: BlackoutDate[];
 	moveSelectionLabel?: string;
 	resizeStartLabel?: string;
 	resizeEndLabel?: string;
+	/** The site's real timezone offset (e.g. "+07:00") — every range this grid produces is written in it, and "today"/"now" are computed from it, not the viewer's browser timezone. See site-time.ts. */
+	siteOffset?: string;
 }
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const DEFAULT_HOUR_HEIGHT_PX = 100;
 const DEFAULT_SNAP_MINUTES = 15;
 const DEFAULT_MIN_SELECTION_MINUTES = 30;
+const DEFAULT_BUFFER_MINUTES = 0;
+const DEFAULT_BLACKOUT_DATES: BlackoutDate[] = [];
 // Below this, a block isn't tall enough to fit two lines without clipping.
 const TWO_LINE_BLOCK_MIN_HEIGHT_PX = 36;
 const MINUTES_PER_DAY = 24 * 60;
@@ -66,24 +81,6 @@ const MIN_DAY_COLUMN_WIDTH_PX = 80;
 function toLocalDate(date: string): Date {
 	const [year, month, day] = date.split('-').map(Number);
 	return new Date(year ?? 0, (month ?? 1) - 1, day ?? 1);
-}
-
-function toDateKey(date: Date): string {
-	const year = date.getFullYear();
-	const month = String(date.getMonth() + 1).padStart(2, '0');
-	const day = String(date.getDate()).padStart(2, '0');
-	return `${year}-${month}-${day}`;
-}
-
-function minutesFromMidnight(iso: string): number {
-	const date = new Date(iso);
-	return date.getHours() * 60 + date.getMinutes();
-}
-
-function combineDateAndMinutes(date: string, minutes: number): string {
-	const base = toLocalDate(date);
-	base.setMinutes(minutes);
-	return base.toISOString();
 }
 
 function timeLabel(minutes: number): string {
@@ -105,14 +102,28 @@ function snapToStep(minutes: number, step: number): number {
 }
 
 /**
+ * A blocking booking's [start, end), expanded by the resource type's buffer on
+ * each side — the real window nothing else may be dragged into, matching the
+ * server's own `overlapsWithBuffer` check (bookingsOperations.ts).
+ */
+function bufferedWindow(booking: Booking, bufferMinutes: number): { end: number; start: number } {
+	return {
+		end: siteMinutesFromMidnight(booking.end) + bufferMinutes,
+		start: siteMinutesFromMidnight(booking.start) - bufferMinutes,
+	};
+}
+
+/**
  * The widest [lower, upper] minute range a drag anchored at `anchorMinutes` is
  * allowed to grow into on this day — bounded by the nearest blocking booking
- * on either side, so a drag can't be extended across one that's already there.
+ * (plus its buffer) on either side, so a drag can't be extended across one
+ * that's already there, or into the dead time it reserves around itself.
  */
-function getDragBounds(
+export function getDragBounds(
 	bookings: Booking[],
 	anchorMinutes: number,
 	isBlocking: (booking: Booking) => boolean,
+	bufferMinutes: number,
 ): { lower: number; upper: number } {
 	let lower = 0;
 	let upper = MINUTES_PER_DAY;
@@ -120,8 +131,7 @@ function getDragBounds(
 	for (const booking of bookings) {
 		if (!isBlocking(booking)) continue;
 
-		const start = minutesFromMidnight(booking.start);
-		const end = minutesFromMidnight(booking.end);
+		const { start, end } = bufferedWindow(booking, bufferMinutes);
 
 		if (anchorMinutes > start && anchorMinutes < end) {
 			return { lower: anchorMinutes, upper: anchorMinutes };
@@ -142,11 +152,12 @@ function getDragBounds(
  * time, given it would ideally start at `desiredStart` — like `getDragBounds`,
  * but for moving a whole block rather than resizing one edge of it.
  */
-function getMoveBounds(
+export function getMoveBounds(
 	bookings: Booking[],
 	desiredStart: number,
 	durationMinutes: number,
 	isBlocking: (booking: Booking) => boolean,
+	bufferMinutes: number,
 ): { lower: number; upper: number } {
 	let lower = 0;
 	let upper = MINUTES_PER_DAY - durationMinutes;
@@ -155,8 +166,7 @@ function getMoveBounds(
 	for (const booking of bookings) {
 		if (!isBlocking(booking)) continue;
 
-		const start = minutesFromMidnight(booking.start);
-		const end = minutesFromMidnight(booking.end);
+		const { start, end } = bufferedWindow(booking, bufferMinutes);
 
 		if (end <= desiredStart) {
 			lower = Math.max(lower, end);
@@ -178,19 +188,21 @@ function getMoveBounds(
 
 /**
  * The latest a moved block starting at `startMinutes` is allowed to end — the
- * start of the next blocking booking below it, or the end of the day.
+ * start of the next blocking booking (minus its buffer) below it, or the end
+ * of the day.
  */
-function getMoveMaxEnd(
+export function getMoveMaxEnd(
 	bookings: Booking[],
 	startMinutes: number,
 	isBlocking: (booking: Booking) => boolean,
+	bufferMinutes: number,
 ): number {
 	let maxEnd = MINUTES_PER_DAY;
 
 	for (const booking of bookings) {
 		if (!isBlocking(booking)) continue;
 
-		const start = minutesFromMidnight(booking.start);
+		const { start } = bufferedWindow(booking, bufferMinutes);
 		if (start > startMinutes) {
 			maxEnd = Math.min(maxEnd, start);
 		}
@@ -209,8 +221,11 @@ type ResizeDrag = { edge: ResizeEdge; minutes: number };
 type MoveDrag = { date: string; durationMinutes: number; endMinutes: number; startMinutes: number };
 
 function DayColumn({
+	blackoutLabel,
 	bookings,
+	bufferMinutes,
 	date,
+	disabled,
 	hourHeightPx,
 	isBlocking,
 	isToday,
@@ -222,16 +237,23 @@ function DayColumn({
 	onMoveStart,
 	onSelectBooking,
 	onSelectRange,
+	pastFloorMinutes,
 	readOnly,
 	renderBooking,
 	resizeEndLabel,
 	resizeStartLabel,
 	selectedBookingId,
 	selectedRange,
+	siteOffset,
 	snapMinutes,
 }: {
+	/** The reason shown on this column's disabled overlay when it's blacked out — `undefined` for a plain past day. */
+	blackoutLabel?: string;
 	bookings: Booking[];
+	bufferMinutes: number;
 	date: string;
+	/** A whole day that can't be dragged on at all — a past date or a blacked-out one — shown greyed out with `blackoutLabel` if set. */
+	disabled: boolean;
 	hourHeightPx: number;
 	isBlocking: (booking: Booking) => boolean;
 	isToday: boolean;
@@ -243,25 +265,32 @@ function DayColumn({
 	onMoveStart: (event: PointerEvent<HTMLButtonElement>, date: string) => void;
 	onSelectBooking: (booking: Booking) => void;
 	onSelectRange: (range: TimeRange) => void;
+	/** The earliest minute a drag/resize/move may touch on this day — `0` except on today, where it's the current time, so the past can't be selected. */
+	pastFloorMinutes: number;
 	readOnly: boolean;
 	renderBooking?: (booking: Booking) => ReactNode;
 	resizeEndLabel: string;
 	resizeStartLabel: string;
 	selectedBookingId: string | undefined;
 	selectedRange: TimeRange | null;
+	siteOffset: string;
 	snapMinutes: number;
 }) {
 	const gridHeightPx = hourHeightPx * HOURS.length;
 	const containerRef = useRef<HTMLDivElement>(null);
 	const [drag, setDrag] = useState<Drag | null>(null);
 	const [resizeDrag, setResizeDrag] = useState<ResizeDrag | null>(null);
+	// A disabled day (past, or blacked out) never accepts a new drag/resize/move,
+	// same as the caller's own `readOnly` — this is just a second, per-day source
+	// of the same restriction.
+	const interactionDisabled = readOnly || disabled;
 
 	const minutesFromPointer = (clientY: number): number => {
 		const rect = containerRef.current?.getBoundingClientRect();
 		if (!rect) return 0;
 
 		const rawMinutes = ((clientY - rect.top) / hourHeightPx) * 60;
-		return clamp(snapToStep(rawMinutes, snapMinutes), 0, MINUTES_PER_DAY);
+		return clamp(snapToStep(rawMinutes, snapMinutes), pastFloorMinutes, MINUTES_PER_DAY);
 	};
 
 	const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -273,7 +302,7 @@ function DayColumn({
 	const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
 		if (!drag) return;
 
-		const bounds = getDragBounds(bookings, drag.startMinutes, isBlocking);
+		const bounds = getDragBounds(bookings, drag.startMinutes, isBlocking, bufferMinutes);
 		const minutes = clamp(minutesFromPointer(event.clientY), bounds.lower, bounds.upper);
 		setDrag((current) => current && { ...current, endMinutes: minutes });
 	};
@@ -281,7 +310,7 @@ function DayColumn({
 	const handlePointerUp = () => {
 		if (!drag) return;
 
-		const bounds = getDragBounds(bookings, drag.startMinutes, isBlocking);
+		const bounds = getDragBounds(bookings, drag.startMinutes, isBlocking, bufferMinutes);
 		const start = clamp(Math.min(drag.startMinutes, drag.endMinutes), bounds.lower, bounds.upper);
 		let end = clamp(Math.max(drag.startMinutes, drag.endMinutes), bounds.lower, bounds.upper);
 
@@ -296,8 +325,8 @@ function DayColumn({
 		if (end <= start) return;
 
 		onSelectRange({
-			start: combineDateAndMinutes(date, start),
-			end: combineDateAndMinutes(date, end),
+			start: combineDateAndMinutesAtOffset(date, start, siteOffset),
+			end: combineDateAndMinutesAtOffset(date, end, siteOffset),
 		});
 	};
 
@@ -309,16 +338,16 @@ function DayColumn({
 				endMinutes: Math.max(drag.startMinutes, drag.endMinutes),
 				startMinutes: Math.min(drag.startMinutes, drag.endMinutes),
 			}
-		: selectedRange && toDateKey(new Date(selectedRange.start)) === date
+		: selectedRange && siteDateKey(selectedRange.start) === date
 			? {
 					endMinutes:
 						resizeDrag?.edge === 'end'
 							? resizeDrag.minutes
-							: minutesFromMidnight(selectedRange.end),
+							: siteMinutesFromMidnight(selectedRange.end),
 					startMinutes:
 						resizeDrag?.edge === 'start'
 							? resizeDrag.minutes
-							: minutesFromMidnight(selectedRange.start),
+							: siteMinutesFromMidnight(selectedRange.start),
 				}
 			: null;
 
@@ -328,10 +357,11 @@ function DayColumn({
 			: null;
 
 	const isEditableSelection =
+		!interactionDisabled &&
 		!drag &&
 		!moveDrag &&
 		selectedRange !== null &&
-		toDateKey(new Date(selectedRange.start)) === date;
+		siteDateKey(selectedRange.start) === date;
 
 	const handleEdgeResizeStart = (edge: ResizeEdge) => (event: PointerEvent<HTMLButtonElement>) => {
 		if (!highlight) return;
@@ -351,7 +381,7 @@ function DayColumn({
 		const pointerMinutes = minutesFromPointer(event.clientY);
 
 		if (resizeDrag.edge === 'start') {
-			const bounds = getDragBounds(bookings, highlight.endMinutes, isBlocking);
+			const bounds = getDragBounds(bookings, highlight.endMinutes, isBlocking, bufferMinutes);
 			const minutes = clamp(
 				pointerMinutes,
 				bounds.lower,
@@ -359,7 +389,7 @@ function DayColumn({
 			);
 			setResizeDrag({ edge: 'start', minutes });
 		} else {
-			const bounds = getDragBounds(bookings, highlight.startMinutes, isBlocking);
+			const bounds = getDragBounds(bookings, highlight.startMinutes, isBlocking, bufferMinutes);
 			const minutes = clamp(
 				pointerMinutes,
 				highlight.startMinutes + minSelectionMinutes,
@@ -375,13 +405,15 @@ function DayColumn({
 		event.stopPropagation();
 		setResizeDrag(null);
 		onSelectRange({
-			start: combineDateAndMinutes(
+			start: combineDateAndMinutesAtOffset(
 				date,
 				resizeDrag.edge === 'start' ? resizeDrag.minutes : highlight.startMinutes,
+				siteOffset,
 			),
-			end: combineDateAndMinutes(
+			end: combineDateAndMinutesAtOffset(
 				date,
 				resizeDrag.edge === 'end' ? resizeDrag.minutes : highlight.endMinutes,
+				siteOffset,
 			),
 		});
 	};
@@ -400,9 +432,9 @@ function DayColumn({
 				isToday ? 'bg-primary/5' : undefined,
 			)}
 			data-testid={`booking-day-column-${date}`}
-			onPointerDown={readOnly ? undefined : handlePointerDown}
-			onPointerMove={readOnly ? undefined : handlePointerMove}
-			onPointerUp={readOnly ? undefined : handlePointerUp}
+			onPointerDown={interactionDisabled ? undefined : handlePointerDown}
+			onPointerMove={interactionDisabled ? undefined : handlePointerMove}
+			onPointerUp={interactionDisabled ? undefined : handlePointerUp}
 			ref={containerRef}
 			style={{ height: gridHeightPx }}
 		>
@@ -410,10 +442,67 @@ function DayColumn({
 				<div className='border-t' key={hour} style={{ height: hourHeightPx }} />
 			))}
 
+			{disabled ? (
+				<div
+					className='bg-muted/80 text-muted-foreground pointer-events-none absolute inset-0 flex items-center justify-center p-2 text-center text-xs font-medium'
+					data-testid={`booking-day-disabled-${date}`}
+				>
+					{blackoutLabel}
+				</div>
+			) : pastFloorMinutes > 0 ? (
+				<div
+					className='bg-muted/60 pointer-events-none absolute inset-x-0 top-0'
+					data-testid={`booking-day-past-${date}`}
+					style={{ height: (pastFloorMinutes / 60) * hourHeightPx }}
+				/>
+			) : null}
+
+			{bufferMinutes > 0
+				? bookings.flatMap((booking) => {
+						if (!isBlocking(booking)) return [];
+
+						const start = siteMinutesFromMidnight(booking.start);
+						const end = siteMinutesFromMidnight(booking.end);
+						const bufferStart = Math.max(start - bufferMinutes, 0);
+						const bufferEnd = Math.min(end + bufferMinutes, MINUTES_PER_DAY);
+						const zones: ReactNode[] = [];
+
+						if (bufferStart < start) {
+							zones.push(
+								<div
+									className='border-muted-foreground/40 bg-muted-foreground/10 pointer-events-none absolute inset-x-1 rounded-t-md border-x border-t border-dashed'
+									data-testid={`booking-buffer-before-${booking.id}`}
+									key={`${booking.id}-buffer-before`}
+									style={{
+										height: ((start - bufferStart) / 60) * hourHeightPx,
+										top: (bufferStart / 60) * hourHeightPx,
+									}}
+								/>,
+							);
+						}
+
+						if (bufferEnd > end) {
+							zones.push(
+								<div
+									className='border-muted-foreground/40 bg-muted-foreground/10 pointer-events-none absolute inset-x-1 rounded-b-md border-x border-b border-dashed'
+									data-testid={`booking-buffer-after-${booking.id}`}
+									key={`${booking.id}-buffer-after`}
+									style={{
+										height: ((bufferEnd - end) / 60) * hourHeightPx,
+										top: (end / 60) * hourHeightPx,
+									}}
+								/>,
+							);
+						}
+
+						return zones;
+					})
+				: null}
+
 			{bookings.map((booking) => {
-				const top = (minutesFromMidnight(booking.start) / 60) * hourHeightPx;
+				const top = (siteMinutesFromMidnight(booking.start) / 60) * hourHeightPx;
 				const height =
-					((minutesFromMidnight(booking.end) - minutesFromMidnight(booking.start)) / 60) *
+					((siteMinutesFromMidnight(booking.end) - siteMinutesFromMidnight(booking.start)) / 60) *
 					hourHeightPx;
 				const fitsTwoLines = height >= TWO_LINE_BLOCK_MIN_HEIGHT_PX;
 
@@ -460,9 +549,11 @@ function DayColumn({
 							: 'bg-primary/25 ring-primary cursor-grab ring-1 active:cursor-grabbing',
 					)}
 					data-testid='booking-selection-highlight'
-					onPointerDown={readOnly || moveDrag ? undefined : (event) => onMoveStart(event, date)}
-					onPointerMove={readOnly ? undefined : onMoveMove}
-					onPointerUp={readOnly ? undefined : onMoveEnd}
+					onPointerDown={
+						interactionDisabled || moveDrag ? undefined : (event) => onMoveStart(event, date)
+					}
+					onPointerMove={interactionDisabled ? undefined : onMoveMove}
+					onPointerUp={interactionDisabled ? undefined : onMoveEnd}
 					style={{ height: blockHeight, top: (highlight.startMinutes / 60) * hourHeightPx }}
 					type='button'
 				>
@@ -534,11 +625,17 @@ export function BookingTimeGrid({
 	hourHeightPx = DEFAULT_HOUR_HEIGHT_PX,
 	snapMinutes = DEFAULT_SNAP_MINUTES,
 	minSelectionMinutes = DEFAULT_MIN_SELECTION_MINUTES,
+	bufferMinutes = DEFAULT_BUFFER_MINUTES,
+	blackoutDates = DEFAULT_BLACKOUT_DATES,
 	moveSelectionLabel = 'Move selection',
 	resizeStartLabel = 'Resize start',
 	resizeEndLabel = 'Resize end',
+	siteOffset = '+00:00',
 }: BookingTimeGridProps) {
-	const [now, setNow] = useState(() => new Date());
+	// Only used to trigger a periodic rerender — "today"/"now" themselves are
+	// derived from `siteNow(siteOffset)` below, not from this tick, so they
+	// reflect the site's wall clock rather than the viewer's browser timezone.
+	const [, setClockTick] = useState(0);
 	const [moveDrag, setMoveDrag] = useState<MoveDrag | null>(null);
 	const scrollContainerRef = useRef<HTMLDivElement>(null);
 	const columnsRef = useRef<HTMLDivElement>(null);
@@ -548,17 +645,20 @@ export function BookingTimeGrid({
 	const moveGrabOffsetRef = useRef(0);
 
 	useEffect(() => {
-		const interval = setInterval(() => setNow(new Date()), NOW_REFRESH_INTERVAL_MS);
+		const interval = setInterval(() => setClockTick((tick) => tick + 1), NOW_REFRESH_INTERVAL_MS);
 		return () => clearInterval(interval);
 	}, []);
 
-	const today = toDateKey(now);
+	const { dateKey: today, minutes: nowMinutes } = siteNow(siteOffset);
+	// A whole day that can't be dragged on at all — see `pastFloorMinutes` below
+	// for today's own partial (still-draggable) restriction.
+	const isDayDisabled = (date: string): boolean => isDateDisabled(date, today, blackoutDates);
 	const gridTemplateColumns = { gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` };
 	// Only Week view's multiple columns need a scroll floor — Day view's single
 	// column should just fill whatever width it's given, phone included.
 	const minContentWidth = { minWidth: days.length * MIN_DAY_COLUMN_WIDTH_PX };
 	const showNowIndicator = days.includes(today);
-	const nowTopPx = ((now.getHours() * 60 + now.getMinutes()) / 60) * hourHeightPx;
+	const nowTopPx = (nowMinutes / 60) * hourHeightPx;
 
 	// Land on "now" instead of the top of the day — center the current-time
 	// line in the scrollable viewport on first render. Deliberately mount-only
@@ -572,12 +672,12 @@ export function BookingTimeGrid({
 		container.scrollTop = clamp(nowTopPx - container.clientHeight / 2, 0, maxScrollTop);
 	}, []);
 
-	const minutesFromClientY = (clientY: number): number => {
+	const minutesFromClientY = (clientY: number, floorMinutes = 0): number => {
 		const rect = columnsRef.current?.getBoundingClientRect();
 		if (!rect) return 0;
 
 		const rawMinutes = ((clientY - rect.top) / hourHeightPx) * 60;
-		return clamp(snapToStep(rawMinutes, snapMinutes), 0, MINUTES_PER_DAY);
+		return clamp(snapToStep(rawMinutes, snapMinutes), floorMinutes, MINUTES_PER_DAY);
 	};
 
 	const dateFromClientX = (clientX: number): string => {
@@ -594,13 +694,13 @@ export function BookingTimeGrid({
 	};
 
 	const handleMoveStart = (event: PointerEvent<HTMLButtonElement>, date: string) => {
-		if (readOnly || !selectedRange || toDateKey(new Date(selectedRange.start)) !== date) return;
+		if (readOnly || !selectedRange || siteDateKey(selectedRange.start) !== date) return;
 
 		event.stopPropagation();
 		event.currentTarget.setPointerCapture(event.pointerId);
 
-		const startMinutes = minutesFromMidnight(selectedRange.start);
-		const endMinutes = minutesFromMidnight(selectedRange.end);
+		const startMinutes = siteMinutesFromMidnight(selectedRange.start);
+		const endMinutes = siteMinutesFromMidnight(selectedRange.end);
 		moveGrabOffsetRef.current = minutesFromClientY(event.clientY) - startMinutes;
 
 		setMoveDrag({ date, durationMinutes: endMinutes - startMinutes, endMinutes, startMinutes });
@@ -611,9 +711,13 @@ export function BookingTimeGrid({
 
 		event.stopPropagation();
 
-		const targetDate = dateFromClientX(event.clientX);
+		// A disabled target day (past, or blacked out) keeps the ghost on the
+		// drag's current (valid) day instead of jumping into one it can't land on.
+		const rawTargetDate = dateFromClientX(event.clientX);
+		const targetDate = isDayDisabled(rawTargetDate) ? moveDrag.date : rawTargetDate;
 		const targetBookings = bookingsByDay.get(targetDate) ?? [];
-		const pointerMinutes = minutesFromClientY(event.clientY);
+		const targetFloorMinutes = targetDate === today ? nowMinutes : 0;
+		const pointerMinutes = minutesFromClientY(event.clientY, targetFloorMinutes);
 		const desiredStart = pointerMinutes - moveGrabOffsetRef.current;
 
 		const bounds = getMoveBounds(
@@ -621,12 +725,18 @@ export function BookingTimeGrid({
 			desiredStart,
 			moveDrag.durationMinutes,
 			isBlocking,
+			bufferMinutes,
 		);
-		const boundedStart = clamp(desiredStart, bounds.lower, Math.max(bounds.upper, bounds.lower));
-		const startMinutes = clamp(boundedStart, 0, MINUTES_PER_DAY - moveDrag.durationMinutes);
+		const lower = Math.max(bounds.lower, targetFloorMinutes);
+		const boundedStart = clamp(desiredStart, lower, Math.max(bounds.upper, lower));
+		const startMinutes = clamp(
+			boundedStart,
+			targetFloorMinutes,
+			MINUTES_PER_DAY - moveDrag.durationMinutes,
+		);
 		const endMinutes = Math.min(
 			startMinutes + moveDrag.durationMinutes,
-			getMoveMaxEnd(targetBookings, startMinutes, isBlocking),
+			getMoveMaxEnd(targetBookings, startMinutes, isBlocking, bufferMinutes),
 		);
 
 		setMoveDrag({
@@ -646,8 +756,8 @@ export function BookingTimeGrid({
 		if (moveDrag.endMinutes - moveDrag.startMinutes < minSelectionMinutes) return;
 
 		onSelectRange({
-			start: combineDateAndMinutes(moveDrag.date, moveDrag.startMinutes),
-			end: combineDateAndMinutes(moveDrag.date, moveDrag.endMinutes),
+			start: combineDateAndMinutesAtOffset(moveDrag.date, moveDrag.startMinutes, siteOffset),
+			end: combineDateAndMinutesAtOffset(moveDrag.date, moveDrag.endMinutes, siteOffset),
 		});
 	};
 
@@ -704,8 +814,11 @@ export function BookingTimeGrid({
 						<div className='grid flex-1' ref={columnsRef} style={gridTemplateColumns}>
 							{days.map((day) => (
 								<DayColumn
+									blackoutLabel={blackoutLabelForDate(day, blackoutDates)}
 									bookings={bookingsByDay.get(day) ?? []}
+									bufferMinutes={bufferMinutes}
 									date={day}
+									disabled={isDayDisabled(day)}
 									hourHeightPx={hourHeightPx}
 									isBlocking={isBlocking}
 									isToday={day === today}
@@ -718,12 +831,14 @@ export function BookingTimeGrid({
 									onMoveStart={handleMoveStart}
 									onSelectBooking={onSelectBooking}
 									onSelectRange={onSelectRange}
+									pastFloorMinutes={day === today ? nowMinutes : 0}
 									readOnly={readOnly}
 									renderBooking={renderBooking}
 									resizeEndLabel={resizeEndLabel}
 									resizeStartLabel={resizeStartLabel}
 									selectedBookingId={selectedBookingId}
 									selectedRange={selectedRange}
+									siteOffset={siteOffset}
 									snapMinutes={snapMinutes}
 								/>
 							))}
@@ -737,7 +852,7 @@ export function BookingTimeGrid({
 							>
 								<div className='flex w-14 shrink-0 justify-end pr-1.5'>
 									<span className='rounded bg-red-500 px-1.5 py-0.5 text-[10px] leading-none font-medium text-white'>
-										{timeLabel(now.getHours() * 60 + now.getMinutes())}
+										{timeLabel(nowMinutes)}
 									</span>
 								</div>
 								<div className='h-px flex-1 bg-red-500' />

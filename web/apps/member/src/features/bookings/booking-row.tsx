@@ -5,11 +5,10 @@ import {
 	useCheckInBooking,
 } from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
-import { BookingCard, BookingTimeline, isCheckInOpen } from '@booking-core/booking-ui';
+import { BookingCard, BookingTimeline, isCancelOpen } from '@booking-core/booking-ui';
 import { Button, ConfirmationModal, Icon } from '@booking-core/ui';
 import { useState } from 'react';
-
-const CANCELLABLE_STATUSES = new Set(['awaiting_payment', 'pending_approval', 'confirmed']);
+import { canSelfCheckIn } from './can-self-check-in';
 
 export function BookingRow({
 	booking,
@@ -28,8 +27,8 @@ export function BookingRow({
 	const cancelBooking = useCancelBooking();
 	const checkInBooking = useCheckInBooking();
 
-	const canCheckIn = isCheckInOpen(booking, new Date());
-	const canCancel = CANCELLABLE_STATUSES.has(booking.status);
+	const canCheckIn = canSelfCheckIn(booking, new Date());
+	const canCancel = isCancelOpen(booking, new Date());
 	const error = checkInBooking.error ?? cancelBooking.error;
 
 	function handleCancel() {

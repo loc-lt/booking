@@ -1,6 +1,7 @@
 import type { FieldDefinition } from '@booking-core/api-client';
 import { describe, expect, it } from 'vitest';
 import { formatFieldValue } from './format-field-value';
+import { createMockFileId } from './mock-file-id';
 
 function field(overrides: Partial<FieldDefinition>): FieldDefinition {
 	return { key: 'field', label: 'Field', type: 'text', ...overrides };
@@ -44,9 +45,15 @@ describe('formatFieldValue', () => {
 		expect(formatFieldValue(multiSelectField, ['a', 'b'])).toBe('Option A, Option B');
 	});
 
-	it('counts multi_file values instead of listing them', () => {
+	it('shows the real file name for a file value, not its mock id', () => {
+		const fileField = field({ type: 'file' });
+		expect(formatFieldValue(fileField, createMockFileId('floor-plan.pdf'))).toBe('floor-plan.pdf');
+	});
+
+	it('lists each multi_file value by its real file name', () => {
 		const multiFileField = field({ type: 'multi_file' });
-		expect(formatFieldValue(multiFileField, ['a.pdf', 'b.pdf'])).toBe('2 file(s)');
+		const value = [createMockFileId('a.pdf'), createMockFileId('b.pdf')];
+		expect(formatFieldValue(multiFileField, value)).toBe('a.pdf, b.pdf');
 	});
 
 	it('falls back to the raw string for an unparsable date', () => {

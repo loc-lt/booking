@@ -39,6 +39,7 @@ function makeResourceType(id: string, label: string): ResourceType {
 			checkIn: { required: false, opensMinutesBefore: 0, noShowAfterMinutes: 0 },
 			cancellation: { allowedUntilMinutesBefore: 0 },
 		},
+		availabilityConfig: { slotMinutes: 30 },
 		createdAt: '2026-10-28T09:00:00Z',
 		updatedAt: '2026-10-28T09:00:00Z',
 	};

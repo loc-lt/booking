@@ -12,7 +12,12 @@ import {
 
 export const DEFAULT_FLOW_CONFIG: FlowConfig = {
 	confirmation: 'instant',
-	checkIn: { required: true, opensMinutesBefore: 15, noShowAfterMinutes: 15 },
+	checkIn: {
+		required: true,
+		selfCheckInAllowed: true,
+		opensMinutesBefore: 15,
+		noShowAfterMinutes: 15,
+	},
 	cancellation: { allowedUntilMinutesBefore: 60 },
 };
 
@@ -31,8 +36,8 @@ export function FlowConfigFields({
 	idPrefix: string;
 }) {
 	return (
-		<div className='flex flex-col gap-4'>
-			<div className='space-y-1'>
+		<div className='space-y-6'>
+			<div className='min-w-0 space-y-1'>
 				<Label htmlFor={`${idPrefix}-confirmation`}>Confirmation</Label>
 				<Select
 					items={CONFIRMATION_ITEMS}
@@ -41,7 +46,7 @@ export function FlowConfigFields({
 						onChange({ ...value, confirmation: (next ?? 'instant') as FlowConfig['confirmation'] })
 					}
 				>
-					<SelectTrigger id={`${idPrefix}-confirmation`} className='w-48'>
+					<SelectTrigger className='w-full' id={`${idPrefix}-confirmation`}>
 						<SelectValue />
 					</SelectTrigger>
 					<SelectContent>
@@ -54,20 +59,40 @@ export function FlowConfigFields({
 				</Select>
 			</div>
 
-			<div className='flex flex-col gap-2'>
-				<div className='flex items-center gap-2'>
-					<Checkbox
-						id={`${idPrefix}-check-in-required`}
-						checked={value.checkIn.required}
-						onCheckedChange={(checked) =>
-							onChange({ ...value, checkIn: { ...value.checkIn, required: Boolean(checked) } })
-						}
-					/>
-					<Label htmlFor={`${idPrefix}-check-in-required`}>Check-in required</Label>
+			<div className='space-y-3 rounded-lg border p-3'>
+				<p className='text-sm font-medium'>Check-in</p>
+
+				<div className='space-y-2'>
+					<div className='flex items-center gap-2'>
+						<Checkbox
+							id={`${idPrefix}-check-in-required`}
+							checked={value.checkIn.required}
+							onCheckedChange={(checked) =>
+								onChange({ ...value, checkIn: { ...value.checkIn, required: Boolean(checked) } })
+							}
+						/>
+						<Label htmlFor={`${idPrefix}-check-in-required`}>Check-in required</Label>
+					</div>
+					<div className='flex items-center gap-2'>
+						<Checkbox
+							id={`${idPrefix}-self-check-in-allowed`}
+							checked={value.checkIn.selfCheckInAllowed ?? true}
+							onCheckedChange={(checked) =>
+								onChange({
+									...value,
+									checkIn: { ...value.checkIn, selfCheckInAllowed: Boolean(checked) },
+								})
+							}
+						/>
+						<Label htmlFor={`${idPrefix}-self-check-in-allowed`}>
+							Members can check themselves in
+						</Label>
+					</div>
 				</div>
-				<div className='flex gap-4'>
-					<div className='flex-1 space-y-1'>
-						<Label htmlFor={`${idPrefix}-opens-minutes-before`}>Opens (minutes before start)</Label>
+
+				<div className='grid grid-cols-2 gap-4'>
+					<div className='min-w-0 space-y-1'>
+						<Label htmlFor={`${idPrefix}-opens-minutes-before`}>Opens (minutes before)</Label>
 						<Input
 							id={`${idPrefix}-opens-minutes-before`}
 							type='number'
@@ -81,7 +106,7 @@ export function FlowConfigFields({
 							}
 						/>
 					</div>
-					<div className='flex-1 space-y-1'>
+					<div className='min-w-0 space-y-1'>
 						<Label htmlFor={`${idPrefix}-no-show-after`}>No-show after (minutes)</Label>
 						<Input
 							id={`${idPrefix}-no-show-after`}
@@ -99,15 +124,14 @@ export function FlowConfigFields({
 				</div>
 			</div>
 
-			<div className='space-y-1'>
+			<div className='min-w-0 space-y-1'>
 				<Label htmlFor={`${idPrefix}-cancellation`}>
-					Cancellation allowed until (minutes before start)
+					Cancellation allowed until (minutes before)
 				</Label>
 				<Input
 					id={`${idPrefix}-cancellation`}
 					type='number'
 					min={0}
-					className='w-48'
 					value={value.cancellation.allowedUntilMinutesBefore}
 					onChange={(e) =>
 						onChange({

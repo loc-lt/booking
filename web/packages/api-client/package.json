@@ -22,11 +22,13 @@
   },
   "dependencies": {
     "@faker-js/faker": "^9.4.0",
+    "json-logic-js": "^2.0.5",
     "msw": "^2.7.0",
     "zod": "^3.24.1"
   },
   "devDependencies": {
     "@tanstack/react-query": "^5.90.5",
+    "@types/json-logic-js": "^2.0.8",
     "@types/react": "^19.3.0",
     "react": "^19.3.1"
   }

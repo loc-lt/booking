@@ -4,6 +4,7 @@ import type {
 	FieldError,
 	Resource,
 	ResourceType,
+	Site,
 	UpdateResourceTypeRequest,
 } from '../generated/models';
 
@@ -19,12 +20,25 @@ export interface OperationResult<T> {
 	body: T;
 }
 
-const DEMO_SITE_ID = '0193f4c2-8b4c-7d4f-9f3b-2a0c7d6e5f4b';
+/** Shared with bookingsOperations.ts and rulesOperations.ts, which both need the same demo site. */
+export const DEMO_SITE_ID = '0193f4c2-8b4c-7d4f-9f3b-2a0c7d6e5f4b';
+/**
+ * This site's real timezone offset — the single source every seed timestamp
+ * below is written in, and what `getSiteOp` returns to the frontend, so the
+ * console and member apps always agree on how to read/write a time instead
+ * of each guessing (or hardcoding) a timezone of their own. Changing this to
+ * e.g. "-05:00" is all a US-based deployment of this same demo would need.
+ */
+export const DEMO_SITE_TIMEZONE_OFFSET = '+07:00';
 const PHONE_BOOTH_TYPE_ID = '0193f4c2-7a3b-7c3e-8e2a-1f9b6c5d4e3a';
 const TABLE_TYPE_ID = '0193f4c2-7a3b-7c3e-8e2a-2f0c7d6e5f4b';
 const CONFERENCE_ROOM_TYPE_ID = '0193f4c2-7a3b-7c3e-8e2a-3f1c7d6e5f4b';
 const TABLE_A_ID = '0193f4c3-2c3d-7b4e-af5d-6d4f1a0b9c8e';
 const TABLE_B_ID = '0193f4c3-3d4e-7c5f-8a6e-7e5a2b1c0d9f';
+
+/** Shared with bookingsOperations.ts, whose seeded bookings are against this type/resource — defined here (not there) so both can see them without a circular import. */
+export const MEETING_ROOM_TYPE_ID = '0193f4c4-2d6e-7f6b-ba5d-4c2e9f8a7b6c';
+export const MEETING_ROOM_A_ID = '0193f4c4-3e7f-7a7c-ab6e-5d3f0a9b8c7d';
 
 function seedResourceTypes(): ResourceType[] {
 	return [
@@ -47,8 +61,10 @@ function seedResourceTypes(): ResourceType[] {
 				checkIn: { required: true, opensMinutesBefore: 15, noShowAfterMinutes: 15 },
 				cancellation: { allowedUntilMinutesBefore: 60 },
 			},
-			createdAt: '2026-10-28T09:00:00+07:00',
-			updatedAt: '2026-10-28T09:00:00+07:00',
+			// Quick calls — the shortest slot size of the seeded types.
+			availabilityConfig: { slotMinutes: 15 },
+			createdAt: `2026-10-28T09:00:00${DEMO_SITE_TIMEZONE_OFFSET}`,
+			updatedAt: `2026-10-28T09:00:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 		},
 		{
 			id: TABLE_TYPE_ID,
@@ -61,8 +77,9 @@ function seedResourceTypes(): ResourceType[] {
 				checkIn: { required: false, opensMinutesBefore: 0, noShowAfterMinutes: 0 },
 				cancellation: { allowedUntilMinutesBefore: 0 },
 			},
-			createdAt: '2026-10-30T09:00:00+07:00',
-			updatedAt: '2026-10-30T09:00:00+07:00',
+			availabilityConfig: { slotMinutes: 30 },
+			createdAt: `2026-10-30T09:00:00${DEMO_SITE_TIMEZONE_OFFSET}`,
+			updatedAt: `2026-10-30T09:00:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 		},
 		{
 			id: CONFERENCE_ROOM_TYPE_ID,
@@ -83,8 +100,32 @@ function seedResourceTypes(): ResourceType[] {
 				checkIn: { required: true, opensMinutesBefore: 15, noShowAfterMinutes: 15 },
 				cancellation: { allowedUntilMinutesBefore: 60 },
 			},
-			createdAt: '2026-10-30T09:00:00+07:00',
-			updatedAt: '2026-10-30T09:00:00+07:00',
+			// Meetings run longer — a full hour per slot, like the sports-court/
+			// company-office variety the demo's intro talks about — plus a
+			// turnaround gap for the room to clear between bookings.
+			availabilityConfig: { slotMinutes: 60, bufferMinutes: 15 },
+			createdAt: `2026-10-30T09:00:00${DEMO_SITE_TIMEZONE_OFFSET}`,
+			updatedAt: `2026-10-30T09:00:00${DEMO_SITE_TIMEZONE_OFFSET}`,
+		},
+		{
+			id: MEETING_ROOM_TYPE_ID,
+			key: 'meeting_room',
+			label: 'Meeting room',
+			version: 1,
+			fields: [],
+			flowConfig: {
+				confirmation: 'instant',
+				checkIn: { required: true, opensMinutesBefore: 15, noShowAfterMinutes: 15 },
+				cancellation: { allowedUntilMinutesBefore: 60 },
+			},
+			// Closed for the holiday that falls right after this demo's fixed
+			// date — pick 2026-12-25 in the date picker to see it in action.
+			availabilityConfig: {
+				slotMinutes: 30,
+				blackoutDates: [{ label: 'Christmas Day', startDate: '2026-12-25', endDate: '2026-12-25' }],
+			},
+			createdAt: `2026-10-30T09:00:00${DEMO_SITE_TIMEZONE_OFFSET}`,
+			updatedAt: `2026-10-30T09:00:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 		},
 	];
 }
@@ -97,8 +138,8 @@ function seedResources(): Resource[] {
 			siteId: DEMO_SITE_ID,
 			label: 'Phone Booth 1',
 			customFieldValues: { has_phone_charger: true },
-			createdAt: '2026-10-28T09:05:00+07:00',
-			updatedAt: '2026-10-28T09:05:00+07:00',
+			createdAt: `2026-10-28T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
+			updatedAt: `2026-10-28T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 		},
 		{
 			id: '0193f4c3-0a1b-7f2c-8d3e-4c2e9f8a7b6d',
@@ -106,8 +147,8 @@ function seedResources(): Resource[] {
 			siteId: DEMO_SITE_ID,
 			label: 'Phone Booth 2',
 			customFieldValues: { has_phone_charger: false },
-			createdAt: '2026-10-28T09:05:00+07:00',
-			updatedAt: '2026-10-28T09:05:00+07:00',
+			createdAt: `2026-10-28T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
+			updatedAt: `2026-10-28T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 		},
 		{
 			id: '0193f4c3-1b2c-7a3d-9e4f-5d3f0a9b8c7e',
@@ -115,8 +156,8 @@ function seedResources(): Resource[] {
 			siteId: DEMO_SITE_ID,
 			label: 'Phone Booth 3',
 			customFieldValues: { has_phone_charger: true },
-			createdAt: '2026-10-28T09:05:00+07:00',
-			updatedAt: '2026-10-28T09:05:00+07:00',
+			createdAt: `2026-10-28T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
+			updatedAt: `2026-10-28T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 		},
 		{
 			id: TABLE_A_ID,
@@ -124,8 +165,8 @@ function seedResources(): Resource[] {
 			siteId: DEMO_SITE_ID,
 			label: 'Table A',
 			customFieldValues: {},
-			createdAt: '2026-10-30T09:05:00+07:00',
-			updatedAt: '2026-10-30T09:05:00+07:00',
+			createdAt: `2026-10-30T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
+			updatedAt: `2026-10-30T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 		},
 		{
 			id: TABLE_B_ID,
@@ -133,8 +174,8 @@ function seedResources(): Resource[] {
 			siteId: DEMO_SITE_ID,
 			label: 'Table B',
 			customFieldValues: {},
-			createdAt: '2026-10-30T09:05:00+07:00',
-			updatedAt: '2026-10-30T09:05:00+07:00',
+			createdAt: `2026-10-30T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
+			updatedAt: `2026-10-30T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 		},
 		{
 			id: '0193f4c3-4e5f-7d6a-9b7f-8f6b3c2d1e0a',
@@ -142,8 +183,8 @@ function seedResources(): Resource[] {
 			siteId: DEMO_SITE_ID,
 			label: 'Conference Room 1',
 			customFieldValues: { primary_table: TABLE_A_ID },
-			createdAt: '2026-10-30T09:10:00+07:00',
-			updatedAt: '2026-10-30T09:10:00+07:00',
+			createdAt: `2026-10-30T09:10:00${DEMO_SITE_TIMEZONE_OFFSET}`,
+			updatedAt: `2026-10-30T09:10:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 		},
 		{
 			id: '0193f4c3-5f6a-7e7b-ac8a-9a7c4d3e2f1b',
@@ -151,19 +192,39 @@ function seedResources(): Resource[] {
 			siteId: DEMO_SITE_ID,
 			label: 'Conference Room 2',
 			customFieldValues: { primary_table: TABLE_B_ID },
-			createdAt: '2026-10-30T09:10:00+07:00',
-			updatedAt: '2026-10-30T09:10:00+07:00',
+			createdAt: `2026-10-30T09:10:00${DEMO_SITE_TIMEZONE_OFFSET}`,
+			updatedAt: `2026-10-30T09:10:00${DEMO_SITE_TIMEZONE_OFFSET}`,
+		},
+		{
+			id: MEETING_ROOM_A_ID,
+			resourceTypeId: MEETING_ROOM_TYPE_ID,
+			siteId: DEMO_SITE_ID,
+			label: 'Meeting Room A',
+			customFieldValues: {},
+			createdAt: `2026-10-30T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
+			updatedAt: `2026-10-30T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 		},
 	];
 }
 
+function seedSites(): Site[] {
+	return [{ id: DEMO_SITE_ID, label: 'Demo site', timezoneOffset: DEMO_SITE_TIMEZONE_OFFSET }];
+}
+
 let resourceTypes = seedResourceTypes();
 let resources = seedResources();
+let sites = seedSites();
 
-/** Restores the seeded resource types and resources. Call between tests. */
+/** Restores the seeded resource types, resources and sites. Call between tests. */
 export function resetResourceTypesState(): void {
 	resourceTypes = seedResourceTypes();
 	resources = seedResources();
+	sites = seedSites();
+}
+
+export function getSiteOp(siteId: string): OperationResult<unknown> {
+	const found = sites.find((site) => site.id === siteId);
+	return found ? { status: 200, body: found } : notFound('No site with that id.');
 }
 
 function validationFailed(errors: FieldError[]): OperationResult<unknown> {
@@ -218,6 +279,7 @@ export function createResourceTypeOp(body: CreateResourceTypeRequest): Operation
 		version: 1,
 		fields: body.fields ?? [],
 		flowConfig: body.flowConfig,
+		availabilityConfig: body.availabilityConfig,
 		createdAt: now,
 		updatedAt: now,
 	};
@@ -245,6 +307,7 @@ export function updateResourceTypeOp(
 		...found,
 		version: found.version + 1,
 		flowConfig: body.flowConfig,
+		availabilityConfig: body.availabilityConfig,
 		updatedAt: now,
 	};
 	resourceTypes = resourceTypes.map((type) => (type.id === updated.id ? updated : type));

@@ -80,40 +80,54 @@ export function FieldDefinitionsEditor({
 				<div
 					// biome-ignore lint/suspicious/noArrayIndexKey: fields have no stable id while being edited
 					key={index}
-					className='flex flex-col gap-2 rounded-lg border p-3'
+					className='space-y-3 rounded-lg border p-3'
 				>
-					<div className='flex items-start gap-2'>
-						<div className='flex-1 space-y-1'>
-							<Label htmlFor={`field-${index}-label`}>Label</Label>
-							<ClearableInput
-								id={`field-${index}-label`}
-								clearLabel='Clear'
-								onChange={(e) => updateField(index, { label: e.target.value })}
-								onClear={() => updateField(index, { label: '' })}
-								placeholder='Floor'
-								value={field.label}
-							/>
+					<div className='flex items-start justify-between gap-3'>
+						<div className='grid flex-1 grid-cols-2 gap-3'>
+							<div className='min-w-0 space-y-1'>
+								<Label htmlFor={`field-${index}-label`}>Label</Label>
+								<ClearableInput
+									id={`field-${index}-label`}
+									clearLabel='Clear'
+									onChange={(e) => updateField(index, { label: e.target.value })}
+									onClear={() => updateField(index, { label: '' })}
+									placeholder='Floor'
+									value={field.label}
+								/>
+							</div>
+							<div className='min-w-0 space-y-1'>
+								<Label htmlFor={`field-${index}-key`}>Key</Label>
+								<ClearableInput
+									id={`field-${index}-key`}
+									aria-invalid={errors?.[index] ? true : undefined}
+									clearLabel='Clear'
+									onChange={(e) => updateField(index, { key: e.target.value })}
+									onClear={() => updateField(index, { key: '' })}
+									placeholder='floor'
+									value={field.key}
+								/>
+							</div>
 						</div>
-						<div className='flex-1 space-y-1'>
-							<Label htmlFor={`field-${index}-key`}>Key</Label>
-							<ClearableInput
-								id={`field-${index}-key`}
-								aria-invalid={errors?.[index] ? true : undefined}
-								clearLabel='Clear'
-								onChange={(e) => updateField(index, { key: e.target.value })}
-								onClear={() => updateField(index, { key: '' })}
-								placeholder='floor'
-								value={field.key}
-							/>
-						</div>
-						<div className='w-40 space-y-1'>
+						<Button
+							className='mt-5'
+							type='button'
+							variant='ghost'
+							onClick={() => removeField(index)}
+						>
+							<Icon name='Trash' />
+							Remove
+						</Button>
+					</div>
+
+					<div className='grid grid-cols-2 gap-3'>
+						<div className='min-w-0 space-y-1'>
 							<Label htmlFor={`field-${index}-type`}>Type</Label>
 							<Select
 								items={FIELD_TYPE_OPTIONS}
 								value={field.type}
 								onValueChange={(next) => changeFieldType(index, next as FieldType)}
 							>
-								<SelectTrigger id={`field-${index}-type`}>
+								<SelectTrigger className='w-full' id={`field-${index}-type`}>
 									<SelectValue />
 								</SelectTrigger>
 								<SelectContent>
@@ -125,14 +139,14 @@ export function FieldDefinitionsEditor({
 								</SelectContent>
 							</Select>
 						</div>
-						<div className='w-48 space-y-1'>
+						<div className='min-w-0 space-y-1'>
 							<Label htmlFor={`field-${index}-scope`}>Collected from</Label>
 							<Select
 								items={FIELD_SCOPE_OPTIONS}
 								value={fieldScope(field)}
 								onValueChange={(next) => updateField(index, { scope: next as FieldScope })}
 							>
-								<SelectTrigger id={`field-${index}-scope`}>
+								<SelectTrigger className='w-full' id={`field-${index}-scope`}>
 									<SelectValue />
 								</SelectTrigger>
 								<SelectContent>
@@ -144,10 +158,6 @@ export function FieldDefinitionsEditor({
 								</SelectContent>
 							</Select>
 						</div>
-						<Button type='button' variant='ghost' onClick={() => removeField(index)}>
-							<Icon name='Trash' />
-							Remove
-						</Button>
 					</div>
 
 					<div className='flex items-center gap-2 text-sm'>
@@ -216,14 +226,14 @@ function ReferenceTargetEditor({
 	}
 
 	return (
-		<div className='w-64 space-y-1'>
+		<div className='min-w-0 space-y-1'>
 			<Label htmlFor={idPrefix}>References</Label>
 			<Select
 				items={resourceTypeOptions}
 				value={value ?? ''}
 				onValueChange={(next) => onChange(next ?? undefined)}
 			>
-				<SelectTrigger id={idPrefix}>
+				<SelectTrigger className='w-full' id={idPrefix}>
 					<SelectValue placeholder='Choose a resource type…' />
 				</SelectTrigger>
 				<SelectContent>
@@ -258,13 +268,13 @@ function FieldOptionsEditor({
 	}
 
 	return (
-		<div className='flex flex-col gap-2 pl-4'>
-			<Label>Options</Label>
+		<div className='space-y-2 rounded-lg border p-3'>
+			<p className='text-sm font-medium'>Options</p>
 			{options.map((option, index) => (
 				<div
 					// biome-ignore lint/suspicious/noArrayIndexKey: options have no stable id while being edited
 					key={index}
-					className='flex items-center gap-2'
+					className='grid grid-cols-[1fr_1fr_auto] items-center gap-2'
 				>
 					<ClearableInput
 						clearLabel='Clear'

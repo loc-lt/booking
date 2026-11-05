@@ -13,10 +13,7 @@ export interface BookingTimelineProps {
 	labels?: Partial<Record<BookingStatus, string>>;
 	/** Defaults to "Member" / "System"; override to resolve an actor's id to a real name. */
 	renderActor?: (actor: Actor) => ReactNode;
-	/**
-	 * The contract doesn't carry a reason on history entries yet — pass this to surface one
-	 * from elsewhere (e.g. a separate rejection reason) without waiting on that field.
-	 */
+	/** Defaults to the entry's own `reason` field (e.g. a rejection's reason); override to source it from elsewhere instead. */
 	getReason?: (entry: BookingHistoryEntry, index: number) => ReactNode;
 	emptyState?: ReactNode;
 }
@@ -35,7 +32,7 @@ export function BookingTimeline({
 	return (
 		<ol className='flex flex-col gap-4'>
 			{history.map((entry, index) => {
-				const reason = getReason?.(entry, index);
+				const reason = getReason ? getReason(entry, index) : entry.reason;
 				return (
 					<li
 						key={`${entry.fromStatus ?? 'start'}-${entry.toStatus}-${entry.occurredAt}`}

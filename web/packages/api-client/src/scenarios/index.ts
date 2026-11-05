@@ -5,3 +5,5 @@ export * from './bookingsOperations';
 export { bookingsScenarioHandlers, resetBookingsScenario } from './bookingsStore';
 export * from './resourceTypesOperations';
 export { resetResourceTypesScenario, resourceTypesScenarioHandlers } from './resourceTypesStore';
+export * from './rulesOperations';
+export { resetRulesScenario, rulesScenarioHandlers } from './rulesStore';

@@ -13,6 +13,8 @@ type Props = {
 	clearLabel: string;
 	disabled?: boolean;
 	id?: string;
+	/** A date the calendar should grey out and refuse to select, e.g. a past or blacked-out day. */
+	isDateDisabled?: (date: Date) => boolean;
 	/** Defaults to English (`react-day-picker`'s `enUS`). */
 	locale?: Locale;
 	onValueChange: (value: string) => void;
@@ -39,6 +41,7 @@ export function DatePicker({
 	clearLabel,
 	disabled,
 	id,
+	isDateDisabled,
 	locale = enUS,
 	onValueChange,
 	placeholder,
@@ -102,6 +105,7 @@ export function DatePicker({
 			 * own `w-fit` size, for consistency with `DateTimePicker`. */}
 			<PopoverContent className='w-auto p-3'>
 				<Calendar
+					disabled={isDateDisabled}
 					fullWidth
 					locale={locale}
 					mode='single'

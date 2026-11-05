@@ -4,6 +4,7 @@ import type { ReactNode, WheelEvent } from 'react';
 import { useRef } from 'react';
 import { bookingStatusTone } from './booking-status-tone';
 import { formatTime } from './format-date-time';
+import { siteNow } from './site-time';
 
 /** Matches the time grid's per-status tiles (`BookingTimeGrid`) at pill scale. */
 const BOOKING_PILL_TONE_CLASSES: Record<ReturnType<typeof bookingStatusTone>, string> = {
@@ -25,6 +26,8 @@ export interface BookingMonthGridProps {
 	maxPillsPerDay?: number;
 	weekdayLabels?: string[];
 	moreLabel?: (count: number) => string;
+	/** The site's real timezone offset (e.g. "+07:00") — "today" is computed from it, not the viewer's browser timezone. See site-time.ts. */
+	siteOffset?: string;
 }
 
 const DEFAULT_WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -87,9 +90,10 @@ export function BookingMonthGrid({
 	maxPillsPerDay = DEFAULT_MAX_PILLS_PER_DAY,
 	weekdayLabels = DEFAULT_WEEKDAY_LABELS,
 	moreLabel = (count) => `+${count} more`,
+	siteOffset = '+00:00',
 }: BookingMonthGridProps) {
 	const currentMonth = referenceDate.slice(0, 7);
-	const today = toDateKey(new Date());
+	const today = siteNow(siteOffset).dateKey;
 	const days = buildMonthDays(referenceDate);
 	const rowCount = days.length / 7;
 	const lastWheelNavigationRef = useRef(0);

@@ -3,20 +3,29 @@ import {
 	approveOp,
 	cancelOp,
 	checkInOp,
+	completeOp,
 	createBookingOp,
 	createResourceOp,
 	createResourceTypeOp,
+	createRuleOp,
+	deleteRuleOp,
 	getBookingOp,
 	getResourceOp,
 	getResourceTypeOp,
+	getSiteOp,
 	listBookingsOp,
 	listResourcesOp,
 	listResourceTypesOp,
+	listRulesOp,
+	noShowOp,
+	previewRuleOp,
 	rejectOp,
 	resetBookingsState,
 	resetResourceTypesState,
+	resetRulesState,
 	searchAvailabilityOp,
 	updateResourceTypeOp,
+	updateRuleOp,
 } from '@booking-core/api-client';
 
 // Runs the same demo "backend" logic as each app's in-browser MSW mocks
@@ -51,6 +60,7 @@ const ROUTES = [
 	},
 	{ method: 'POST', pattern: /^\/resources$/, handler: (ctx) => createResourceOp(ctx.body) },
 	{ method: 'GET', pattern: /^\/resources\/([^/]+)$/, handler: (_ctx, [id]) => getResourceOp(id) },
+	{ method: 'GET', pattern: /^\/sites\/([^/]+)$/, handler: (_ctx, [id]) => getSiteOp(id) },
 	{
 		method: 'GET',
 		pattern: /^\/availability$/,
@@ -81,6 +91,16 @@ const ROUTES = [
 		pattern: /^\/bookings\/([^/]+)\/check-in$/,
 		handler: (_ctx, [id]) => checkInOp(id),
 	},
+	{
+		method: 'POST',
+		pattern: /^\/bookings\/([^/]+)\/complete$/,
+		handler: (_ctx, [id]) => completeOp(id),
+	},
+	{
+		method: 'POST',
+		pattern: /^\/bookings\/([^/]+)\/no-show$/,
+		handler: (_ctx, [id]) => noShowOp(id),
+	},
 	{ method: 'POST', pattern: /^\/bookings\/([^/]+)\/cancel$/, handler: (_ctx, [id]) => cancelOp(id) },
 	{
 		method: 'POST',
@@ -93,11 +113,31 @@ const ROUTES = [
 		handler: (ctx, [id]) => rejectOp(id, ctx.body),
 	},
 	{
+		method: 'GET',
+		pattern: /^\/rules$/,
+		handler: (ctx) =>
+			listRulesOp({
+				consequence: ctx.query.get('consequence'),
+				siteId: ctx.query.get('siteId'),
+				resourceTypeId: ctx.query.get('resourceTypeId'),
+				resourceId: ctx.query.get('resourceId'),
+			}),
+	},
+	{ method: 'POST', pattern: /^\/rules$/, handler: (ctx) => createRuleOp(ctx.body) },
+	{
+		method: 'PATCH',
+		pattern: /^\/rules\/([^/]+)$/,
+		handler: (ctx, [id]) => updateRuleOp(id, ctx.body),
+	},
+	{ method: 'DELETE', pattern: /^\/rules\/([^/]+)$/, handler: (_ctx, [id]) => deleteRuleOp(id) },
+	{ method: 'POST', pattern: /^\/rules\/preview$/, handler: (ctx) => previewRuleOp(ctx.body) },
+	{
 		method: 'POST',
 		pattern: /^\/__reset$/,
 		handler: () => {
 			resetResourceTypesState();
 			resetBookingsState();
+			resetRulesState();
 			return { status: 204, body: undefined };
 		},
 	},
@@ -105,7 +145,7 @@ const ROUTES = [
 
 const CORS_HEADERS = {
 	'Access-Control-Allow-Origin': '*',
-	'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
+	'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
 	'Access-Control-Allow-Headers': 'Content-Type, X-Tenant-Id, Authorization, Idempotency-Key',
 };
 

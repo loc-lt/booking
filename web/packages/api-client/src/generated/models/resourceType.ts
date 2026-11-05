@@ -9,6 +9,7 @@
 import type { Uuid } from "./uuid";
 import type { FieldDefinition } from "./fieldDefinition";
 import type { FlowConfig } from "./flowConfig";
+import type { AvailabilityConfig } from "./availabilityConfig";
 
 export interface ResourceType {
   id: Uuid;
@@ -19,6 +20,7 @@ export interface ResourceType {
   version: number;
   fields: FieldDefinition[];
   flowConfig: FlowConfig;
+  availabilityConfig: AvailabilityConfig;
   createdAt: string;
   updatedAt: string;
 }

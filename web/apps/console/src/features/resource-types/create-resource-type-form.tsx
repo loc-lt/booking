@@ -21,6 +21,10 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
+import {
+	AvailabilityConfigFields,
+	DEFAULT_AVAILABILITY_CONFIG,
+} from './availability-config-fields';
 import { DEFAULT_FLOW_CONFIG, FlowConfigFields } from './flow-config-fields';
 
 const formSchema = schemas.createResourceTypeBody.extend({
@@ -42,6 +46,7 @@ const defaultValues: FormInput = {
 	label: '',
 	fields: [],
 	flowConfig: DEFAULT_FLOW_CONFIG,
+	availabilityConfig: DEFAULT_AVAILABILITY_CONFIG,
 };
 
 export function CreateResourceTypeForm() {
@@ -104,9 +109,9 @@ export function CreateResourceTypeForm() {
 				<CardTitle>New resource type</CardTitle>
 			</CardHeader>
 			<CardContent>
-				<form onSubmit={onSubmit} className='flex flex-col gap-4'>
-					<div className='flex gap-4'>
-						<div className='flex-1 space-y-1'>
+				<form onSubmit={onSubmit} className='flex flex-col gap-6'>
+					<div className='grid grid-cols-2 gap-4'>
+						<div className='space-y-1'>
 							<Label htmlFor='label'>Label</Label>
 							<ClearableInput
 								id='label'
@@ -118,7 +123,7 @@ export function CreateResourceTypeForm() {
 							/>
 							{errors.label && <p className='text-destructive text-sm'>{errors.label.message}</p>}
 						</div>
-						<div className='flex-1 space-y-1'>
+						<div className='space-y-1'>
 							<Label htmlFor='key'>Key</Label>
 							<ClearableInput
 								id='key'
@@ -132,8 +137,8 @@ export function CreateResourceTypeForm() {
 						</div>
 					</div>
 
-					<div className='space-y-1'>
-						<Label>Custom fields</Label>
+					<div className='space-y-3'>
+						<p className='text-sm font-medium'>Custom fields</p>
 						<Controller
 							control={control}
 							name='fields'
@@ -147,8 +152,23 @@ export function CreateResourceTypeForm() {
 						/>
 					</div>
 
-					<div className='space-y-1 border-t pt-4'>
-						<Label>Flow config</Label>
+					<div className='space-y-3 border-t pt-6'>
+						<p className='text-sm font-medium'>Availability</p>
+						<Controller
+							control={control}
+							name='availabilityConfig'
+							render={({ field }) => (
+								<AvailabilityConfigFields
+									idPrefix='create-resource-type'
+									value={field.value ?? DEFAULT_AVAILABILITY_CONFIG}
+									onChange={field.onChange}
+								/>
+							)}
+						/>
+					</div>
+
+					<div className='space-y-3 border-t pt-6'>
+						<p className='text-sm font-medium'>Flow config</p>
 						<Controller
 							control={control}
 							name='flowConfig'

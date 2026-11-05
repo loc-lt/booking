@@ -4,9 +4,11 @@ import {
 	approveOp,
 	cancelOp,
 	checkInOp,
+	completeOp,
 	createBookingOp,
 	getBookingOp,
 	listBookingsOp,
+	noShowOp,
 	rejectOp,
 	resetBookingsState,
 	searchAvailabilityOp,
@@ -71,6 +73,16 @@ export const bookingsScenarioHandlers = [
 	http.post('*/bookings/:bookingId/check-in', async ({ params }) => {
 		await delay(300);
 		return json(checkInOp(params.bookingId as string));
+	}),
+
+	http.post('*/bookings/:bookingId/complete', async ({ params }) => {
+		await delay(300);
+		return json(completeOp(params.bookingId as string));
+	}),
+
+	http.post('*/bookings/:bookingId/no-show', async ({ params }) => {
+		await delay(300);
+		return json(noShowOp(params.bookingId as string));
 	}),
 
 	http.post('*/bookings/:bookingId/cancel', async ({ params }) => {

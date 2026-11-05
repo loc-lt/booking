@@ -13,6 +13,7 @@ import {
 	BookingTimeGrid,
 	CalendarToolbar,
 	getErrorCode,
+	getErrorDetail,
 	ResourceCardList,
 	ResourceTypeCardList,
 	type TimeRange,
@@ -70,6 +71,7 @@ export function BookingCalendarPage() {
 		resources,
 		selectedResource,
 		selectedResourceId,
+		siteOffset,
 		viewMode,
 		referenceDate,
 		setReferenceDate,
@@ -83,6 +85,10 @@ export function BookingCalendarPage() {
 	} = useBookingCalendarNavigation({ onNavigate: clearSelection });
 
 	const isMobile = useIsMobile(MOBILE_BREAKPOINT);
+	// Browser-local, matching `referenceDate`/`handleToday` below rather than
+	// the grid's own site-time "today" — the sidebar picker already navigates
+	// in the viewer's local calendar days.
+	const todayDateKey = toDateKey(new Date());
 
 	// Week needs more width than a phone has, and Month's day cells are too
 	// cramped to read on a small screen — mobile sticks to Day only.
@@ -109,6 +115,10 @@ export function BookingCalendarPage() {
 	);
 	const selectedResourceType = resourceTypes.find((type) => type.id === selectedResourceTypeId);
 	const resourceScopedFields = selectedResourceType?.fields.filter(isResourceScoped) ?? [];
+	// Falls back to the grid/panel's own default (15) until the resource type loads.
+	const slotMinutes = selectedResourceType?.availabilityConfig.slotMinutes;
+	const bufferMinutes = selectedResourceType?.availabilityConfig.bufferMinutes;
+	const blackoutDates = selectedResourceType?.availabilityConfig.blackoutDates;
 
 	// Resolves `reference`-type custom field values regardless of which type is selected.
 	const referenceOptions: Record<string, { value: string; label: string }[]> = {};
@@ -276,15 +286,21 @@ export function BookingCalendarPage() {
 								onSelectBooking={handleSelectBooking}
 								onSelectDay={handleSelectDay}
 								referenceDate={referenceDate}
+								siteOffset={siteOffset}
 							/>
 						) : (
 							<BookingTimeGrid
+								blackoutDates={blackoutDates}
 								bookingsByDay={bookingsByDay}
+								bufferMinutes={bufferMinutes}
 								days={visibleDays}
+								minSelectionMinutes={slotMinutes}
 								onSelectBooking={handleSelectBooking}
 								onSelectRange={handleSelectRange}
 								selectedBookingId={panel?.mode === 'details' ? panel.booking.id : undefined}
 								selectedRange={highlightRange}
+								siteOffset={siteOffset}
+								snapMinutes={slotMinutes}
 							/>
 						)}
 					</CardContent>
@@ -295,6 +311,7 @@ export function BookingCalendarPage() {
 				<Card className='order-2 shrink-0 lg:order-none'>
 					<CardContent className='px-2'>
 						<Calendar
+							disabled={(date) => toDateKey(date) < todayDateKey}
 							fullWidth
 							highlightCurrentWeek
 							mode='single'
@@ -310,11 +327,13 @@ export function BookingCalendarPage() {
 					<CardContent>
 						{panel?.mode === 'create' ? (
 							<BookingCreatePanel
+								blackoutDates={blackoutDates}
 								bookingsByDay={bookingsByDay}
 								error={
 									createBooking.error ? (
 										<p className='text-destructive text-sm'>
-											Couldn't book this slot ({getErrorCode(createBooking.error)}).
+											{getErrorDetail(createBooking.error) ??
+												`Couldn't book this slot (${getErrorCode(createBooking.error)}).`}
 										</p>
 									) : undefined
 								}
@@ -324,6 +343,8 @@ export function BookingCalendarPage() {
 								onRangeChange={handleRangeChange}
 								onSubmit={handleCreateSubmit}
 								onValuesChange={setCreateValues}
+								siteOffset={siteOffset}
+								stepMinutes={slotMinutes}
 								values={createValues}
 							/>
 						) : panel?.mode === 'details' ? (
