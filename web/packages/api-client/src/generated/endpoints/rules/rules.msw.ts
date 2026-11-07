@@ -12,7 +12,7 @@ import { HttpResponse, delay, http } from "msw";
 import type { RequestHandlerOptions } from "msw";
 
 import { RuleConsequence } from "../../models";
-import type { Rule, RuleEvalResult, RuleList } from "../../models";
+import type { Rule, RuleImpactResult, RuleList } from "../../models";
 
 export const getListRulesResponseMock = (
   overrideResponse: Partial<RuleList> = {},
@@ -87,22 +87,12 @@ export const getUpdateRuleResponseMock = (
   ...overrideResponse,
 });
 
-export const getPreviewRuleResponseMock = (
-  overrideResponse: Partial<RuleEvalResult> = {},
-): RuleEvalResult => ({
-  matched: faker.datatype.boolean(),
-  decision: faker.helpers.arrayElement([
-    "allow",
-    "deny",
-    "require_approval",
-  ] as const),
-  reasons: Array.from(
-    { length: faker.number.int({ min: 1, max: 10 }) },
-    (_, i) => i + 1,
-  ).map(() => ({
-    ruleId: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    message: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  })),
+export const getRuleImpactResponseMock = (
+  overrideResponse: Partial<RuleImpactResult> = {},
+): RuleImpactResult => ({
+  bookingsInRange: faker.number.int({ min: undefined, max: undefined }),
+  affectedCount: faker.number.int({ min: undefined, max: undefined }),
+  decision: faker.helpers.arrayElement(["deny", "require_approval"] as const),
   ...overrideResponse,
 });
 
@@ -211,16 +201,16 @@ export const getDeleteRuleMockHandler = (
   );
 };
 
-export const getPreviewRuleMockHandler = (
+export const getRuleImpactMockHandler = (
   overrideResponse?:
-    | RuleEvalResult
+    | RuleImpactResult
     | ((
         info: Parameters<Parameters<typeof http.post>[1]>[0],
-      ) => Promise<RuleEvalResult> | RuleEvalResult),
+      ) => Promise<RuleImpactResult> | RuleImpactResult),
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/rules/preview",
+    "*/rules/impact",
     async (info) => {
       await delay(1000);
 
@@ -230,7 +220,7 @@ export const getPreviewRuleMockHandler = (
             ? typeof overrideResponse === "function"
               ? await overrideResponse(info)
               : overrideResponse
-            : getPreviewRuleResponseMock(),
+            : getRuleImpactResponseMock(),
         ),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
@@ -243,5 +233,5 @@ export const getRulesMock = () => [
   getCreateRuleMockHandler(),
   getUpdateRuleMockHandler(),
   getDeleteRuleMockHandler(),
-  getPreviewRuleMockHandler(),
+  getRuleImpactMockHandler(),
 ];

@@ -26,8 +26,8 @@ const TEST_PROMPTS = [
  * structured rule draft. This is a mocked heuristic, not a real model call —
  * deterministic and offline, same as the rest of this app's mocks. Either
  * way, the result is only ever a draft: nothing is created until the admin
- * reviews it, previews it and presses Create rule themselves
- * (docs/domain/rules.md: "The model never publishes").
+ * reviews it, optionally checks its impact, and presses Create rule
+ * themselves (docs/domain/rules.md: "The model never publishes").
  */
 export function AiRuleAssistant({ onGenerate }: { onGenerate: (draft: ParsedRuleDraft) => void }) {
 	const [text, setText] = useState('');
@@ -77,8 +77,8 @@ export function AiRuleAssistant({ onGenerate }: { onGenerate: (draft: ParsedRule
 
 			{status === 'generated' && lastDraft && (
 				<p className='text-muted-foreground text-sm'>
-					Based on: {lastDraft.matchedPhrases.join(', ') || 'your wording'} — review and preview
-					below before publishing.
+					Based on: {lastDraft.matchedPhrases.join(', ') || 'your wording'} — review below, and
+					optionally check its impact, before publishing.
 				</p>
 			)}
 			{status === 'unrecognised' && (

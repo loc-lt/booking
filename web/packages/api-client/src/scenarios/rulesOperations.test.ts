@@ -6,10 +6,8 @@ import {
 	deleteRuleOp,
 	evaluateBooking,
 	listRulesOp,
-	previewRuleOp,
 	type RuleEvalInput,
 	resetRulesState,
-	sampleToEvalContext,
 	updateRuleOp,
 } from './rulesOperations';
 
@@ -200,49 +198,6 @@ describe('bookingToEvalContext', () => {
 			end: '2026-12-15T11:30:00+07:00',
 		});
 		expect(context.booking.durationMinutes).toBe(150);
-	});
-});
-
-describe("sampleToEvalContext (the rules-editor preview panel's input)", () => {
-	it('fills in defaults for an empty sample', () => {
-		const context = sampleToEvalContext({});
-		expect(context.booking.durationMinutes).toBe(60);
-		expect(context.user.groups).toEqual([]);
-		expect(context.usage.activeBookingStarts).toEqual([]);
-	});
-
-	it('carries through explicit sample values', () => {
-		const context = sampleToEvalContext({
-			userGroups: ['guest'],
-			durationMinutes: 180,
-			activeBookingsForMember: 3,
-		});
-		expect(context.booking.durationMinutes).toBe(180);
-		expect(context.user.groups).toEqual(['guest']);
-		expect(context.usage.activeBookingStarts).toHaveLength(3);
-	});
-});
-
-describe('previewRuleOp', () => {
-	it('reports no match when the condition fails against the sample', () => {
-		const result = previewRuleOp({
-			consequence: 'deny',
-			when: { in: ['guest', { var: 'user.groups' }] },
-			context: { userGroups: ['staff'] },
-		});
-		expect(result.body).toEqual({ matched: false, decision: 'allow', reasons: [] });
-	});
-
-	it('reports deny with a reason when a "deny" condition matches', () => {
-		const result = previewRuleOp({ consequence: 'deny', when: null, context: {} });
-		expect(result.body.matched).toBe(true);
-		expect(result.body.decision).toBe('deny');
-		expect(result.body.reasons).toHaveLength(1);
-	});
-
-	it('reports require_approval distinctly from deny, with no reasons', () => {
-		const result = previewRuleOp({ consequence: 'require_approval', when: null, context: {} });
-		expect(result.body).toEqual({ matched: true, decision: 'require_approval', reasons: [] });
 	});
 });
 

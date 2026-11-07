@@ -7,12 +7,14 @@
  * OpenAPI spec version: 1
  */
 
-export type RuleEvalResultDecision =
-  (typeof RuleEvalResultDecision)[keyof typeof RuleEvalResultDecision];
+/**
+ * What happens to an affected booking — the candidate rule's own consequence.
+ */
+export type RuleImpactResultDecision =
+  (typeof RuleImpactResultDecision)[keyof typeof RuleImpactResultDecision];
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
-export const RuleEvalResultDecision = {
-  allow: "allow",
+export const RuleImpactResultDecision = {
   deny: "deny",
   require_approval: "require_approval",
 } as const;

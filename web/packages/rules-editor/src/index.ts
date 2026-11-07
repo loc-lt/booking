@@ -28,7 +28,7 @@ export {
 export { type ParsedRuleDraft, parsePlainLanguageRule } from './plain-language';
 export { RuleCard } from './rule-card';
 export { RuleConditionFields } from './rule-condition-fields';
-export { RulePreviewPanel } from './rule-preview-panel';
+export { RuleImpactPanel } from './rule-impact-panel';
 export {
 	type ResourceOption,
 	type ResourceTypeOption,

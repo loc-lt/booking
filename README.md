@@ -95,7 +95,7 @@ The demo runs on the reference apps. Its strongest moment: three seeded business
 | 3 | Walk the lifecycle | Check in, complete; cancel another; a third becomes a no-show; the booking timeline | 1.5 min |
 | 4 | Change rules live | "Guests max 2 h; over 4 h needs approval" blocks the next booking, with the reason | 1.5 min |
 | 5 | Change the flow live | Meeting rooms switch from instant to approval; admin approves | 30 s |
-| 6 | AI moment | Plain-language rule → structured rule → preview → publish | 30 s |
+| 6 | AI moment | Plain-language rule → structured rule → impact check → publish | 30 s |
 | 7 | Proof it holds | Two browsers book the same desk at the same second; one wins | 30 s |
 
 ### Scope
@@ -366,7 +366,7 @@ Nine fixed statuses. Tenants never add statuses; their policies switch optional 
 | awaiting_payment | `payment_failed`, timeout | expired | Payment provider or timer | Slot released |
 | pending_approval | `reject` | rejected | Approver | Money released, member told why |
 | awaiting_payment, pending_approval, confirmed | `cancel` | cancelled | Member or admin | Cancellation policy, refund if any |
-| confirmed | `check_in` | checked_in | Member | Only inside the check-in window |
+| confirmed | `check_in` | checked_in | Member (if `selfCheckInAllowed`) or admin | Only if check-in is `required`, and only inside the check-in window |
 | confirmed | `no_show` | no_show | Timer | No-show policy: release, fee or strike |
 | checked_in | `complete` | completed | Timer or check-out | Usage recorded; charge if pay-after-use |
 
@@ -375,6 +375,8 @@ Every move goes through one `transition()` function. It runs the rules and the p
 ### Policies per resource type
 
 Each resource type carries policies for confirmation, check-in, cancellation and payment. Example: [examples/flow-config.json](docs/examples/flow-config.json).
+
+Check-in has two independent flags: `required` (whether check-in is part of this resource type's lifecycle at all — i.e. whether no-shows get tracked) and `selfCheckInAllowed` (whether a member can check themselves in, default `true`). A staffed meeting room might require check-in but leave it to the front desk (`selfCheckInAllowed: false`); an unstaffed phone booth leaves both on. `selfCheckInAllowed` never restricts an admin's own check-in action — an operator can always check a booking in manually once `required` is true.
 
 Each booking stores a copy of the policies it was made under. Changing settings never changes existing bookings.
 
@@ -399,30 +401,53 @@ A new payment timing is a new `chargeOn` option, never a change to the pipeline 
 
 ## Rules
 
-A rule is **scope + stage + condition + effect + priority**. Tenants combine predefined effects; they never write new ones. Example: [examples/rule.json](docs/examples/rule.json).
+A rule is **scope + condition + consequence + priority**: what the condition compares, and what happens when it matches — chosen directly, not inferred from a pipeline position. Example: [examples/rule.json](docs/examples/rule.json).
 
 | Part | Values |
 | --- | --- |
 | Scope | Tenant, site, resource type or resource |
-| Stage | `eligibility`, `limits`, `approval` (`pricing` later) |
 | Condition (`when`) | JSONLogic over a fixed context: `booking`, `resource`, `user`, `user.groups`, `time`, `usage` |
-| Effect | `deny`, `require_approval`, `max_duration`, `advance_window`, `quota`, `allowed_groups` |
+| Consequence | `deny` or `require_approval` — what happens when the condition matches (`pricing` may be added later) |
 | Priority | Higher runs first |
+
+An earlier version of this model had a 3-value `stage` (`eligibility`/`limits`/`approval`) with a separate `effect` field. Both are gone: `eligibility` and `limits` were never functionally different (both denied), so collapsing them into one `deny` consequence loses nothing and removes a confusing choice that looked meaningful but wasn't.
 
 ### How rules are evaluated
 
 1. Load the published rules for the booking's scope, most general first: tenant → site → resource type → resource.
 2. Build the context from the fixed keys above.
-3. For the current stage, evaluate each rule's condition, highest priority first, and collect the effects.
+3. Evaluate every enabled rule's condition, highest priority first, and collect the consequences: `deny` matches become reasons the booking is blocked; any `require_approval` match sets the approval flag.
 4. Resolve conflicts: deny beats allow; ties go to the more specific scope.
 5. Return a decision and a **trace** naming every rule that matched and what it did.
 
-The same rules run in Python (the server's decision) and in the browser (admin previews). A shared file of example rules and expected results runs against both evaluators in the pipeline, so they can never disagree silently.
+The same rules run in Python (the server's decision) and in the browser (admin impact checks). A shared file of example rules and expected results runs against both evaluators in the pipeline, so they can never disagree silently.
+
+### The condition builder's clause types
+
+The console's condition builder composes a rule's `when` as an AND of clauses over the fixed context, rather than hand-written JSONLogic. Each clause type maps onto a distinct part of that context:
+
+| Clause | Expresses | Compiles to |
+| --- | --- | --- |
+| Member is in group | Membership in one or more groups, with an is / is not toggle | `in`/`or` over `user.groups`, optionally negated |
+| Booking duration | A numeric comparison against the booking's length | A comparison over `booking.durationMinutes` |
+| Booking start hour | A numeric comparison against the booking's start hour | A comparison over `booking.startHour` |
+| Booking starts within/after | How soon (or how far out) the booking starts, in minutes or days | A comparison over `booking.startsInMinutes` |
+| Max active bookings | Whether the member is already at (or over) a cap of N active bookings starting within the next M days — e.g. "max 2" denies a 3rd attempt once 2 are already upcoming | A comparison over a windowed count of `usage.activeBookingStarts` |
+
+A rule wanting both a minimum and a maximum notice period (e.g. "at least 1 hour, at most 30 days ahead") adds two separate rules, one per bound — a single AND-combined condition can't express an either/or.
+
+There's no real member/group data model yet — every real booking evaluates with `user.groups` hardcoded to `['guest']` (`bookingsOperations.ts`, demo has one seeded member and no membership/group management screen). The group clause's value picker is constrained to that one real group rather than free text, since any other value can never match — revisit once a real membership/group system exists.
 
 ### Limits
 
-- No loops, no external calls inside conditions, and a cap on rules per stage. Anything beyond that is an extension.
-- AI-written rules return rule JSON, which is validated against the rule schema, previewed, and published by a person. The model never publishes.
+- No loops, no external calls inside conditions, and a cap on rules per consequence. Anything beyond that is an extension.
+- AI-written rules return rule JSON, which is validated against the rule schema, checked for impact, and published by a person. The model never publishes.
+
+### Impact analysis before publishing
+
+Before publishing a rule (new or edited), an admin can check its impact: pick a time range, and the candidate rule's condition runs against the tenant's real bookings that overlap that range and fall within the rule's scope, reporting how many of them it matches and what would happen to them (`deny` → rejected, `require_approval` → newly needs approval).
+
+This is purely informational: it's a dry run over steps 3–5 of the pipeline ([booking.md](#booking-pipeline-lifecycle-policies)), reporting what the rule *would* do if those same booking patterns were attempted again. Publishing a rule never retroactively re-evaluates or changes a booking already made, same as resource-type config changes (see [configuration.md](#configuration-and-custom-fields)).
 
 
 ---
@@ -635,7 +660,7 @@ For anyone working in `web/apps/` or `web/packages/`. Shared rules live in the r
 | Server data | TanStack Query, only through Orval-generated hooks |
 | Routing | TanStack Router: file-based routes, typed links and search params, loaders using TanStack Query |
 | Forms | React Hook Form with two validators (below) |
-| Rule previews | json-logic-js |
+| Rule impact checks | json-logic-js |
 | Tracking, errors | PostHog and Sentry, set up by `app-kit` |
 | Unit and component tests | Vitest, React Testing Library |
 | End-to-end tests | Playwright |
@@ -683,6 +708,7 @@ The query client disables `refetchOnWindowFocus` and retries, and treats a query
 - Every denial shows its reason from the rule trace.
 - Every screen handles loading, empty and error states.
 - Every new screen adds its tracking events in the same merge request ([analytics.md](#analytics-and-tracking)).
+- Every `Button` carries an icon (`Icon` from `@booking-core/ui`, leading the label) matching its action — reuse the icon already used for that action elsewhere (e.g. `Check`/`X` for approve/reject, `Plus` for add/create, `Trash` for remove/delete, `Ban` for cancel) rather than picking a new one. Exceptions: a button that is already icon-only (`IconButton`, an avatar trigger, a `size='icon*'` button), and a grid of data-selection buttons standing in for cells (calendar days, availability slots).
 
 ### Mocks
 
@@ -732,7 +758,7 @@ The developer can ask for tests first when it helps, e.g. a tricky pure function
 | Area | Must have |
 | --- | --- |
 | Custom-field forms | Each field type renders and validates like the backend |
-| Rule editor | Preview matches the shared rule examples |
+| Rule editor | Impact check matches the shared rule examples |
 | Errors | A clear message for each error code a screen handles |
 | Key flows | Search → book → confirm; check in; cancel; approve |
 | Demo | The seven demo steps, end to end with Playwright, before each rehearsal |
@@ -869,7 +895,7 @@ We build product and UX analytics first, to answer the boss's questions: how man
 
 1. **Member booking:** open app → search → pick a resource → submit → confirmed.
 2. **Tenant setup:** create site → add resource type → add resources → first member booking (an activated tenant).
-3. **Rule change:** open rules → edit → preview → publish.
+3. **Rule change:** open rules → edit → check impact → publish.
 
 ### How we track
 
@@ -894,7 +920,8 @@ We build product and UX analytics first, to answer the boss's questions: how man
 | `resource_type_created` | Admin saves a type | fieldCount | Tenant setup |
 | `resource_created` | Admin adds a resource to a type | resourceTypeId | Tenant setup |
 | `resource_type_flow_config_updated` | Admin saves a type's flow config | resourceTypeId, confirmation | Tenant setup |
-| `rule_published` | Admin publishes a rule | stage, effect, previewUsed | Rule change |
+| `rule_published` | Admin publishes a rule | consequence | Rule change |
+| `rule_ai_draft_generated` | Admin generates a rule draft from plain language | consequence | Rule change |
 | `survey_answered` | Member answers the post-booking survey | score | Do they like it |
 | `my_bookings_viewed` | Member opens "My bookings" | resultsCount | — |
 | `booking_calendar_viewed` | Member opens the booking calendar | — | — |
@@ -902,6 +929,8 @@ We build product and UX analytics first, to answer the boss's questions: how man
 | `booking_cancelled` | Member cancels a booking | resourceTypeId | — |
 | `booking_approved` | Admin approves a pending booking | resourceTypeId | Admin approvals |
 | `booking_rejected` | Admin rejects a pending booking | resourceTypeId | Admin approvals |
+| `booking_completed` | Admin ends a checked-in booking early | resourceTypeId | — |
+| `booking_no_show` | Admin marks a confirmed booking as no-show | resourceTypeId | What blocks them |
 
 
 ---

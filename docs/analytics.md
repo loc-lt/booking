@@ -15,7 +15,7 @@ We build product and UX analytics first, to answer the boss's questions: how man
 
 1. **Member booking:** open app → search → pick a resource → submit → confirmed.
 2. **Tenant setup:** create site → add resource type → add resources → first member booking (an activated tenant).
-3. **Rule change:** open rules → edit → preview → publish.
+3. **Rule change:** open rules → edit → check impact → publish.
 
 ## How we track
 
@@ -40,7 +40,7 @@ We build product and UX analytics first, to answer the boss's questions: how man
 | `resource_type_created` | Admin saves a type | fieldCount | Tenant setup |
 | `resource_created` | Admin adds a resource to a type | resourceTypeId | Tenant setup |
 | `resource_type_flow_config_updated` | Admin saves a type's flow config | resourceTypeId, confirmation | Tenant setup |
-| `rule_published` | Admin publishes a rule | consequence, previewUsed | Rule change |
+| `rule_published` | Admin publishes a rule | consequence | Rule change |
 | `rule_ai_draft_generated` | Admin generates a rule draft from plain language | consequence | Rule change |
 | `survey_answered` | Member answers the post-booking survey | score | Do they like it |
 | `my_bookings_viewed` | Member opens "My bookings" | resultsCount | — |

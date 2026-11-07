@@ -6,10 +6,10 @@ import type { GroupClauseMode, RuleConditionClause } from './condition';
  * pattern-matches a handful of known phrasings into a structured rule draft.
  * No model call — fully deterministic, so it works offline and never
  * publishes anything itself (docs/domain/rules.md: "The model never
- * publishes" — a person still reviews the draft, previews it, and presses
- * Create rule). Recognises enough of the demo script's own wording ("guests
- * book at most 2 hours", "bookings over 4 hours need approval") to be a
- * credible demo of the idea, not a general NLU system.
+ * publishes" — a person still reviews the draft, optionally checks its
+ * impact, and presses Create rule). Recognises enough of the demo script's
+ * own wording ("guests book at most 2 hours", "bookings over 4 hours need
+ * approval") to be a credible demo of the idea, not a general NLU system.
  */
 export interface ParsedRuleDraft {
 	label: string;

@@ -751,16 +751,19 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /rules/preview:
+  /rules/impact:
     post:
-      operationId: previewRule
-      summary: Preview a rule against a sample booking
+      operationId: ruleImpact
+      summary: Check a rule's impact against real bookings
       description: >
-        Evaluates one rule (usually a draft, not yet saved) against a sample
-        context and returns the decision it would produce, with the same
-        trace shape bookings get. Runs the same evaluator used at booking
-        time (docs/domain/rules.md), so a preview never disagrees with what
-        publishing the rule would actually do.
+        Evaluates one rule (usually a draft, not yet saved) against the
+        tenant's real bookings that overlap a given time range and fall
+        within the rule's scope, and reports how many of them the rule's
+        condition matches. Runs the same evaluator used at booking time
+        (docs/domain/rules.md), so this can never disagree with what
+        publishing the rule would actually do. Purely informational —
+        publishing a rule never retroactively changes a booking already
+        made.
       tags: [rules]
       parameters:
         - $ref: "#/components/parameters/TenantId"
@@ -769,14 +772,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/PreviewRuleRequest"
+              $ref: "#/components/schemas/RuleImpactRequest"
       responses:
         "200":
-          description: The decision this rule would make for the sample context.
+          description: How many bookings in range this rule would affect.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/RuleEvalResult"
+                $ref: "#/components/schemas/RuleImpactResult"
         "401":
           $ref: "#/components/responses/Unauthenticated"
         "403":
@@ -1625,54 +1628,40 @@ components:
           type: string
           nullable: true
 
-    RuleEvalContext:
+    RuleImpactRequest:
       type: object
-      description: A simplified sample context for previewing one rule, not a real booking.
+      required: [scope, consequence, from, to]
       properties:
-        userGroups:
-          type: array
-          items:
-            type: string
-          default: []
-        durationMinutes:
-          type: integer
-          default: 60
-        startsInMinutes:
-          type: integer
-          description: How far from now the sample booking starts.
-          default: 1440
-        activeBookingsForMember:
-          type: integer
-          description: Sample count of the member's other active bookings, for previewing quota rules.
-          default: 0
-
-    PreviewRuleRequest:
-      type: object
-      required: [consequence, context]
-      properties:
+        scope:
+          $ref: "#/components/schemas/RuleScope"
         consequence:
           $ref: "#/components/schemas/RuleConsequence"
         when:
           type: object
           nullable: true
           additionalProperties: true
-        context:
-          $ref: "#/components/schemas/RuleEvalContext"
+        from:
+          type: string
+          format: date-time
+          description: Only bookings overlapping [from, to] (inclusive) are considered.
+        to:
+          type: string
+          format: date-time
 
-    RuleEvalResult:
+    RuleImpactResult:
       type: object
-      required: [matched, decision, reasons]
+      required: [bookingsInRange, affectedCount, decision]
       properties:
-        matched:
-          type: boolean
-          description: Whether the rule's `when` condition matched the context.
+        bookingsInRange:
+          type: integer
+          description: How many real bookings overlap the given range and fall within the rule's scope.
+        affectedCount:
+          type: integer
+          description: Of those, how many the rule's `when` condition matches.
         decision:
           type: string
-          enum: [allow, deny, require_approval]
-        reasons:
-          type: array
-          items:
-            $ref: "#/components/schemas/RuleReason"
+          enum: [deny, require_approval]
+          description: What happens to an affected booking — the candidate rule's own consequence.
 
   examples:
     SiteExample:

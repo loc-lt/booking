@@ -2326,11 +2326,11 @@ export const deleteRuleHeader = zod.object({
 });
 
 /**
- * Evaluates one rule (usually a draft, not yet saved) against a sample context and returns the decision it would produce, with the same trace shape bookings get. Runs the same evaluator used at booking time (docs/domain/rules.md), so a preview never disagrees with what publishing the rule would actually do.
+ * Evaluates one rule (usually a draft, not yet saved) against the tenant's real bookings that overlap a given time range and fall within the rule's scope, and reports how many of them the rule's condition matches. Runs the same evaluator used at booking time (docs/domain/rules.md), so this can never disagree with what publishing the rule would actually do. Purely informational — publishing a rule never retroactively changes a booking already made.
 
- * @summary Preview a rule against a sample booking
+ * @summary Check a rule's impact against real bookings
  */
-export const previewRuleHeader = zod.object({
+export const ruleImpactHeader = zod.object({
   "X-Tenant-Id": zod
     .string()
     .uuid()
@@ -2339,53 +2339,43 @@ export const previewRuleHeader = zod.object({
     ),
 });
 
-export const previewRuleBodyContextUserGroupsDefault = [];
-export const previewRuleBodyContextDurationMinutesDefault = 60;
-export const previewRuleBodyContextStartsInMinutesDefault = 1440;
-export const previewRuleBodyContextActiveBookingsForMemberDefault = 0;
-
-export const previewRuleBody = zod.object({
+export const ruleImpactBody = zod.object({
+  scope: zod
+    .object({
+      siteId: zod.string().uuid().describe("UUIDv7 string.").optional(),
+      resourceTypeId: zod.string().uuid().describe("UUIDv7 string.").optional(),
+      resourceId: zod.string().uuid().describe("UUIDv7 string.").optional(),
+    })
+    .describe(
+      "Where a rule applies. Empty matches the whole tenant. Set exactly one of siteId, resourceTypeId or resourceId for a narrower scope — the pipeline evaluates every scope above the booking's, most general first, and ties go to the more specific one (docs\/domain\/rules.md).\n",
+    ),
   consequence: zod
     .enum(["deny", "require_approval"])
     .describe(
       "What happens when a rule's condition matches — `deny` blocks the booking outright, `require_approval` lets it through but routes it to `pending_approval` instead of auto-confirming. Replaces the old three-value `stage` (`eligibility`\/`limits`\/`approval`): `eligibility` and `limits` were never functionally different, so this names the one real choice directly.\n",
     ),
   when: zod.record(zod.string(), zod.unknown()).nullish(),
-  context: zod
-    .object({
-      userGroups: zod
-        .array(zod.string())
-        .default(previewRuleBodyContextUserGroupsDefault),
-      durationMinutes: zod
-        .number()
-        .default(previewRuleBodyContextDurationMinutesDefault),
-      startsInMinutes: zod
-        .number()
-        .default(previewRuleBodyContextStartsInMinutesDefault)
-        .describe("How far from now the sample booking starts."),
-      activeBookingsForMember: zod
-        .number()
-        .optional()
-        .describe(
-          "Sample count of the member's other active bookings, for previewing quota rules.",
-        ),
-    })
+  from: zod
+    .string()
+    .datetime({})
     .describe(
-      "A simplified sample context for previewing one rule, not a real booking.",
+      "Only bookings overlapping [from, to] (inclusive) are considered.",
     ),
+  to: zod.string().datetime({}),
 });
 
-export const previewRuleResponse = zod.object({
-  matched: zod
-    .boolean()
-    .describe("Whether the rule's `when` condition matched the context."),
-  decision: zod.enum(["allow", "deny", "require_approval"]),
-  reasons: zod.array(
-    zod
-      .object({
-        ruleId: zod.string(),
-        message: zod.string(),
-      })
-      .describe("One rule from the evaluation trace that blocked the request."),
-  ),
+export const ruleImpactResponse = zod.object({
+  bookingsInRange: zod
+    .number()
+    .describe(
+      "How many real bookings overlap the given range and fall within the rule's scope.",
+    ),
+  affectedCount: zod
+    .number()
+    .describe("Of those, how many the rule's `when` condition matches."),
+  decision: zod
+    .enum(["deny", "require_approval"])
+    .describe(
+      "What happens to an affected booking — the candidate rule's own consequence.",
+    ),
 });

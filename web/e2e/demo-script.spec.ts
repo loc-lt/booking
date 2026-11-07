@@ -136,13 +136,15 @@ test('walks the full demo script, steps 1 through 7', async ({ page, context }) 
 	// only checks that Demo Pod 1's own request has left the queue.
 	await expect(page.getByRole('button', { name: /Demo Pod 1/ })).toHaveCount(0);
 
-	// ---- Step 6: AI moment — plain language -> structured rule -> preview -> publish ----
+	// ---- Step 6: AI moment — plain language -> structured rule -> impact -> publish ----
 	await page.goto(`${CONSOLE_URL}/rules`);
 	await page.fill('#ai-rule-assistant-input', 'Guests book at most 2 hours');
 	await page.click('button:has-text("Generate draft")');
 	await expect(page.getByText('Based on:')).toBeVisible();
-	await page.click('button:has-text("Preview")');
-	await expect(page.getByText(/Matches/)).toBeVisible();
+	await page.click('button:has-text("Test impact")');
+	await page.click('button:has-text("Check impact")');
+	await expect(page.getByText(/booking.*in this range/)).toBeVisible();
+	await page.keyboard.press('Escape');
 	await page.click('button:has-text("Create rule")');
 	await expect(page.getByText('Guests book at most 2 hours')).toBeVisible();
 

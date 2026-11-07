@@ -13,7 +13,7 @@ The demo runs on the reference apps. Its strongest moment: three seeded business
 | 3 | Walk the lifecycle | Check in, complete; cancel another; a third becomes a no-show; the booking timeline | 1.5 min |
 | 4 | Change rules live | "Guests max 2 h; over 4 h needs approval" blocks the next booking, with the reason | 1.5 min |
 | 5 | Change the flow live | Meeting rooms switch from instant to approval; admin approves | 30 s |
-| 6 | AI moment | Plain-language rule → structured rule → preview → publish | 30 s |
+| 6 | AI moment | Plain-language rule → structured rule → impact check → publish | 30 s |
 | 7 | Proof it holds | Two browsers book the same desk at the same second; one wins | 30 s |
 
 ## Scope

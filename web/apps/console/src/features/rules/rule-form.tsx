@@ -4,6 +4,7 @@ import {
 	type RuleConsequence,
 	type RuleScope,
 	schemas,
+	useRuleImpact,
 } from '@booking-core/api-client';
 import {
 	compileCondition,
@@ -14,6 +15,7 @@ import {
 	type ResourceTypeOption,
 	type RuleConditionClause,
 	RuleConditionFields,
+	RuleImpactPanel,
 	RuleScopeFields,
 	type SiteOption,
 } from '@booking-core/rules-editor';
@@ -94,6 +96,7 @@ export function RuleForm({
 	const [conditionClauses, setConditionClauses] = useState<RuleConditionClause[]>(
 		() => initialDraft?.conditionClauses ?? parseCondition(rule?.when),
 	);
+	const ruleImpact = useRuleImpact();
 	const {
 		control,
 		register,
@@ -225,10 +228,15 @@ export function RuleForm({
 				</div>
 			</div>
 
-			{/* Preview panel temporarily hidden for the demo build — re-add
-			    <RulePreviewPanel> here once it's redesigned (docs/domain/rules.md's
-			    "Planned: impact analysis before publishing" / GRID-CALENDAR-FOLLOWUPS
-			    item 8). */}
+			<RuleImpactPanel
+				draft={{
+					scope: (rule?.scope ?? watch('scope')) as RuleScope,
+					consequence: watch('consequence'),
+					when: compileCondition(conditionClauses),
+				}}
+				idPrefix={idPrefix}
+				onCheckImpact={(request) => ruleImpact.mutateAsync({ data: request })}
+			/>
 
 			{submitError && <p className='text-destructive text-sm'>{submitError}</p>}
 

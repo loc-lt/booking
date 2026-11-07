@@ -6,12 +6,8 @@
 
  * OpenAPI spec version: 1
  */
-import type { RuleEvalResultDecision } from "./ruleEvalResultDecision";
-import type { RuleReason } from "./ruleReason";
 
-export interface RuleEvalResult {
-  /** Whether the rule's `when` condition matched the context. */
-  matched: boolean;
-  decision: RuleEvalResultDecision;
-  reasons: RuleReason[];
-}
+/**
+ * @nullable
+ */
+export type RuleImpactRequestWhen = { [key: string]: unknown } | null;

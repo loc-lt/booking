@@ -1,10 +1,10 @@
 import { delay, HttpResponse, http } from 'msw';
-import type { CreateRuleRequest, PreviewRuleRequest, UpdateRuleRequest } from '../generated/models';
+import type { CreateRuleRequest, RuleImpactRequest, UpdateRuleRequest } from '../generated/models';
+import { ruleImpactOp } from './bookingsOperations';
 import {
 	createRuleOp,
 	deleteRuleOp,
 	listRulesOp,
-	previewRuleOp,
 	resetRulesState,
 	updateRuleOp,
 } from './rulesOperations';
@@ -57,9 +57,9 @@ export const rulesScenarioHandlers = [
 		return json(deleteRuleOp(params.ruleId as string));
 	}),
 
-	http.post('*/rules/preview', async ({ request }) => {
-		const requestBody = (await request.json()) as PreviewRuleRequest;
+	http.post('*/rules/impact', async ({ request }) => {
+		const requestBody = (await request.json()) as RuleImpactRequest;
 		await delay(150);
-		return json(previewRuleOp(requestBody));
+		return json(ruleImpactOp(requestBody));
 	}),
 ];

@@ -6,13 +6,16 @@
 
  * OpenAPI spec version: 1
  */
+import type { RuleScope } from "./ruleScope";
 import type { RuleConsequence } from "./ruleConsequence";
-import type { PreviewRuleRequestWhen } from "./previewRuleRequestWhen";
-import type { RuleEvalContext } from "./ruleEvalContext";
+import type { RuleImpactRequestWhen } from "./ruleImpactRequestWhen";
 
-export interface PreviewRuleRequest {
+export interface RuleImpactRequest {
+  scope: RuleScope;
   consequence: RuleConsequence;
   /** @nullable */
-  when?: PreviewRuleRequestWhen;
-  context: RuleEvalContext;
+  when?: RuleImpactRequestWhen;
+  /** Only bookings overlapping [from, to] (inclusive) are considered. */
+  from: string;
+  to: string;
 }

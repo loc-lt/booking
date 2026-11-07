@@ -19,7 +19,7 @@ An earlier version of this model had a 3-value `stage` (`eligibility`/`limits`/`
 4. Resolve conflicts: deny beats allow; ties go to the more specific scope.
 5. Return a decision and a **trace** naming every rule that matched and what it did.
 
-The same rules run in Python (the server's decision) and in the browser (admin previews). A shared file of example rules and expected results runs against both evaluators in the pipeline, so they can never disagree silently.
+The same rules run in Python (the server's decision) and in the browser (admin impact checks). A shared file of example rules and expected results runs against both evaluators in the pipeline, so they can never disagree silently.
 
 ## The condition builder's clause types
 
@@ -40,10 +40,10 @@ There's no real member/group data model yet — every real booking evaluates wit
 ## Limits
 
 - No loops, no external calls inside conditions, and a cap on rules per consequence. Anything beyond that is an extension.
-- AI-written rules return rule JSON, which is validated against the rule schema, previewed, and published by a person. The model never publishes.
+- AI-written rules return rule JSON, which is validated against the rule schema, checked for impact, and published by a person. The model never publishes.
 
-## Planned: impact analysis before publishing
+## Impact analysis before publishing
 
-Today's preview evaluates a rule against one synthetic sample booking the admin fills in by hand — useful for checking the rule's logic, but it gives no sense of how many real bookings a rule would actually affect once published.
+Before publishing a rule (new or edited), an admin can check its impact: pick a time range, and the candidate rule's condition runs against the tenant's real bookings that overlap that range and fall within the rule's scope, reporting how many of them it matches and what would happen to them (`deny` → rejected, `require_approval` → newly needs approval).
 
-Planned addition: before publishing, also evaluate the candidate rule against the tenant's real existing/upcoming bookings in scope, and report how many (and optionally which) would be affected. This is purely informational, reporting what the rule *would* do if those same booking patterns were attempted again — publishing a rule never retroactively re-evaluates or changes a booking already made, same as resource-type config changes (see [configuration.md](configuration.md)). Not yet implemented.
+This is purely informational: it's a dry run over steps 3–5 of the pipeline ([booking.md](booking.md)), reporting what the rule *would* do if those same booking patterns were attempted again. Publishing a rule never retroactively re-evaluates or changes a booking already made, same as resource-type config changes (see [configuration.md](configuration.md)).

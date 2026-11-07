@@ -63,10 +63,7 @@ export function RulesPage() {
 								{ data: values },
 								{
 									onSuccess: () => {
-										trackEvent('rule_published', {
-											consequence: values.consequence,
-											previewUsed: true,
-										});
+										trackEvent('rule_published', { consequence: values.consequence });
 										setAiDraft(undefined);
 										setFormKey((key) => key + 1);
 										queryClient.invalidateQueries({ queryKey: getListRulesQueryKey() });

@@ -22,9 +22,9 @@ import type {
   ForbiddenResponse,
   ListRulesParams,
   NotFoundResponse,
-  PreviewRuleRequest,
   Rule,
-  RuleEvalResult,
+  RuleImpactRequest,
+  RuleImpactResult,
   RuleList,
   StaleVersionResponse,
   UnauthenticatedResponse,
@@ -377,24 +377,24 @@ export const useDeleteRule = <
   return useMutation(mutationOptions);
 };
 /**
- * Evaluates one rule (usually a draft, not yet saved) against a sample context and returns the decision it would produce, with the same trace shape bookings get. Runs the same evaluator used at booking time (docs/domain/rules.md), so a preview never disagrees with what publishing the rule would actually do.
+ * Evaluates one rule (usually a draft, not yet saved) against the tenant's real bookings that overlap a given time range and fall within the rule's scope, and reports how many of them the rule's condition matches. Runs the same evaluator used at booking time (docs/domain/rules.md), so this can never disagree with what publishing the rule would actually do. Purely informational — publishing a rule never retroactively changes a booking already made.
 
- * @summary Preview a rule against a sample booking
+ * @summary Check a rule's impact against real bookings
  */
-export const previewRule = (
-  previewRuleRequest: PreviewRuleRequest,
+export const ruleImpact = (
+  ruleImpactRequest: RuleImpactRequest,
   signal?: AbortSignal,
 ) => {
-  return apiFetch<RuleEvalResult>({
-    url: `/rules/preview`,
+  return apiFetch<RuleImpactResult>({
+    url: `/rules/impact`,
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    data: previewRuleRequest,
+    data: ruleImpactRequest,
     signal,
   });
 };
 
-export const getPreviewRuleMutationOptions = <
+export const getRuleImpactMutationOptions = <
   TError =
     | UnauthenticatedResponse
     | ForbiddenResponse
@@ -402,18 +402,18 @@ export const getPreviewRuleMutationOptions = <
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof previewRule>>,
+    Awaited<ReturnType<typeof ruleImpact>>,
     TError,
-    { data: PreviewRuleRequest },
+    { data: RuleImpactRequest },
     TContext
   >;
 }): UseMutationOptions<
-  Awaited<ReturnType<typeof previewRule>>,
+  Awaited<ReturnType<typeof ruleImpact>>,
   TError,
-  { data: PreviewRuleRequest },
+  { data: RuleImpactRequest },
   TContext
 > => {
-  const mutationKey = ["previewRule"];
+  const mutationKey = ["ruleImpact"];
   const { mutation: mutationOptions } = options
     ? options.mutation &&
       "mutationKey" in options.mutation &&
@@ -423,30 +423,30 @@ export const getPreviewRuleMutationOptions = <
     : { mutation: { mutationKey } };
 
   const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof previewRule>>,
-    { data: PreviewRuleRequest }
+    Awaited<ReturnType<typeof ruleImpact>>,
+    { data: RuleImpactRequest }
   > = (props) => {
     const { data } = props ?? {};
 
-    return previewRule(data);
+    return ruleImpact(data);
   };
 
   return { mutationFn, ...mutationOptions };
 };
 
-export type PreviewRuleMutationResult = NonNullable<
-  Awaited<ReturnType<typeof previewRule>>
+export type RuleImpactMutationResult = NonNullable<
+  Awaited<ReturnType<typeof ruleImpact>>
 >;
-export type PreviewRuleMutationBody = PreviewRuleRequest;
-export type PreviewRuleMutationError =
+export type RuleImpactMutationBody = RuleImpactRequest;
+export type RuleImpactMutationError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | ValidationFailedResponse;
 
 /**
- * @summary Preview a rule against a sample booking
+ * @summary Check a rule's impact against real bookings
  */
-export const usePreviewRule = <
+export const useRuleImpact = <
   TError =
     | UnauthenticatedResponse
     | ForbiddenResponse
@@ -454,18 +454,18 @@ export const usePreviewRule = <
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof previewRule>>,
+    Awaited<ReturnType<typeof ruleImpact>>,
     TError,
-    { data: PreviewRuleRequest },
+    { data: RuleImpactRequest },
     TContext
   >;
 }): UseMutationResult<
-  Awaited<ReturnType<typeof previewRule>>,
+  Awaited<ReturnType<typeof ruleImpact>>,
   TError,
-  { data: PreviewRuleRequest },
+  { data: RuleImpactRequest },
   TContext
 > => {
-  const mutationOptions = getPreviewRuleMutationOptions(options);
+  const mutationOptions = getRuleImpactMutationOptions(options);
 
   return useMutation(mutationOptions);
 };

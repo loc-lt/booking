@@ -5,6 +5,8 @@ import type {
 	BookingHistoryEntry,
 	CreateBookingRequest,
 	RejectBookingRequest,
+	RuleImpactRequest,
+	RuleImpactResult,
 	RuleReason,
 } from '../generated/models';
 import {
@@ -20,7 +22,12 @@ import {
 	PHONE_BOOTH_TYPE_ID,
 	SPORTS_COURT_TYPE_ID,
 } from './resourceTypesOperations';
-import { bookingToEvalContext, evaluateBooking } from './rulesOperations';
+import {
+	bookingToEvalContext,
+	conditionMatches,
+	evaluateBooking,
+	scopeMatches,
+} from './rulesOperations';
 
 /**
  * Transport-agnostic availability/booking operations: the same demo "backend"
@@ -346,6 +353,48 @@ export function listBookingsOp(query: {
 			(!query.status || booking.status === query.status),
 	);
 	return { status: 200, body: { data: filtered, nextCursor: null } };
+}
+
+/**
+ * Checks a candidate rule's impact: how many real bookings overlapping
+ * [from, to] and within the rule's scope would have their condition matched
+ * (docs/domain/rules.md's "Planned: impact analysis before publishing").
+ * Builds the same rich eval context real bookings run through
+ * (`bookingToEvalContext`), so this can never disagree with a real
+ * evaluation. Purely a read — never mutates a booking.
+ */
+export function ruleImpactOp(body: RuleImpactRequest): OperationResult<RuleImpactResult> {
+	const fromMs = new Date(body.from).getTime();
+	const toMs = new Date(body.to).getTime();
+
+	const contexts = bookings
+		.filter((booking) => {
+			const startMs = new Date(booking.start).getTime();
+			const endMs = new Date(booking.end).getTime();
+			return startMs <= toMs && endMs >= fromMs;
+		})
+		.map((booking) =>
+			bookingToEvalContext({
+				resourceId: booking.resourceId,
+				resourceTypeId: booking.resourceTypeId,
+				siteId: booking.siteId,
+				start: booking.start,
+				end: booking.end,
+				memberId: booking.memberId,
+				memberGroups: DEMO_MEMBER_GROUPS,
+				activeBookingStarts: bookings
+					.filter((b) => b.memberId === booking.memberId && ACTIVE_STATUSES.has(b.status))
+					.map((b) => b.start),
+			}),
+		)
+		.filter((context) => scopeMatches(body.scope, context.booking));
+
+	const affectedCount = contexts.filter((context) => conditionMatches(body.when, context)).length;
+
+	return {
+		status: 200,
+		body: { bookingsInRange: contexts.length, affectedCount, decision: body.consequence },
+	};
 }
 
 export function createBookingOp(body: CreateBookingRequest): OperationResult<unknown> {

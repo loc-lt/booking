@@ -10,7 +10,7 @@ For anyone working in `web/apps/` or `web/packages/`. Shared rules live in the r
 | Server data | TanStack Query, only through Orval-generated hooks |
 | Routing | TanStack Router: file-based routes, typed links and search params, loaders using TanStack Query |
 | Forms | React Hook Form with two validators (below) |
-| Rule previews | json-logic-js |
+| Rule impact checks | json-logic-js |
 | Tracking, errors | PostHog and Sentry, set up by `app-kit` |
 | Unit and component tests | Vitest, React Testing Library |
 | End-to-end tests | Playwright |
@@ -108,7 +108,7 @@ The developer can ask for tests first when it helps, e.g. a tricky pure function
 | Area | Must have |
 | --- | --- |
 | Custom-field forms | Each field type renders and validates like the backend |
-| Rule editor | Preview matches the shared rule examples |
+| Rule editor | Impact check matches the shared rule examples |
 | Errors | A clear message for each error code a screen handles |
 | Key flows | Search → book → confirm; check in; cancel; approve |
 | Demo | The seven demo steps, end to end with Playwright, before each rehearsal |
