@@ -7,12 +7,10 @@
     "lint": "biome check .",
     "spectral": "spectral",
     "test": "vitest run",
-    "test:e2e": "playwright test",
     "typecheck": "tsc --build"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.3",
-    "@playwright/test": "^1.49.0",
     "@stoplight/spectral-cli": "^6.15.0",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",

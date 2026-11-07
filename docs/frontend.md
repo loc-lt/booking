@@ -13,7 +13,6 @@ For anyone working in `web/apps/` or `web/packages/`. Shared rules live in the r
 | Rule impact checks | json-logic-js |
 | Tracking, errors | PostHog and Sentry, set up by `app-kit` |
 | Unit and component tests | Vitest, React Testing Library |
-| End-to-end tests | Playwright |
 | Component preview | Storybook (`web/storybook`), one instance for every package and app |
 
 ### Two validators, two jobs
@@ -96,7 +95,7 @@ Tests written while a feature is still taking shape usually encode the wrong beh
 2. **Hand over for verification.** Tell the developer exactly what to check: screens, loading, empty and error states, and each error code the feature handles.
 3. **The developer verifies** and confirms or asks for changes. Repeat until confirmed.
 4. **Add or update Storybook stories** for any new or changed component, now that it's confirmed — not earlier, while it's still taking shape (same reasoning as tests before it). See [Storybook](#storybook) above.
-5. **Propose test cases before committing:** a short list, each with a name, what it covers, and its type (unit, component, end-to-end). Focus on logic and flow — state transitions, business rules, which handler fires with what data — not layout, styling or shadcn/ui itself; those change independently of the behaviour and a redesign shouldn't break the test suite. Where you can, pull decision logic (gating rules, grouping/sorting, derived state) into a plain function and test that directly, with no rendering at all. When a case genuinely has to render or interact with a component to exercise a flow — e.g. a confirmation step before a destructive action — that's fine, but say so in the proposal and add a comment in the test explaining why, so it reads as a behaviour check rather than a visual one. Prioritise user-visible behaviour, handled error codes, and edge cases found during verification. Hold end-to-end tests until the flow they cover is mostly built — a screen built alone still gets unit and component tests now.
+5. **Propose test cases before committing:** a short list, each with a name, what it covers, and its type (unit, component). Focus on logic and flow — state transitions, business rules, which handler fires with what data — not layout, styling or shadcn/ui itself; those change independently of the behaviour and a redesign shouldn't break the test suite. Where you can, pull decision logic (gating rules, grouping/sorting, derived state) into a plain function and test that directly, with no rendering at all. When a case genuinely has to render or interact with a component to exercise a flow — e.g. a confirmation step before a destructive action — that's fine, but say so in the proposal and add a comment in the test explaining why, so it reads as a behaviour check rather than a visual one. Prioritise user-visible behaviour, handled error codes, and edge cases found during verification.
 6. **The developer approves or edits the list.**
 7. **Write and run the tests** with lint and type checks. If a test fails because the feature is wrong, fix the feature. If a test expects the wrong thing, flag it. Update existing tests only for behaviour the developer confirmed, and say so.
 8. **Commit the feature, its stories and its tests together.**
@@ -111,4 +110,3 @@ The developer can ask for tests first when it helps, e.g. a tricky pure function
 | Rule editor | Impact check matches the shared rule examples |
 | Errors | A clear message for each error code a screen handles |
 | Key flows | Search → book → confirm; check in; cancel; approve |
-| Demo | The seven demo steps, end to end with Playwright, before each rehearsal |
