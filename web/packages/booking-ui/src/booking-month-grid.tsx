@@ -59,7 +59,7 @@ function startOfWeek(date: Date): Date {
 	return start;
 }
 
-function buildMonthDays(referenceDate: string): string[] {
+export function buildMonthDays(referenceDate: string): string[] {
 	const reference = toLocalDate(referenceDate);
 	const monthStart = new Date(reference.getFullYear(), reference.getMonth(), 1);
 	const monthEnd = new Date(reference.getFullYear(), reference.getMonth() + 1, 0);

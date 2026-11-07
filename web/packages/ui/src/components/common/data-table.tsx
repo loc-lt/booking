@@ -44,7 +44,7 @@ const headerContentClassNames = {
 	right: 'justify-end text-right',
 } as const;
 
-function getColumnSort(sorts: SortParam[], sortKey: string) {
+export function getColumnSort(sorts: SortParam[], sortKey: string) {
 	return sorts.find((sort) => sort.sortBy === sortKey);
 }
 
@@ -106,7 +106,7 @@ function PageNumberInput({
 	);
 }
 
-function getNextSorts(sorts: SortParam[], sortKey: string) {
+export function getNextSorts(sorts: SortParam[], sortKey: string) {
 	const currentSort = getColumnSort(sorts, sortKey);
 
 	if (!currentSort) {

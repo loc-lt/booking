@@ -1,4 +1,4 @@
-import type { FieldType } from '@booking-core/api-client';
+import type { FieldDefinition, FieldType } from '@booking-core/api-client';
 
 export interface FieldTypeOption {
 	value: FieldType;
@@ -47,4 +47,19 @@ export function fieldTypeValidationKind(type: FieldType): FieldValidationKind {
 	if (type === 'reference') return 'reference';
 	if (FILE_TYPES.includes(type)) return 'file';
 	return 'none';
+}
+
+/**
+ * A field's definition after switching it to a new type: clears `options`
+ * and `validation` that no longer apply, so a stale pattern or option list
+ * doesn't ride along silently (see FieldDefinitionsEditor.changeFieldType).
+ */
+export function fieldAfterTypeChange(field: FieldDefinition, type: FieldType): FieldDefinition {
+	const kindChanged = fieldTypeValidationKind(field.type) !== fieldTypeValidationKind(type);
+	return {
+		...field,
+		type,
+		options: fieldTypeNeedsOptions(type) ? field.options : undefined,
+		validation: kindChanged ? undefined : field.validation,
+	};
 }

@@ -1,6 +1,10 @@
-import type { FieldType } from '@booking-core/api-client';
+import type { FieldDefinition, FieldType } from '@booking-core/api-client';
 import { describe, expect, it } from 'vitest';
-import { fieldTypeNeedsOptions, fieldTypeValidationKind } from './field-types';
+import {
+	fieldAfterTypeChange,
+	fieldTypeNeedsOptions,
+	fieldTypeValidationKind,
+} from './field-types';
 
 describe('fieldTypeNeedsOptions', () => {
 	it('is true only for select and multi_select', () => {
@@ -64,5 +68,40 @@ describe('fieldTypeValidationKind', () => {
 
 	it('is "reference" for reference fields, so switching away clears the target type', () => {
 		expect(fieldTypeValidationKind('reference')).toBe('reference');
+	});
+});
+
+describe('fieldAfterTypeChange', () => {
+	function field(overrides: Partial<FieldDefinition> = {}): FieldDefinition {
+		return { key: 'k', label: 'K', type: 'select', scope: 'resource', ...overrides };
+	}
+
+	it('clears options when the new type no longer needs them', () => {
+		const result = fieldAfterTypeChange(field({ options: [{ value: 'a', label: 'A' }] }), 'text');
+		expect(result.options).toBeUndefined();
+	});
+
+	it('keeps options when switching between option-needing types', () => {
+		const result = fieldAfterTypeChange(
+			field({ options: [{ value: 'a', label: 'A' }] }),
+			'multi_select',
+		);
+		expect(result.options).toEqual([{ value: 'a', label: 'A' }]);
+	});
+
+	it('clears validation when the validation kind changes', () => {
+		const result = fieldAfterTypeChange(
+			field({ type: 'text', validation: { minLength: 2 } }),
+			'integer',
+		);
+		expect(result.validation).toBeUndefined();
+	});
+
+	it('keeps validation when the validation kind is unchanged', () => {
+		const result = fieldAfterTypeChange(
+			field({ type: 'text', validation: { minLength: 2 } }),
+			'email',
+		);
+		expect(result.validation).toEqual({ minLength: 2 });
 	});
 });

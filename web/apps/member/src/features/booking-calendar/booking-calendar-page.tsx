@@ -35,6 +35,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { auth } from '@/auth';
+import { isOwnBooking } from './is-own-booking';
 
 /** Matches the page's `lg:` breakpoint, so the stacked layout and the Day-only
  * view restriction always switch together. */
@@ -212,8 +213,6 @@ export function BookingCalendarPage() {
 		</p>
 	) : undefined;
 
-	const isOwnBooking = (booking: Booking) => booking.memberId === auth.currentMemberId();
-
 	const gridTitle = selectedResource ? (
 		<>
 			{selectedResource.label}
@@ -362,7 +361,9 @@ export function BookingCalendarPage() {
 								fields={fields}
 								isCancelling={cancelBooking.isPending}
 								onCancel={
-									isOwnBooking(panel.booking) ? () => handleCancel(panel.booking) : undefined
+									isOwnBooking(panel.booking, auth.currentMemberId())
+										? () => handleCancel(panel.booking)
+										: undefined
 								}
 								resourceLabel={selectedResource?.label}
 							/>

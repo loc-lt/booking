@@ -33,7 +33,7 @@ export interface CustomFieldValueInputProps {
 }
 
 /** `datetime` fields store a full ISO string (docs/domain/configuration.md); `DateTimePicker` works in `"YYYY-MM-DD HH:MM:SS"`. */
-function isoToDateTimePickerValue(value: string): string {
+export function isoToDateTimePickerValue(value: string): string {
 	const date = new Date(value);
 
 	if (Number.isNaN(date.getTime())) {
@@ -44,7 +44,7 @@ function isoToDateTimePickerValue(value: string): string {
 	return `${formatCalendarDate(date)} ${time}`;
 }
 
-function dateTimePickerValueToIso(value: string): string | undefined {
+export function dateTimePickerValueToIso(value: string): string | undefined {
 	return parseCalendarDateTime(value)?.toISOString();
 }
 

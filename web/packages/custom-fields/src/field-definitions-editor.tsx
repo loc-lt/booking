@@ -12,7 +12,7 @@ import {
 	SelectValue,
 } from '@booking-core/ui';
 import { DEFAULT_FIELD_SCOPE, FIELD_SCOPE_OPTIONS, fieldScope } from './field-scopes';
-import { FIELD_TYPE_OPTIONS, fieldTypeNeedsOptions, fieldTypeValidationKind } from './field-types';
+import { FIELD_TYPE_OPTIONS, fieldAfterTypeChange, fieldTypeNeedsOptions } from './field-types';
 import { FieldValidationFields } from './field-validation-fields';
 
 export interface ResourceTypeOption {
@@ -53,20 +53,7 @@ export function FieldDefinitionsEditor({
 	}
 
 	function changeFieldType(index: number, type: FieldType) {
-		// Clear options/validation that no longer apply to the new type, so a
-		// stale pattern or option list doesn't ride along silently.
-		onChange(
-			value.map((field, i) => {
-				if (i !== index) return field;
-				const kindChanged = fieldTypeValidationKind(field.type) !== fieldTypeValidationKind(type);
-				return {
-					...field,
-					type,
-					options: fieldTypeNeedsOptions(type) ? field.options : undefined,
-					validation: kindChanged ? undefined : field.validation,
-				};
-			}),
-		);
+		onChange(value.map((field, i) => (i === index ? fieldAfterTypeChange(field, type) : field)));
 	}
 
 	function addField() {

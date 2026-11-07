@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { compileCondition, parseCondition, type RuleConditionClause } from './condition';
+import {
+	type ClauseTypeId,
+	clauseTypeIdFor,
+	compileCondition,
+	defaultClauseFor,
+	parseCondition,
+	type RuleConditionClause,
+} from './condition';
 
 describe('compileCondition', () => {
 	it('compiles no clauses to null (the rule always applies)', () => {
@@ -166,5 +173,68 @@ describe('parseCondition', () => {
 
 	it('ignores unrecognised JSONLogic rather than guessing', () => {
 		expect(parseCondition({ or: [{ '==': [1, 1] }] })).toEqual([]);
+	});
+});
+
+describe('clauseTypeIdFor', () => {
+	it('maps a numeric clause to "duration" or "start_hour" by its field', () => {
+		expect(
+			clauseTypeIdFor({
+				kind: 'numeric',
+				field: 'booking.durationMinutes',
+				operator: '>',
+				value: '',
+			}),
+		).toBe('duration');
+		expect(
+			clauseTypeIdFor({ kind: 'numeric', field: 'booking.startHour', operator: '<', value: '' }),
+		).toBe('start_hour');
+	});
+
+	it('maps group, starts and active_bookings clauses to their own kind', () => {
+		expect(clauseTypeIdFor({ kind: 'group', mode: 'is', groups: [] })).toBe('group');
+		expect(clauseTypeIdFor({ kind: 'starts', mode: 'within', amount: '', unit: 'minutes' })).toBe(
+			'starts',
+		);
+		expect(clauseTypeIdFor({ kind: 'active_bookings', maxCount: '', windowDays: '' })).toBe(
+			'active_bookings',
+		);
+	});
+});
+
+describe('defaultClauseFor', () => {
+	it('returns a blank clause matching the shape of its type', () => {
+		expect(defaultClauseFor('group')).toEqual({ kind: 'group', mode: 'is', groups: [] });
+		expect(defaultClauseFor('duration')).toEqual({
+			kind: 'numeric',
+			field: 'booking.durationMinutes',
+			operator: '>',
+			value: '',
+		});
+		expect(defaultClauseFor('start_hour')).toEqual({
+			kind: 'numeric',
+			field: 'booking.startHour',
+			operator: '<',
+			value: '',
+		});
+		expect(defaultClauseFor('starts')).toEqual({
+			kind: 'starts',
+			mode: 'within',
+			amount: '',
+			unit: 'minutes',
+		});
+		expect(defaultClauseFor('active_bookings')).toEqual({
+			kind: 'active_bookings',
+			maxCount: '',
+			windowDays: '',
+		});
+	});
+
+	it('falls back to a blank group clause for an unrecognised type id', () => {
+		expect(defaultClauseFor('bogus' as ClauseTypeId)).toEqual({
+			kind: 'group',
+			mode: 'is',
+			groups: [],
+		});
 	});
 });

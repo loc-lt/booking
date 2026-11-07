@@ -3,11 +3,11 @@ import { Button } from '@booking-core/ui';
 import type { ReactNode } from 'react';
 import { formatTime } from './format-date-time';
 
-function defaultIsSlotDisabled(slot: AvailabilitySlot): boolean {
+export function defaultIsSlotDisabled(slot: AvailabilitySlot): boolean {
 	return slot.resourceIds.length === 0;
 }
 
-function isSameSlot(a: AvailabilitySlot, b: AvailabilitySlot): boolean {
+export function isSameSlot(a: AvailabilitySlot, b: AvailabilitySlot): boolean {
 	return a.start === b.start && a.end === b.end;
 }
 

@@ -9,7 +9,7 @@ export interface FieldValidationFieldsProps {
 	onChange: (next: FieldValidation | undefined) => void;
 }
 
-function setProp(
+export function setProp(
 	value: FieldValidation | undefined,
 	key: keyof FieldValidation,
 	next: number | string | string[] | undefined,

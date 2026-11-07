@@ -52,7 +52,7 @@ type FormOutput = z.output<typeof formSchema>;
 /** `CreateRuleRequest` with `enabled` guaranteed present — the zod schema defaults it, so a submitted form always has one. */
 export type RuleFormValues = CreateRuleRequest & { enabled: boolean };
 
-function defaultValuesFor(rule?: Rule, initialDraft?: ParsedRuleDraft): FormInput {
+export function defaultValuesFor(rule?: Rule, initialDraft?: ParsedRuleDraft): FormInput {
 	return {
 		label: initialDraft?.label ?? rule?.label ?? '',
 		scope: rule?.scope ?? {},

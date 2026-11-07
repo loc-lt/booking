@@ -34,7 +34,7 @@ const KIND_LABELS: Record<ScopeKind, string> = {
 	resource: 'Specific resource',
 };
 
-function kindOf(scope: RuleScope): ScopeKind {
+export function kindOf(scope: RuleScope): ScopeKind {
 	if (scope.resourceId) return 'resource';
 	if (scope.resourceTypeId) return 'resourceType';
 	if (scope.siteId) return 'site';

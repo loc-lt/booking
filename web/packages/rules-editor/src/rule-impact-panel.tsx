@@ -11,7 +11,7 @@ function formatPickerValue(date: Date): string {
 	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:00`;
 }
 
-function toIsoString(pickerValue: string): string | undefined {
+export function toIsoString(pickerValue: string): string | undefined {
 	const date = new Date(pickerValue.replace(' ', 'T'));
 	return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
