@@ -5,7 +5,7 @@ A rule is **scope + condition + consequence + priority**: what the condition com
 | Part | Values |
 | --- | --- |
 | Scope | Tenant, site, resource type or resource |
-| Condition (`when`) | JSONLogic over a fixed context: `booking`, `resource`, `user`, `user.groups`, `time`, `usage` |
+| Condition (`when`) | JSONLogic over a fixed context: `booking`, `resource`, `user`, `user.roles`, `time`, `usage` |
 | Consequence | `deny` or `require_approval` — what happens when the condition matches (`pricing` may be added later) |
 | Priority | Higher runs first |
 
@@ -27,7 +27,7 @@ The console's condition builder composes a rule's `when` as an AND of clauses ov
 
 | Clause | Expresses | Compiles to |
 | --- | --- | --- |
-| Member is in group | Membership in one or more groups, with an is / is not toggle | `in`/`or` over `user.groups`, optionally negated |
+| Member is in group | Membership in one or more groups, with an is / is not toggle | `in`/`or` over `user.roles`, optionally negated |
 | Booking duration | A numeric comparison against the booking's length | A comparison over `booking.durationMinutes` |
 | Booking start hour | A numeric comparison against the booking's start hour | A comparison over `booking.startHour` |
 | Booking starts within/after | How soon (or how far out) the booking starts, in minutes or days | A comparison over `booking.startsInMinutes` |
@@ -35,7 +35,9 @@ The console's condition builder composes a rule's `when` as an AND of clauses ov
 
 A rule wanting both a minimum and a maximum notice period (e.g. "at least 1 hour, at most 30 days ahead") adds two separate rules, one per bound — a single AND-combined condition can't express an either/or.
 
-There's no real member/group data model yet — every real booking evaluates with `user.groups` hardcoded to `['guest']` (`bookingsOperations.ts`, demo has one seeded member and no membership/group management screen). The group clause's value picker is constrained to that one real group rather than free text, since any other value can never match — revisit once a real membership/group system exists.
+There's no real member/role data model yet — every real booking evaluates with `user.roles` hardcoded to `['guest']` (`bookingsOperations.ts`, demo has one seeded member and no membership/role management screen). The group clause's value picker is constrained to that one real role rather than free text, since any other value can never match — revisit once a real membership/role system exists.
+
+`user.roles` holds the member's role codes at the site (not a separate "groups" concept — there is no groups table anywhere in the data model, past or planned; see drift-report.html D14).
 
 ## Limits
 

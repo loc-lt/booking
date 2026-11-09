@@ -7,9 +7,9 @@
  * OpenAPI spec version: 1
  */
 
-export interface BlackoutDate {
-  /** Shown to the member when their requested date falls in this window, e.g. "New Year's Day". */
-  label: string;
-  startDate: string;
-  endDate: string;
+/**
+ * Records a payment taken outside the gateway, e.g. cash at the desk.
+ */
+export interface MarkPaymentPaidRequest {
+  note?: string;
 }

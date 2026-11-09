@@ -39,7 +39,9 @@ export function useBookingCalendarData(
 	// Every booking/availability timestamp is written in the site's own real
 	// offset (see site-time.ts) — fetched here, once, so console and member
 	// always agree on it instead of each assuming a timezone of their own.
-	const siteOffset = siteQuery.data?.timezoneOffset ?? DEFAULT_SITE_OFFSET;
+	// `currentOffset` is derived from the site's IANA `timezone`; it changes
+	// across daylight saving boundaries, unlike the old fixed-offset field.
+	const siteOffset = siteQuery.data?.currentOffset ?? DEFAULT_SITE_OFFSET;
 
 	const { from, to } = getQueryRange(referenceDate, viewMode, siteOffset);
 	const bookingsParams = { resourceId, from, to };

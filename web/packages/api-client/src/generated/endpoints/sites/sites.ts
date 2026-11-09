@@ -24,7 +24,7 @@ import type {
 import { apiFetch } from "../../../client";
 
 /**
- * Returns one site by id, including its timezone offset. Every booking/availability timestamp for that site's resources is written in this offset, so console and member read/write times the same way regardless of where either app happens to be used from (see docs/api.md's Time row).
+ * Returns one site by id, including its IANA timezone. Every booking/availability timestamp for that site's resources is written in that zone's wall-clock time, so console and member read/write times the same way regardless of where either app happens to be used from (see docs/api.md's Time row).
 
  * @summary Get a site
  */

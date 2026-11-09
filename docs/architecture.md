@@ -13,7 +13,7 @@ One Flask application split into core modules, one PostgreSQL database with per-
 | API contract | One OpenAPI 3.1 file, written UI-first by Frontend |
 | Client and mocks | Orval generates typed hooks, Zod schemas and MSW mocks from the contract |
 | Rules | JSONLogic, evaluated in Python and in the browser |
-| Auth | JWTs from our existing auth service, verified by the core |
+| Auth | The core issues and verifies its own JWTs (D-003) |
 | Analytics and errors | PostHog and Sentry, hosted |
 | Code and CI | Private GitLab, GitLab CI, GitLab container and package registries |
 | Demo hosting | Our physical server, Docker Compose, Caddy |
@@ -76,7 +76,7 @@ The core runs as a **service**: its own deployment and database. Products never 
 | Service token | Product API → core API | Applying presets, creating resources, reading bookings |
 | Signed webhook | Core worker → product API | Reacting to `booking.confirmed`, `booking.completed`, … |
 
-A visitor who books without registering still authenticates: the auth service issues them a short-lived JWT (no password, minimal claims) instead of the usual sign-in token. The core treats it like any other user's JWT — there's no unauthenticated connection to the core API. See [backend.md](backend.md)'s "Auth" section.
+A visitor who books without registering still authenticates: the core issues them a short-lived JWT (no password, minimal claims) via `POST /auth/guest` instead of the usual sign-in token. It's treated like any other user's JWT — there's no unauthenticated connection to the core API. See [backend.md](backend.md)'s "Auth" section.
 
 | A product needs to… | How |
 | --- | --- |

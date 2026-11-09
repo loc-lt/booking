@@ -30,7 +30,7 @@ describe('bookingsScenarioHandlers', () => {
 	it('409s with SLOT_TAKEN when the resource is already booked for that time', async () => {
 		const response = await fetch('http://localhost/bookings', {
 			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
+			headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'test-slot-taken' },
 			body: JSON.stringify({
 				resourceId: MEETING_ROOM_A_ID,
 				start: '2026-12-15T09:00:00+07:00',
@@ -46,7 +46,7 @@ describe('bookingsScenarioHandlers', () => {
 	it("409s with SLOT_TAKEN when a booking starts inside the resource type's required buffer after the previous one ends", async () => {
 		const firstBooking = await fetch('http://localhost/bookings', {
 			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
+			headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'test-buffer-first' },
 			body: JSON.stringify({
 				resourceId: CONFERENCE_ROOM_1_ID,
 				start: '2026-12-16T10:00:00+07:00',
@@ -58,7 +58,10 @@ describe('bookingsScenarioHandlers', () => {
 		// Back-to-back, zero gap — the type's 15-minute buffer should block this.
 		const backToBack = await fetch('http://localhost/bookings', {
 			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
+			headers: {
+				'Content-Type': 'application/json',
+				'Idempotency-Key': 'test-buffer-back-to-back',
+			},
 			body: JSON.stringify({
 				resourceId: CONFERENCE_ROOM_1_ID,
 				start: '2026-12-16T11:00:00+07:00',
@@ -71,7 +74,7 @@ describe('bookingsScenarioHandlers', () => {
 		// Exactly at the buffer boundary — should be free.
 		const afterBuffer = await fetch('http://localhost/bookings', {
 			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
+			headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'test-buffer-after' },
 			body: JSON.stringify({
 				resourceId: CONFERENCE_ROOM_1_ID,
 				start: '2026-12-16T11:15:00+07:00',
@@ -82,10 +85,10 @@ describe('bookingsScenarioHandlers', () => {
 	});
 
 	it('409s with SLOT_TAKEN and names the blackout when booking a resource type on a blacked-out date', async () => {
-		// Meeting room's seed data blacks out Christmas Day.
+		// availabilityExceptionsOperations.ts seeds a block exception on Meeting Room A for Christmas Day.
 		const response = await fetch('http://localhost/bookings', {
 			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
+			headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'test-blackout' },
 			body: JSON.stringify({
 				resourceId: MEETING_ROOM_A_ID,
 				start: '2026-12-25T10:00:00+07:00',
@@ -105,7 +108,7 @@ describe('bookingsScenarioHandlers', () => {
 				`${MEETING_ROOM_A_ID}&date=2026-12-25`,
 		);
 		const blackedOutBody = await blackedOut.json();
-		expect(blackedOutBody.blackoutLabel).toBe('Christmas Day');
+		expect(blackedOutBody.closedReason).toBe('Christmas Day');
 		expect(
 			blackedOutBody.slots.every(
 				(slot: { resourceIds: string[] }) => slot.resourceIds.length === 0,
@@ -117,7 +120,7 @@ describe('bookingsScenarioHandlers', () => {
 				`${MEETING_ROOM_A_ID}&date=2026-12-16`,
 		);
 		const ordinaryDayBody = await ordinaryDay.json();
-		expect(ordinaryDayBody.blackoutLabel).toBeUndefined();
+		expect(ordinaryDayBody.closedReason).toBeUndefined();
 		expect(
 			ordinaryDayBody.slots.some((slot: { resourceIds: string[] }) => slot.resourceIds.length > 0),
 		).toBe(true);
@@ -126,7 +129,7 @@ describe('bookingsScenarioHandlers', () => {
 	it('422s with BOOKING_DENIED and reasons when a rule blocks the request', async () => {
 		const response = await fetch('http://localhost/bookings', {
 			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
+			headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'test-booking-denied' },
 			body: JSON.stringify({
 				resourceId: MEETING_ROOM_A_ID,
 				start: '2026-12-15T07:00:00+07:00',
@@ -145,7 +148,7 @@ describe('bookingsScenarioHandlers', () => {
 	it('creates a confirmed booking for a free slot', async () => {
 		const response = await fetch('http://localhost/bookings', {
 			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
+			headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'test-confirmed' },
 			body: JSON.stringify({
 				resourceId: MEETING_ROOM_A_ID,
 				start: '2026-12-15T10:00:00+07:00',
@@ -157,6 +160,70 @@ describe('bookingsScenarioHandlers', () => {
 		const body = await response.json();
 		expect(body.status).toBe('confirmed');
 		expect(body.history).toHaveLength(1);
+	});
+
+	it('replays the original booking when the same Idempotency-Key is sent with the same body, flagged on the response', async () => {
+		const requestInit: RequestInit = {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'test-replay' },
+			body: JSON.stringify({
+				resourceId: MEETING_ROOM_A_ID,
+				start: '2026-12-15T11:00:00+07:00',
+				end: '2026-12-15T11:30:00+07:00',
+			}),
+		};
+
+		const first = await fetch('http://localhost/bookings', requestInit);
+		expect(first.status).toBe(201);
+		const firstBody = await first.json();
+		expect(first.headers.get('Idempotent-Replayed')).toBeNull();
+
+		const replay = await fetch('http://localhost/bookings', requestInit);
+		expect(replay.status).toBe(201);
+		expect(replay.headers.get('Idempotent-Replayed')).toBe('true');
+		const replayBody = await replay.json();
+		expect(replayBody).toEqual(firstBody);
+	});
+
+	it('422s with VALIDATION_FAILED when the same Idempotency-Key is reused with a different body', async () => {
+		const key = 'test-conflict';
+		const first = await fetch('http://localhost/bookings', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+			body: JSON.stringify({
+				resourceId: MEETING_ROOM_A_ID,
+				start: '2026-12-15T12:00:00+07:00',
+				end: '2026-12-15T12:30:00+07:00',
+			}),
+		});
+		expect(first.status).toBe(201);
+
+		const conflict = await fetch('http://localhost/bookings', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+			body: JSON.stringify({
+				resourceId: MEETING_ROOM_A_ID,
+				start: '2026-12-15T13:00:00+07:00',
+				end: '2026-12-15T13:30:00+07:00',
+			}),
+		});
+		expect(conflict.status).toBe(422);
+		expect((await conflict.json()).code).toBe('VALIDATION_FAILED');
+	});
+
+	it('422s with VALIDATION_FAILED when Idempotency-Key is missing', async () => {
+		const response = await fetch('http://localhost/bookings', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				resourceId: MEETING_ROOM_A_ID,
+				start: '2026-12-15T13:30:00+07:00',
+				end: '2026-12-15T14:00:00+07:00',
+			}),
+		});
+
+		expect(response.status).toBe(422);
+		expect((await response.json()).code).toBe('VALIDATION_FAILED');
 	});
 
 	it('409s with INVALID_TRANSITION when checking in a booking that is not confirmed', async () => {
@@ -237,7 +304,7 @@ describe('bookingsScenarioHandlers', () => {
 
 		const bookingResponse = await fetch('http://localhost/bookings', {
 			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
+			headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'test-pending-approval' },
 			body: JSON.stringify({
 				resourceId: resource.id,
 				start: '2026-12-15T10:00:00+07:00',

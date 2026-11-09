@@ -109,14 +109,12 @@ describe('ResourceTypeCard flow config save', () => {
 		vi.mocked(useUpdateResourceType).mockReturnValue({
 			mutate: vi.fn(),
 			isPending: false,
-			error: new ApiError(500, 'INTERNAL_ERROR', {}),
+			error: new ApiError(500, 'UNKNOWN_ERROR', {}),
 		} as unknown as ReturnType<typeof useUpdateResourceType>);
 
 		renderCard(makeResourceType());
 		await user.click(screen.getByRole('button', { name: /Edit flow config/ }));
 
-		expect(
-			screen.getByText(/Couldn't save the flow config \(INTERNAL_ERROR\)/),
-		).toBeInTheDocument();
+		expect(screen.getByText(/Couldn't save the flow config \(UNKNOWN_ERROR\)/)).toBeInTheDocument();
 	});
 });

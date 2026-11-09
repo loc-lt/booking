@@ -29,6 +29,7 @@ export const getListBookingsResponseMock = (
     start: `${faker.date.past().toISOString().split(".")[0]}Z`,
     end: `${faker.date.past().toISOString().split(".")[0]}Z`,
     status: faker.helpers.arrayElement(Object.values(BookingStatus)),
+    paymentId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
     customFieldValues: {},
     appliedConfig: {
       flowConfigVersion: faker.number.int({ min: undefined, max: undefined }),
@@ -154,6 +155,7 @@ export const getCheckInBookingResponseMock = (
   start: `${faker.date.past().toISOString().split(".")[0]}Z`,
   end: `${faker.date.past().toISOString().split(".")[0]}Z`,
   status: faker.helpers.arrayElement(Object.values(BookingStatus)),
+  paymentId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
   customFieldValues: {},
   appliedConfig: {
     flowConfigVersion: faker.number.int({ min: undefined, max: undefined }),
@@ -212,6 +214,7 @@ export const getCompleteBookingResponseMock = (
   start: `${faker.date.past().toISOString().split(".")[0]}Z`,
   end: `${faker.date.past().toISOString().split(".")[0]}Z`,
   status: faker.helpers.arrayElement(Object.values(BookingStatus)),
+  paymentId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
   customFieldValues: {},
   appliedConfig: {
     flowConfigVersion: faker.number.int({ min: undefined, max: undefined }),
@@ -270,6 +273,7 @@ export const getMarkBookingNoShowResponseMock = (
   start: `${faker.date.past().toISOString().split(".")[0]}Z`,
   end: `${faker.date.past().toISOString().split(".")[0]}Z`,
   status: faker.helpers.arrayElement(Object.values(BookingStatus)),
+  paymentId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
   customFieldValues: {},
   appliedConfig: {
     flowConfigVersion: faker.number.int({ min: undefined, max: undefined }),
@@ -328,6 +332,7 @@ export const getCancelBookingResponseMock = (
   start: `${faker.date.past().toISOString().split(".")[0]}Z`,
   end: `${faker.date.past().toISOString().split(".")[0]}Z`,
   status: faker.helpers.arrayElement(Object.values(BookingStatus)),
+  paymentId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
   customFieldValues: {},
   appliedConfig: {
     flowConfigVersion: faker.number.int({ min: undefined, max: undefined }),
@@ -386,6 +391,7 @@ export const getApproveBookingResponseMock = (
   start: `${faker.date.past().toISOString().split(".")[0]}Z`,
   end: `${faker.date.past().toISOString().split(".")[0]}Z`,
   status: faker.helpers.arrayElement(Object.values(BookingStatus)),
+  paymentId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
   customFieldValues: {},
   appliedConfig: {
     flowConfigVersion: faker.number.int({ min: undefined, max: undefined }),
@@ -444,6 +450,7 @@ export const getRejectBookingResponseMock = (
   start: `${faker.date.past().toISOString().split(".")[0]}Z`,
   end: `${faker.date.past().toISOString().split(".")[0]}Z`,
   status: faker.helpers.arrayElement(Object.values(BookingStatus)),
+  paymentId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
   customFieldValues: {},
   appliedConfig: {
     flowConfigVersion: faker.number.int({ min: undefined, max: undefined }),

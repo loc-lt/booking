@@ -6,10 +6,21 @@
 
  * OpenAPI spec version: 1
  */
+import { faker } from "@faker-js/faker";
+
 import { HttpResponse, delay, http } from "msw";
 import type { RequestHandlerOptions } from "msw";
 
-import type { AvailabilityResponse } from "../../models";
+import {
+  AvailabilityExceptionKind,
+  BookingConfirmation,
+  BookingStatus,
+} from "../../models";
+import type {
+  AvailabilityExceptionList,
+  AvailabilityResponse,
+  CreateAvailabilityExceptionResponse,
+} from "../../models";
 
 export const getSearchAvailabilityResponseMock = (): AvailabilityResponse => ({
   siteId: "0193f4c2-8b4c-7d4f-9f3b-2a0c7d6e5f4b",
@@ -28,6 +39,123 @@ export const getSearchAvailabilityResponseMock = (): AvailabilityResponse => ({
       resourceIds: [],
     },
   ],
+});
+
+export const getListAvailabilityExceptionsResponseMock = (
+  overrideResponse: Partial<AvailabilityExceptionList> = {},
+): AvailabilityExceptionList => ({
+  data: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    id: faker.string.uuid(),
+    siteId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+    resourceId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+    kind: faker.helpers.arrayElement(Object.values(AvailabilityExceptionKind)),
+    start: `${faker.date.past().toISOString().split(".")[0]}Z`,
+    end: `${faker.date.past().toISOString().split(".")[0]}Z`,
+    reasonCode: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    note: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  })),
+  nextCursor: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    null,
+  ]),
+  ...overrideResponse,
+});
+
+export const getCreateAvailabilityExceptionResponseMock = (
+  overrideResponse: Partial<CreateAvailabilityExceptionResponse> = {},
+): CreateAvailabilityExceptionResponse => ({
+  exception: {
+    id: faker.string.uuid(),
+    siteId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+    resourceId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+    kind: faker.helpers.arrayElement(Object.values(AvailabilityExceptionKind)),
+    start: `${faker.date.past().toISOString().split(".")[0]}Z`,
+    end: `${faker.date.past().toISOString().split(".")[0]}Z`,
+    reasonCode: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    note: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  },
+  affectedBookings: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    id: faker.string.uuid(),
+    resourceId: faker.string.uuid(),
+    resourceTypeId: faker.string.uuid(),
+    siteId: faker.string.uuid(),
+    memberId: faker.string.uuid(),
+    start: `${faker.date.past().toISOString().split(".")[0]}Z`,
+    end: `${faker.date.past().toISOString().split(".")[0]}Z`,
+    status: faker.helpers.arrayElement(Object.values(BookingStatus)),
+    paymentId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+    customFieldValues: {},
+    appliedConfig: {
+      flowConfigVersion: faker.number.int({ min: undefined, max: undefined }),
+      ruleSetVersion: faker.number.int({ min: undefined, max: undefined }),
+      confirmation: faker.helpers.arrayElement(
+        Object.values(BookingConfirmation),
+      ),
+      checkIn: {
+        required: faker.datatype.boolean(),
+        selfCheckInAllowed: faker.helpers.arrayElement([
+          faker.datatype.boolean(),
+          undefined,
+        ]),
+        opensMinutesBefore: faker.number.int({
+          min: undefined,
+          max: undefined,
+        }),
+        noShowAfterMinutes: faker.number.int({
+          min: undefined,
+          max: undefined,
+        }),
+      },
+      cancellation: {
+        allowedUntilMinutesBefore: faker.number.int({
+          min: undefined,
+          max: undefined,
+        }),
+      },
+    },
+    history: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      fromStatus: faker.helpers.arrayElement([
+        faker.helpers.arrayElement(Object.values(BookingStatus)),
+        undefined,
+      ]),
+      toStatus: faker.helpers.arrayElement(Object.values(BookingStatus)),
+      occurredAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+      actor: {
+        type: faker.helpers.arrayElement(["user", "system"] as const),
+        id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+      },
+      reason: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+    })),
+    createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+    updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  })),
+  ...overrideResponse,
 });
 
 export const getSearchAvailabilityMockHandler = (
@@ -57,4 +185,88 @@ export const getSearchAvailabilityMockHandler = (
     options,
   );
 };
-export const getAvailabilityMock = () => [getSearchAvailabilityMockHandler()];
+
+export const getListAvailabilityExceptionsMockHandler = (
+  overrideResponse?:
+    | AvailabilityExceptionList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AvailabilityExceptionList> | AvailabilityExceptionList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/availability-exceptions",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getListAvailabilityExceptionsResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getCreateAvailabilityExceptionMockHandler = (
+  overrideResponse?:
+    | CreateAvailabilityExceptionResponse
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) =>
+        | Promise<CreateAvailabilityExceptionResponse>
+        | CreateAvailabilityExceptionResponse),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/availability-exceptions",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getCreateAvailabilityExceptionResponseMock(),
+        ),
+        { status: 201, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getDeleteAvailabilityExceptionMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete(
+    "*/availability-exceptions/:exceptionId",
+    async (info) => {
+      await delay(1000);
+      if (typeof overrideResponse === "function") {
+        await overrideResponse(info);
+      }
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
+export const getAvailabilityMock = () => [
+  getSearchAvailabilityMockHandler(),
+  getListAvailabilityExceptionsMockHandler(),
+  getCreateAvailabilityExceptionMockHandler(),
+  getDeleteAvailabilityExceptionMockHandler(),
+];

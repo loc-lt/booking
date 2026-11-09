@@ -8,6 +8,7 @@
  */
 
 /**
- * Replaying the same key returns the original result instead of creating a second booking.
+ * Replaying the same key with the same request body returns the original booking instead of creating a second one, with `Idempotent-Replayed: true` on the response. The same key with a different body is a client bug, not a retry, and returns `422 VALIDATION_FAILED`.
+
  */
 export type IdempotencyKeyParameter = string;

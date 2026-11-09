@@ -4,11 +4,16 @@ import type {
 	Booking,
 	BookingHistoryEntry,
 	CreateBookingRequest,
+	FieldError,
 	RejectBookingRequest,
 	RuleImpactRequest,
 	RuleImpactResult,
 	RuleReason,
 } from '../generated/models';
+import { isoStringAtOffset, nowInSiteOffset } from '../timezone';
+import { uuidv7 } from '../uuid';
+import { exceptionsCovering } from './availabilityExceptionsOperations';
+import { capturePaymentOnCompletion, createPaymentForBooking } from './paymentsOperations';
 import {
 	COURT_1_ID,
 	DEMO_SITE_ID,
@@ -20,6 +25,7 @@ import {
 	type OperationResult,
 	PHONE_BOOTH_1_ID,
 	PHONE_BOOTH_TYPE_ID,
+	paginate,
 	SPORTS_COURT_TYPE_ID,
 } from './resourceTypesOperations';
 import {
@@ -37,6 +43,14 @@ import {
  */
 
 const MEMBER_ID = '0193f4c5-4f80-7b8d-bc7f-6e4a1b0c9d8e';
+/**
+ * No staff/operator auth exists yet (docs/architecture.md); approve, reject,
+ * complete and no-show are only ever reached by a console operator clicking
+ * a button (this module models no timer/automated path to any of them), so
+ * they attribute to this one fixed demo id rather than `{ type: 'system' }`,
+ * which is reserved for an actual automated trigger once one exists.
+ */
+const DEMO_OPERATOR_ID = '0193f4c9-7ac1-7fda-9c3e-5b2d8f6a4c1e';
 
 /**
  * The demo has one seeded member and no membership/group management screen
@@ -44,7 +58,7 @@ const MEMBER_ID = '0193f4c5-4f80-7b8d-bc7f-6e4a1b0c9d8e';
  * scoped to that group (e.g. docs/examples/rule.json's "guests max 2h") to
  * actually fire against the one member the demo can book as.
  */
-const DEMO_MEMBER_GROUPS = ['guest'];
+const DEMO_MEMBER_ROLES = ['guest'];
 
 const SEEDED_APPLIED_CONFIG: AppliedConfig = {
 	flowConfigVersion: 1,
@@ -58,18 +72,6 @@ const SEEDED_APPROVAL_CONFIG: AppliedConfig = {
 	...SEEDED_APPLIED_CONFIG,
 	confirmation: 'approval',
 };
-
-/** Formats the instant `ms` as an ISO string written in `offset` (e.g. "+07:00") — the wall-clock digits are shifted to that offset first, not just relabelled, so the string still names the same real instant. Needed because `Date`'s own `toISOString()` only ever writes "Z"/UTC. */
-function isoStringAtOffset(ms: number, offset: string): string {
-	const sign = offset.startsWith('-') ? -1 : 1;
-	const [offsetHours = 0, offsetMinutes = 0] = offset.slice(1).split(':').map(Number);
-	const shifted = new Date(ms + sign * (offsetHours * 60 + offsetMinutes) * 60_000);
-	const pad = (n: number) => String(n).padStart(2, '0');
-	return (
-		`${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())}` +
-		`T${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}:${pad(shifted.getUTCSeconds())}${offset}`
-	);
-}
 
 function seedBookings(): Booking[] {
 	const createdAt = `2026-12-15T08:00:00${DEMO_SITE_TIMEZONE_OFFSET}`;
@@ -179,9 +181,40 @@ function seedBookings(): Booking[] {
 
 let bookings = seedBookings();
 
+/**
+ * `POST /bookings` idempotency store (contracts/openapi.yaml's `IdempotencyKey`
+ * parameter): key -> the exact request body it was first used with (as JSON,
+ * good enough for a mock's equality check — not a real digest) and the
+ * response that request produced, replayed verbatim on a repeat. Scoped to
+ * this module's lifetime, not the real 48-hour TTL the BE design describes —
+ * a mock doesn't need to expire these. Shared by both consumers of this
+ * operations module (mock-server over HTTP, the in-browser MSW handler), so
+ * neither re-implements the required/replay/conflict rules on its own.
+ */
+const idempotencyKeys = new Map<string, { bodyHash: string; result: OperationResult<unknown> }>();
+
 /** Restores the seeded bookings. Call between tests. */
 export function resetBookingsState(): void {
 	bookings = seedBookings();
+	idempotencyKeys.clear();
+}
+
+/** Plain lookup (not wrapped in an `OperationResult`) for other operations that need the live bookings list, e.g. availabilityExceptionsOperations.ts's `createAvailabilityExceptionOp` reporting which bookings a new block overlaps. */
+export function listAllBookings(): Booking[] {
+	return bookings;
+}
+
+function validationFailed(errors: FieldError[]): OperationResult<unknown> {
+	return {
+		status: 422,
+		body: {
+			type: 'about:blank',
+			title: 'Validation failed',
+			status: 422,
+			code: 'VALIDATION_FAILED',
+			errors,
+		},
+	};
 }
 
 function notFound(detail: string): OperationResult<unknown> {
@@ -246,6 +279,10 @@ function overlapsWithBuffer(
 	return candidateStartMs < existingEndMs && existingStartMs < candidateEndMs;
 }
 
+// Excludes `completed` deliberately, unlike `BLOCKING_STATUSES` in
+// booking-ui's booking-occupancy.ts: a completed booking isn't "active" for
+// rule-evaluation purposes like counting toward a booking quota, even though
+// it still blocks the calendar slot it occupied.
 const ACTIVE_STATUSES = new Set([
 	'awaiting_payment',
 	'pending_approval',
@@ -253,18 +290,16 @@ const ACTIVE_STATUSES = new Set([
 	'checked_in',
 ]);
 
-/** The blackout's label if the resource type is closed on this calendar date (docs/product.md's "hours, holidays, blackouts, buffers, slot size"), else undefined. Compares plain YYYY-MM-DD strings — a blackout is a whole-day closure, not tied to any site's clock offset. */
-function blackoutLabelFor(resourceTypeId: string, isoDateTime: string): string | undefined {
-	const date = isoDateTime.slice(0, 10);
-	const blackoutDates = findResourceType(resourceTypeId)?.availabilityConfig?.blackoutDates ?? [];
-	return blackoutDates.find((blackout) => date >= blackout.startDate && date <= blackout.endDate)
-		?.label;
+/** The reason text to surface for a `block` exception closing a resource/site, falling back the same way `AvailabilityResponse.closedReason` does (contracts/openapi.yaml): its `note`, else its `reasonCode`, else a generic string. */
+function closedReasonFor(exception: { note?: string; reasonCode?: string }): string {
+	return exception.note ?? exception.reasonCode ?? 'This resource is closed for this time.';
 }
 
 function isResourceFree(resourceId: string, start: string, end: string): boolean {
 	const resource = findResource(resourceId);
 	const resourceTypeId = resource?.resourceTypeId ?? MEETING_ROOM_TYPE_ID;
-	if (blackoutLabelFor(resourceTypeId, start)) {
+	const siteId = resource?.siteId ?? DEMO_SITE_ID;
+	if (exceptionsCovering({ resourceId, siteId, start, end }).length > 0) {
 		return false;
 	}
 	const bufferMinutes = findResourceType(resourceTypeId)?.availabilityConfig?.bufferMinutes ?? 0;
@@ -282,7 +317,7 @@ function transition(
 	actor: Actor,
 	reason?: string,
 ): Booking {
-	const occurredAt = new Date().toISOString();
+	const occurredAt = nowInSiteOffset(DEMO_SITE_TIMEZONE_OFFSET);
 	const entry: BookingHistoryEntry = {
 		fromStatus: booking.status,
 		toStatus,
@@ -332,9 +367,26 @@ export function searchAvailabilityOp(query: {
 			resourceIds: resourceIds.filter((resourceId) => isResourceFree(resourceId, start, end)),
 		};
 	});
-	const blackoutLabel = blackoutLabelFor(resourceTypeId, date);
 
-	return { status: 200, body: { siteId, resourceTypeId, date, slotMinutes, blackoutLabel, slots } };
+	// Whole-day range, in this site's own offset — a `block` exception covering
+	// every minute of it closes the whole response (docs/api.md's AvailabilityResponse
+	// `closedReason`), not just individual slots the way a partial-day exception would.
+	const dayStart = `${date}T00:00:00${DEMO_SITE_TIMEZONE_OFFSET}`;
+	const dayEnd = `${date}T23:59:59${DEMO_SITE_TIMEZONE_OFFSET}`;
+	const siteException = exceptionsCovering({ siteId, start: dayStart, end: dayEnd })[0];
+	const resourceExceptions = resourceIds.map(
+		(resourceId) => exceptionsCovering({ resourceId, start: dayStart, end: dayEnd })[0],
+	);
+	// Site-wide closes the day on its own; otherwise every one of this search's
+	// resources needs its own covering exception before the whole day counts as closed.
+	const blockingException =
+		siteException ??
+		(resourceExceptions.length > 0 && resourceExceptions.every(Boolean)
+			? resourceExceptions[0]
+			: undefined);
+	const closedReason = blockingException ? closedReasonFor(blockingException) : undefined;
+
+	return { status: 200, body: { siteId, resourceTypeId, date, slotMinutes, closedReason, slots } };
 }
 
 export function listBookingsOp(query: {
@@ -343,16 +395,28 @@ export function listBookingsOp(query: {
 	siteId?: string | null;
 	memberId?: string | null;
 	status?: string | null;
-}): OperationResult<{ data: Booking[]; nextCursor: null }> {
+	/** Only bookings overlapping [from, to], inclusive (contracts/openapi.yaml's GET /bookings). */
+	from?: string | null;
+	to?: string | null;
+	limit?: string | null;
+	cursor?: string | null;
+}): OperationResult<{ data: Booking[]; nextCursor: string | null }> {
+	const fromMs = query.from ? new Date(query.from).getTime() : null;
+	const toMs = query.to ? new Date(query.to).getTime() : null;
 	const filtered = bookings.filter(
 		(booking) =>
 			(!query.resourceId || booking.resourceId === query.resourceId) &&
 			(!query.resourceTypeId || booking.resourceTypeId === query.resourceTypeId) &&
 			(!query.siteId || booking.siteId === query.siteId) &&
 			(!query.memberId || booking.memberId === query.memberId) &&
-			(!query.status || booking.status === query.status),
+			(!query.status || booking.status === query.status) &&
+			// Overlap, not "starts within" — matches ruleImpactOp's own [from, to]
+			// filter below, so the calendar's listBookings and a rule's impact
+			// preview can never disagree about which bookings are "in range".
+			(fromMs === null || new Date(booking.end).getTime() >= fromMs) &&
+			(toMs === null || new Date(booking.start).getTime() <= toMs),
 	);
-	return { status: 200, body: { data: filtered, nextCursor: null } };
+	return { status: 200, body: paginate(filtered, query.limit, query.cursor) };
 }
 
 /**
@@ -381,7 +445,7 @@ export function ruleImpactOp(body: RuleImpactRequest): OperationResult<RuleImpac
 				start: booking.start,
 				end: booking.end,
 				memberId: booking.memberId,
-				memberGroups: DEMO_MEMBER_GROUPS,
+				memberRoles: DEMO_MEMBER_ROLES,
 				activeBookingStarts: bookings
 					.filter((b) => b.memberId === booking.memberId && ACTIVE_STATUSES.has(b.status))
 					.map((b) => b.start),
@@ -397,7 +461,43 @@ export function ruleImpactOp(body: RuleImpactRequest): OperationResult<RuleImpac
 	};
 }
 
-export function createBookingOp(body: CreateBookingRequest): OperationResult<unknown> {
+/**
+ * Required on every `POST /bookings` (contracts/openapi.yaml's `IdempotencyKey`
+ * parameter): missing entirely is a validation failure, the same key replayed
+ * with the same body returns the original booking (`Idempotent-Replayed: true`
+ * on the `OperationResult`'s `headers`), and the same key with a different
+ * body is `422 VALIDATION_FAILED` — a client bug, not a retry. Only a
+ * successful creation is remembered under the key, so a denied/slot-taken
+ * attempt doesn't "use up" the key — nothing was created, so the same key
+ * can still retry once the problem's fixed.
+ */
+export function createBookingOp(
+	body: CreateBookingRequest,
+	idempotencyKey?: string | null,
+): OperationResult<unknown> {
+	if (!idempotencyKey) {
+		return validationFailed([
+			{ field: 'Idempotency-Key', message: 'The Idempotency-Key header is required.' },
+		]);
+	}
+
+	const bodyHash = JSON.stringify(body);
+	const existing = idempotencyKeys.get(idempotencyKey);
+	if (existing) {
+		if (existing.bodyHash !== bodyHash) {
+			return validationFailed([
+				{
+					field: 'Idempotency-Key',
+					message: 'This key was already used to create a different booking.',
+				},
+			]);
+		}
+		return {
+			...existing.result,
+			headers: { ...existing.result.headers, 'Idempotent-Replayed': 'true' },
+		};
+	}
+
 	// The demo's always-seeded meeting room isn't itself in resourceTypesOperations'
 	// seed data, so fall back to its fixed type/site when the resource isn't found
 	// there (e.g. a type created via the console that hasn't added this resource).
@@ -406,9 +506,14 @@ export function createBookingOp(body: CreateBookingRequest): OperationResult<unk
 	const resourceType = findResourceType(resourceTypeId);
 	const memberId = body.memberId ?? MEMBER_ID;
 
-	const blackoutLabel = blackoutLabelFor(resourceTypeId, body.start);
-	if (blackoutLabel) {
-		return slotTaken(`This resource is closed for ${blackoutLabel}.`);
+	const blockingException = exceptionsCovering({
+		resourceId: body.resourceId,
+		siteId: resource?.siteId ?? DEMO_SITE_ID,
+		start: body.start,
+		end: body.end,
+	})[0];
+	if (blockingException) {
+		return slotTaken(`This resource is closed for ${closedReasonFor(blockingException)}.`);
 	}
 	if (!isResourceFree(body.resourceId, body.start, body.end)) {
 		return slotTaken();
@@ -422,7 +527,7 @@ export function createBookingOp(body: CreateBookingRequest): OperationResult<unk
 			start: body.start,
 			end: body.end,
 			memberId,
-			memberGroups: DEMO_MEMBER_GROUPS,
+			memberRoles: DEMO_MEMBER_ROLES,
 			activeBookingStarts: bookings
 				.filter((booking) => booking.memberId === memberId && ACTIVE_STATUSES.has(booking.status))
 				.map((booking) => booking.start),
@@ -439,13 +544,34 @@ export function createBookingOp(body: CreateBookingRequest): OperationResult<unk
 				...resourceType.flowConfig,
 			}
 		: SEEDED_APPLIED_CONFIG;
+	// Opt-in only: absent for every currently-seeded resource type except the
+	// sports court (resourceTypesOperations.ts), which keeps today's free flow
+	// unchanged for everything else.
+	//
+	// `mode: "confirm"` is the one timing that gates the booking's own status
+	// (docs/domain/booking.md's move table: submitted -[require_payment]->
+	// awaiting_payment, before approval is even checked — `onPaymentPaid`
+	// below resumes the approval check once paid). `complete`'s payment is
+	// attached here the same way but captured later, in `completeOp`, on
+	// actual completion. `upfront` only attaches a payment row alongside the
+	// normal status — its own capture-on-approve/release-on-reject isn't
+	// wired yet, a pre-existing gap this pass doesn't touch. Refund-on-cancel
+	// isn't wired for any of them.
+	const paymentPolicy = resourceType?.flowConfig.payment;
 	const status =
-		appliedConfig.confirmation === 'approval' || decision.requiresApproval
-			? 'pending_approval'
-			: 'confirmed';
-	const now = new Date().toISOString();
+		paymentPolicy?.mode === 'confirm'
+			? 'awaiting_payment'
+			: appliedConfig.confirmation === 'approval' || decision.requiresApproval
+				? 'pending_approval'
+				: 'confirmed';
+	const now = nowInSiteOffset(DEMO_SITE_TIMEZONE_OFFSET);
+	const bookingId = uuidv7();
+	const paymentId =
+		paymentPolicy && paymentPolicy.mode !== 'none'
+			? createPaymentForBooking(bookingId, paymentPolicy).id
+			: undefined;
 	const created: Booking = {
-		id: crypto.randomUUID(),
+		id: bookingId,
 		resourceId: body.resourceId,
 		resourceTypeId,
 		siteId: resource?.siteId ?? DEMO_SITE_ID,
@@ -455,6 +581,7 @@ export function createBookingOp(body: CreateBookingRequest): OperationResult<unk
 		status,
 		customFieldValues: body.customFieldValues ?? {},
 		appliedConfig,
+		paymentId,
 		history: [
 			{
 				toStatus: status,
@@ -466,12 +593,57 @@ export function createBookingOp(body: CreateBookingRequest): OperationResult<unk
 		updatedAt: now,
 	};
 	bookings = [created, ...bookings];
-	return { status: 201, body: created };
+	const result: OperationResult<unknown> = { status: 201, body: created };
+	idempotencyKeys.set(idempotencyKey, { bodyHash, result });
+	return result;
 }
 
 export function getBookingOp(bookingId: string): OperationResult<unknown> {
 	const found = bookings.find((booking) => booking.id === bookingId);
 	return found ? { status: 200, body: found } : notFound('No booking with that id.');
+}
+
+/**
+ * `mode: "confirm"`'s other half of the move table row this file's own
+ * `createBookingOp` comment points at: `awaiting_payment -[paid]->
+ * pending_approval` (if approval is also required) or `-> confirmed`
+ * (otherwise). Called once a payment tied to an `awaiting_payment` booking
+ * is marked paid — the caller (mock-server/paymentsStore.ts) orchestrates
+ * this, since this module can't import paymentsOperations.ts back (it
+ * already imports from here, see the top of this file). No-ops for any
+ * other status, so an `upfront`/`complete` payment (never a gate) marked
+ * paid has no effect here.
+ *
+ * Re-evaluates the rules decision fresh from the booking's own stored
+ * fields rather than persisting `requiresApproval` from submission time —
+ * same approach `ruleImpactOp` already uses, and it means a rule published
+ * between submit and payment is honoured rather than stale.
+ */
+export function onPaymentPaid(bookingId: string): void {
+	const found = bookings.find((booking) => booking.id === bookingId);
+	if (found?.status !== 'awaiting_payment') return;
+
+	const decision = evaluateBooking(
+		bookingToEvalContext({
+			resourceId: found.resourceId,
+			resourceTypeId: found.resourceTypeId,
+			siteId: found.siteId,
+			start: found.start,
+			end: found.end,
+			memberId: found.memberId,
+			memberRoles: DEMO_MEMBER_ROLES,
+			activeBookingStarts: bookings
+				.filter(
+					(booking) => booking.memberId === found.memberId && ACTIVE_STATUSES.has(booking.status),
+				)
+				.map((booking) => booking.start),
+		}),
+	);
+	const toStatus =
+		found.appliedConfig.confirmation === 'approval' || decision.requiresApproval
+			? 'pending_approval'
+			: 'confirmed';
+	transition(found, toStatus, { type: 'system' });
 }
 
 export function checkInOp(bookingId: string): OperationResult<unknown> {
@@ -509,9 +681,18 @@ export function completeOp(bookingId: string): OperationResult<unknown> {
 	if (found.status !== 'checked_in') {
 		return invalidTransition(`Cannot complete a booking in status ${found.status}.`);
 	}
+	// `mode: "complete"`'s charge-on-completion (docs/domain/booking.md) — the
+	// payment was created `pending` at submission (createBookingOp), carrying
+	// the card on file; this is where it's actually captured.
+	if (
+		found.paymentId &&
+		findResourceType(found.resourceTypeId)?.flowConfig.payment?.mode === 'complete'
+	) {
+		capturePaymentOnCompletion(found.paymentId);
+	}
 	return {
 		status: 200,
-		body: transition(found, 'completed', { type: 'system' }),
+		body: transition(found, 'completed', { type: 'user', id: DEMO_OPERATOR_ID }),
 	};
 }
 
@@ -523,7 +704,7 @@ export function noShowOp(bookingId: string): OperationResult<unknown> {
 	}
 	return {
 		status: 200,
-		body: transition(found, 'no_show', { type: 'system' }),
+		body: transition(found, 'no_show', { type: 'user', id: DEMO_OPERATOR_ID }),
 	};
 }
 
@@ -562,7 +743,10 @@ export function approveOp(bookingId: string): OperationResult<unknown> {
 	if (found.status !== 'pending_approval') {
 		return invalidTransition(`Cannot approve a booking in status ${found.status}.`);
 	}
-	return { status: 200, body: transition(found, 'confirmed', { type: 'system' }) };
+	return {
+		status: 200,
+		body: transition(found, 'confirmed', { type: 'user', id: DEMO_OPERATOR_ID }),
+	};
 }
 
 export function rejectOp(bookingId: string, body: RejectBookingRequest): OperationResult<unknown> {
@@ -571,5 +755,8 @@ export function rejectOp(bookingId: string, body: RejectBookingRequest): Operati
 	if (found.status !== 'pending_approval') {
 		return invalidTransition(`Cannot reject a booking in status ${found.status}.`);
 	}
-	return { status: 200, body: transition(found, 'rejected', { type: 'system' }, body.reason) };
+	return {
+		status: 200,
+		body: transition(found, 'rejected', { type: 'user', id: DEMO_OPERATOR_ID }, body.reason),
+	};
 }

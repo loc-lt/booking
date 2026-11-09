@@ -12,7 +12,7 @@ import type { RuleConsequence } from "./ruleConsequence";
 import type { RuleWhen } from "./ruleWhen";
 
 /**
- * Scope + consequence + condition + priority (docs/domain/rules.md). `when` is JSONLogic over the fixed evaluation context (booking, resource, user, user.groups, time, usage); absent means "always". Example: docs/examples/rule.json.
+ * Scope + consequence + condition + priority (docs/domain/rules.md). `when` is JSONLogic over the fixed evaluation context (booking, resource, user, user.roles, time, usage); absent means "always". `user.roles` holds the member's role codes at the site, not a separate grouping concept — see docs/domain/rules.md. Example: docs/examples/rule.json.
 
  */
 export interface Rule {

@@ -1,8 +1,10 @@
 import {
 	type Booking,
+	createBookingWithIdempotencyKey,
 	getListBookingsQueryKey,
 	useCancelBooking,
 	useCreateBooking,
+	useListAvailabilityExceptions,
 	useListResourceTypes,
 } from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
@@ -33,7 +35,7 @@ import {
 	useIsMobile,
 } from '@booking-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { auth } from '@/auth';
 import { isOwnBooking } from './is-own-booking';
 
@@ -51,6 +53,10 @@ export function BookingCalendarPage() {
 	// fields there updates the highlight live without resetting the panel.
 	const [highlightRange, setHighlightRange] = useState<TimeRange | null>(null);
 	const [createValues, setCreateValues] = useState<Record<string, unknown>>({});
+	// Minted once per submit attempt, not per render — reused across retries
+	// of the same attempt (so the server's replay path actually applies) and
+	// cleared whenever a new one starts (handleSelectRange, handleClearPanel).
+	const idempotencyKeyRef = useRef<string | undefined>(undefined);
 
 	// Navigating away (resource/view-mode/day change) only drops the open
 	// panel and highlight — unlike a successful submit, it leaves any
@@ -63,6 +69,7 @@ export function BookingCalendarPage() {
 	const handleClearPanel = useCallback(() => {
 		clearSelection();
 		setCreateValues({});
+		idempotencyKeyRef.current = undefined;
 	}, [clearSelection]);
 
 	const resourceTypesQuery = useListResourceTypes();
@@ -127,7 +134,19 @@ export function BookingCalendarPage() {
 	// Falls back to the grid/panel's own default (15) until the resource type loads.
 	const slotMinutes = selectedResourceType?.availabilityConfig.slotMinutes;
 	const bufferMinutes = selectedResourceType?.availabilityConfig.bufferMinutes;
-	const blackoutDates = selectedResourceType?.availabilityConfig.blackoutDates;
+	// Exceptions are scoped to a site or a single resource, never a whole
+	// resource type (contracts/openapi.yaml's AvailabilityException) — a
+	// site-wide one always applies; a resource-scoped one only if it's one of
+	// the selected type's own resources. Single-site demo, so no siteId filter
+	// is needed server-side; fetching everything and filtering here is honest
+	// about that rather than pretending a site selector exists.
+	const availabilityExceptionsQuery = useListAvailabilityExceptions();
+	const resourcesOfSelectedTypeIds = new Set(
+		resourcesOfSelectedType.map((resource) => resource.id),
+	);
+	const blackoutDates = availabilityExceptionsQuery.data?.data.filter(
+		(exception) => !exception.resourceId || resourcesOfSelectedTypeIds.has(exception.resourceId),
+	);
 
 	// Resolves `reference`-type custom field values regardless of which type is selected.
 	const referenceOptions: Record<string, { value: string; label: string }[]> = {};
@@ -138,7 +157,16 @@ export function BookingCalendarPage() {
 	}
 
 	const queryClient = useQueryClient();
-	const createBooking = useCreateBooking();
+	const createBooking = useCreateBooking({
+		mutation: {
+			mutationFn: ({ data }) => {
+				if (!idempotencyKeyRef.current) {
+					idempotencyKeyRef.current = crypto.randomUUID();
+				}
+				return createBookingWithIdempotencyKey(data, idempotencyKeyRef.current);
+			},
+		},
+	});
 	const cancelBooking = useCancelBooking();
 
 	useEffect(() => {
@@ -156,6 +184,7 @@ export function BookingCalendarPage() {
 	const handleSelectRange = (range: TimeRange) => {
 		setPanel({ mode: 'create', range });
 		setHighlightRange(range);
+		idempotencyKeyRef.current = undefined;
 	};
 
 	const handleSelectBooking = (booking: Booking) => {

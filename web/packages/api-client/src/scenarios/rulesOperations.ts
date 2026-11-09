@@ -7,10 +7,13 @@ import type {
 	RuleScope,
 	UpdateRuleRequest,
 } from '../generated/models';
+import { nowInSiteOffset } from '../timezone';
+import { uuidv7 } from '../uuid';
 import {
 	DEMO_SITE_TIMEZONE_OFFSET,
 	MEETING_ROOM_TYPE_ID,
 	type OperationResult,
+	paginate,
 	SPORTS_COURT_TYPE_ID,
 } from './resourceTypesOperations';
 
@@ -94,7 +97,7 @@ function seedRules(): Rule[] {
 			priority: 5,
 			when: {
 				and: [
-					{ in: ['guest', { var: 'user.groups' }] },
+					{ in: ['guest', { var: 'user.roles' }] },
 					{
 						'>=': [{ activeBookingsCountInWindow: [{ var: 'usage.activeBookingStarts' }, 7] }, 2],
 					},
@@ -152,7 +155,9 @@ export function listRulesOp(query: {
 	siteId?: string | null;
 	resourceTypeId?: string | null;
 	resourceId?: string | null;
-}): OperationResult<{ data: Rule[]; nextCursor: null }> {
+	limit?: string | null;
+	cursor?: string | null;
+}): OperationResult<{ data: Rule[]; nextCursor: string | null }> {
 	const filtered = rules.filter(
 		(rule) =>
 			(!query.consequence || rule.consequence === query.consequence) &&
@@ -160,13 +165,13 @@ export function listRulesOp(query: {
 			(!query.resourceTypeId || rule.scope.resourceTypeId === query.resourceTypeId) &&
 			(!query.resourceId || rule.scope.resourceId === query.resourceId),
 	);
-	return { status: 200, body: { data: filtered, nextCursor: null } };
+	return { status: 200, body: paginate(filtered, query.limit, query.cursor) };
 }
 
 export function createRuleOp(body: CreateRuleRequest): OperationResult<unknown> {
-	const now = new Date().toISOString();
+	const now = nowInSiteOffset(DEMO_SITE_TIMEZONE_OFFSET);
 	const created: Rule = {
-		id: crypto.randomUUID(),
+		id: uuidv7(),
 		label: body.label,
 		scope: body.scope,
 		consequence: body.consequence,
@@ -188,7 +193,7 @@ export function updateRuleOp(ruleId: string, body: UpdateRuleRequest): Operation
 		return staleVersion('Someone else changed this rule since you loaded it.');
 	}
 
-	const now = new Date().toISOString();
+	const now = nowInSiteOffset(DEMO_SITE_TIMEZONE_OFFSET);
 	const updated: Rule = {
 		...found,
 		label: body.label,
@@ -216,7 +221,13 @@ export function listAllRules(): Rule[] {
 
 /**
  * The fixed evaluation context rules condition against (docs/domain/rules.md):
- * booking, resource, user, user.groups, time, usage.
+ * booking, resource, user, user.roles, time, usage.
+ *
+ * `resource` and `time` are documented as part of this context but have no
+ * agreed shape yet — no clause type in condition.ts targets either one, so
+ * there's nothing to implement against without guessing (see
+ * docs/drift-report.html I11). Flagged for discussion rather than invented
+ * here.
  */
 export interface RuleEvalInput {
 	booking: {
@@ -227,7 +238,7 @@ export interface RuleEvalInput {
 		startHour: number;
 		startsInMinutes: number;
 	};
-	user: { id?: string; groups: string[] };
+	user: { id?: string; roles: string[] };
 	/**
 	 * `activeBookingStarts`, not a flat count: each "Member's active bookings"
 	 * condition clause carries its own `windowDays`, evaluated via the custom
@@ -246,7 +257,7 @@ export function bookingToEvalContext(params: {
 	start: string;
 	end: string;
 	memberId?: string;
-	memberGroups?: string[];
+	memberRoles?: string[];
 	activeBookingStarts?: string[];
 }): RuleEvalInput {
 	const startDate = new Date(params.start);
@@ -264,7 +275,7 @@ export function bookingToEvalContext(params: {
 			startHour: Number(params.start.slice(11, 13)),
 			startsInMinutes,
 		},
-		user: { id: params.memberId, groups: params.memberGroups ?? [] },
+		user: { id: params.memberId, roles: params.memberRoles ?? [] },
 		usage: { activeBookingStarts: params.activeBookingStarts ?? [] },
 	};
 }

@@ -155,7 +155,7 @@ Frontend and Backend engineers split work by feature each sprint rather than own
 | --- | --- |
 | **Tenant** | One paying customer organisation, e.g. GreenDesk Co-working. Tenants never see each other's data. |
 | **End user / member** | A person who books through a tenant's setup. |
-| **Guest** | A tenant role for a person who books without registering. Still a core user with a JWT — issued by the auth service without a password — just with a lighter identity and fewer permissions than `member`. |
+| **Guest** | A tenant role for a person who books without registering. Still a core user with a JWT — issued by the core itself (`POST /auth/guest`) without a password — just with a lighter identity and fewer permissions than `member`. |
 | **Site** | A physical location of a tenant, with its own timezone and opening hours. |
 | **Resource type** | A template for bookable things (desk, meeting room, phone booth), with custom fields and policies. |
 | **Resource** | One bookable thing of a type, e.g. Phone Booth 1. |
@@ -195,7 +195,7 @@ One Flask application split into core modules, one PostgreSQL database with per-
 | API contract | One OpenAPI 3.1 file, written UI-first by Frontend |
 | Client and mocks | Orval generates typed hooks, Zod schemas and MSW mocks from the contract |
 | Rules | JSONLogic, evaluated in Python and in the browser |
-| Auth | JWTs from our existing auth service, verified by the core |
+| Auth | The core issues and verifies its own JWTs (D-003) |
 | Analytics and errors | PostHog and Sentry, hosted |
 | Code and CI | Private GitLab, GitLab CI, GitLab container and package registries |
 | Demo hosting | Our physical server, Docker Compose, Caddy |
@@ -258,7 +258,7 @@ The core runs as a **service**: its own deployment and database. Products never 
 | Service token | Product API → core API | Applying presets, creating resources, reading bookings |
 | Signed webhook | Core worker → product API | Reacting to `booking.confirmed`, `booking.completed`, … |
 
-A visitor who books without registering still authenticates: the auth service issues them a short-lived JWT (no password, minimal claims) instead of the usual sign-in token. The core treats it like any other user's JWT — there's no unauthenticated connection to the core API. See [backend.md](#backend-guide)'s "Auth" section.
+A visitor who books without registering still authenticates: the core issues them a short-lived JWT (no password, minimal claims) via `POST /auth/guest` instead of the usual sign-in token. It's treated like any other user's JWT — there's no unauthenticated connection to the core API. See [backend.md](#backend-guide)'s "Auth" section.
 
 | A product needs to… | How |
 | --- | --- |
@@ -367,6 +367,7 @@ Nine fixed statuses. Tenants never add statuses; their policies switch optional 
 | pending_approval | `reject` | rejected | Approver | Money released, member told why |
 | awaiting_payment, pending_approval, confirmed | `cancel` | cancelled | Member or admin | Cancellation policy, refund if any |
 | confirmed | `check_in` | checked_in | Member (if `selfCheckInAllowed`) or admin | Only if check-in is `required`, and only inside the check-in window |
+| confirmed | `complete` | completed | Timer (`AUTO_COMPLETE`) | Only if check-in is **not** `required` — otherwise the booking would sit in `confirmed` forever once it has no `checked_in` path to take |
 | confirmed | `no_show` | no_show | Timer | No-show policy: release, fee or strike |
 | checked_in | `complete` | completed | Timer or check-out | Usage recorded; charge if pay-after-use |
 
@@ -382,17 +383,17 @@ Each booking stores a copy of the policies it was made under. Changing settings 
 
 #### Payment is a policy, not a step
 
-The payment policy says **which transition takes the money**. Payment status is tracked separately from booking status: `unpaid`, `held`, `paid`, `refunded`. Example: [examples/payment-policy.json](docs/examples/payment-policy.json).
+The payment policy says **which transition takes the money** — `flowConfig.payment.mode`. Payment status is tracked separately from booking status: `pending`, `paid`, `failed`, `refund_pending`, `refunded`. Example: [examples/payment-policy.json](docs/examples/payment-policy.json).
 
-| Tenant wants | `chargeOn` | What happens |
+| Tenant wants | `mode` | What happens |
 | --- | --- | --- |
-| Pay before review | `submit` | Hold at submit, capture on approve, release on reject |
+| Pay before review | `upfront` | Hold at submit, capture on approve, release on reject |
 | Pay after approval | `confirm` | Approved → awaiting payment → confirmed once paid |
 | Pay after use | `complete` | Card saved at submit, charged for actual usage on completion |
 | Monthly invoice | `none` + invoice | Each completed booking adds a line to the month's invoice |
 | Free (December demo) | `none` | The payment hook does nothing |
 
-A new payment timing is a new `chargeOn` option, never a change to the pipeline or the lifecycle.
+A new payment timing is a new `mode` option, never a change to the pipeline or the lifecycle. `upfront`'s own capture-on-approve/release-on-reject isn't wired in the mock yet — `confirm`'s awaiting-payment gate and `complete`'s charge-on-completion are.
 
 
 ---
@@ -406,7 +407,7 @@ A rule is **scope + condition + consequence + priority**: what the condition com
 | Part | Values |
 | --- | --- |
 | Scope | Tenant, site, resource type or resource |
-| Condition (`when`) | JSONLogic over a fixed context: `booking`, `resource`, `user`, `user.groups`, `time`, `usage` |
+| Condition (`when`) | JSONLogic over a fixed context: `booking`, `resource`, `user`, `user.roles`, `time`, `usage` |
 | Consequence | `deny` or `require_approval` — what happens when the condition matches (`pricing` may be added later) |
 | Priority | Higher runs first |
 
@@ -428,7 +429,7 @@ The console's condition builder composes a rule's `when` as an AND of clauses ov
 
 | Clause | Expresses | Compiles to |
 | --- | --- | --- |
-| Member is in group | Membership in one or more groups, with an is / is not toggle | `in`/`or` over `user.groups`, optionally negated |
+| Member is in group | Membership in one or more groups, with an is / is not toggle | `in`/`or` over `user.roles`, optionally negated |
 | Booking duration | A numeric comparison against the booking's length | A comparison over `booking.durationMinutes` |
 | Booking start hour | A numeric comparison against the booking's start hour | A comparison over `booking.startHour` |
 | Booking starts within/after | How soon (or how far out) the booking starts, in minutes or days | A comparison over `booking.startsInMinutes` |
@@ -436,7 +437,9 @@ The console's condition builder composes a rule's `when` as an AND of clauses ov
 
 A rule wanting both a minimum and a maximum notice period (e.g. "at least 1 hour, at most 30 days ahead") adds two separate rules, one per bound — a single AND-combined condition can't express an either/or.
 
-There's no real member/group data model yet — every real booking evaluates with `user.groups` hardcoded to `['guest']` (`bookingsOperations.ts`, demo has one seeded member and no membership/group management screen). The group clause's value picker is constrained to that one real group rather than free text, since any other value can never match — revisit once a real membership/group system exists.
+There's no real member/role data model yet — every real booking evaluates with `user.roles` hardcoded to `['guest']` (`bookingsOperations.ts`, demo has one seeded member and no membership/role management screen). The group clause's value picker is constrained to that one real role rather than free text, since any other value can never match — revisit once a real membership/role system exists.
+
+`user.roles` holds the member's role codes at the site (not a separate "groups" concept — there is no groups table anywhere in the data model, past or planned; see drift-report.html D14).
 
 ### Limits
 
@@ -720,7 +723,7 @@ The query client disables `refetchOnWindowFocus` and retries, and treats a query
 
 Each app's own MSW mocks are per-tab and reset on reload — fine solo, but console and member then can't see each other's data. `web/mock-server` runs the same scenario operations as one real local HTTP server instead, so a resource type created in console shows up in member, a booking made in member shows up in console's approvals and bookings list, and so on. It has no state of its own beyond those operations modules — it's the in-browser mock lifted out from behind MSW, not a second implementation.
 
-Run it alongside both apps: `pnpm --filter mock-server dev` (serves `http://localhost:4000`, reset with `POST /__reset`). Both apps' `public/config.js` point at it by default (`apiMode: 'real'`). For solo work where running a third process isn't worth it, switch an app's `public/config.js` back to `apiMode: 'mock'` — each tab gets its own throwaway MSW data again, same as before.
+Run it alongside both apps: `pnpm --filter mock-server dev` (serves `http://localhost:4000/api/v1`, reset with `POST /api/v1/__reset`). Both apps' `public/config.js` point at it by default (`apiMode: 'real'`). For solo work where running a third process isn't worth it, switch an app's `public/config.js` back to `apiMode: 'mock'` — each tab gets its own throwaway MSW data again, same as before.
 
 ### Running locally
 
@@ -816,27 +819,53 @@ Each module has:
 - Double bookings are impossible: an exclusion constraint on resource and time range rejects the second of two racing requests, and the API returns `SLOT_TAKEN`. Example: [examples/sql/no-double-booking.sql](docs/examples/sql/no-double-booking.sql). Shared-capacity spaces use a row-locked counter instead.
 - IDs are UUIDv7. Timestamps are `timestamptz`.
 
+28 tables, grouped by what they're for (see docs/drift-report.html D16 — this replaces an earlier, smaller placeholder list that didn't match what got designed):
+
 | Table | Holds |
 | --- | --- |
-| `resource_types` | Field definitions (`field_defs`), policies (`flow_config`), `version` |
-| `resources` | Custom field values in `attributes` (JSONB, GIN index), `definition_version` |
-| `config_versions` | Every draft and published version of settings and rules |
-| `bookings` | `during` (time range), `status`, `payment_status`, `applied_config` |
-| `booking_events` | Booking history: from, to, actor, reason |
-| `attribute_history` | Previous custom field values |
-| `outbox` | Events waiting for delivery |
-| `scheduled_jobs` | Timers: no-shows, approval timeouts, payment-hold expiry |
+| `tenants` | Slug, status, default timezone/locale/currency, settings |
+| `users` | Auth subject, email, name, phone, locale, status |
+| `memberships` | User ↔ tenant, status, display name, default location, custom attributes |
+| `roles` | Per-tenant role codes, `is_system` |
+| `role_permissions` | Role → permission code |
+| `membership_roles` | A member's roles, optionally scoped to one location |
+| `user_credentials` | Password hashes |
+| `refresh_tokens` | Rotation chain, reuse detection |
+| `auth_tokens` | Reset and invitation links, single use |
+| `locations` | Code, name, IANA timezone, structured address, lat/lng, status, attributes |
+| `resource_types` | Code, name, `booking_mode`, `slot_minutes`, `full_day`, localized status labels, current policy version |
+| `resources` | Location, type, code, name, description, `capacity`, `status`, `attributes` |
+| `availability_rules` | Weekday opening hours per location or resource, with `valid_from`/`valid_to` |
+| `availability_exceptions` | A block or an extra opening over a time range, with a reason code and note |
+| `policy_versions` | Versioned flow config per resource type: `DRAFT` → `PUBLISHED` → `SUPERSEDED` |
+| `field_definitions` | Per-object (`object_code`) field definitions — key, type, visibility, `editable_by`, section, position, localized label/help text |
+| `object_schema_versions` | The compiled JSON Schema and UI schema for one field-definition version |
+| `rule_set_versions` | Versioned rule sets (not MVP scope — see D1/D1b before building against this) |
+| `bookings` | ~30 columns: `status`, `during`, `party_size`, `channel`, `amount_minor`, `price_breakdown`, milestone timestamps (`confirmed_at`, `checked_in_at`, …), `cancel_reason_code`, `rescheduled_from_id` |
+| `booking_allocations` | The actual slot claim: `effect` (`HOLD`/`LOCK`), `seats`, hold expiry, close reason — what makes double-booking and shared capacity both possible |
+| `payments` | Status, method, amount, refunded amount, gateway refs, expiry |
+| `payment_events` | Verbatim gateway callbacks, signature verified, outcome |
+| `refunds` | Amount, status, reason, the refund rule that was applied |
+| `outbox` | Events written in the booking's own transaction, waiting for delivery |
+| `processed_events` | Per-consumer exactly-once marker |
+| `scheduled_jobs` | Timers: hold expiry, no-shows, auto-complete, approval timeouts |
+| `idempotency_keys` | Request hash + stored response, 48-hour TTL |
+| `transition_log` | Every status change on every object (not just bookings): who, when, which policy and rule versions applied |
+
+No hard deletes of business rows — status changes instead (e.g. `ARCHIVED`, `DISABLED`). `policy_versions`, `object_schema_versions`, `payment_events`, `processed_events` and `transition_log` are append-only.
 
 ### Auth
 
-Users sign in through our existing auth service, which issues JWTs. The core never handles passwords.
+**The core issues and verifies its own JWTs (D-003).** There is no separate auth service: `user_credentials`, `refresh_tokens` and `auth_tokens` (see the table list above) live in the core's own database, and ten endpoints cover the whole lifecycle — register, login, refresh, logout, forgot/reset/change password, invitation accept, guest token, and the tenant list (`GET /me/tenants`).
 
-- **Verify every token:** signature, `exp`, `iss`, `aud`. Prefer asymmetric keys (RS256 or ES256) from the auth service's JWKS endpoint. With a shared secret (HS256), keep it in the server's `.env` and plan a move to asymmetric keys.
-- **Map the user:** `sub` maps to a core user, created on first sight from the token's claims.
+- **Passwords:** hashed in `user_credentials`, never logged or returned. Password-strength rules apply on register, reset and change.
+- **Tokens:** access + refresh pair on login. Refresh tokens rotate on every use, with reuse detection — replaying an already-used refresh token revokes the whole chain it belongs to, not just that token.
+- **Reset and invitation links:** `auth_tokens`, single-use, invalidated after one use regardless of outcome.
+- **Map the user:** `sub` maps to a core user, created on first sight from the token's claims (relevant for guest tokens, below).
 - **Tenant and role come from the core:** the user's membership in the tenant named by `X-Tenant-Id`. One person can belong to several tenants.
 - **Roles per tenant:** `owner`, `admin`, `staff`, `member`, `guest`; optionally scoped to a site.
-- **Guest (no-account) booking:** a person who books without registering still needs a token — the auth service issues a short-lived JWT for them (minimal claims, no password) the same way it does for a registered sign-in. The core maps it to a core user on first sight exactly as any other token, tagged with the `guest` role. The core never has an unauthenticated path; "no account" is handled upstream by the auth service, not by relaxing the core's auth requirement.
-- **Behind an adapter:** token verification sits behind one `AuthAdapter` class, so changing providers touches one place.
+- **Guest (no-account) booking:** `POST /auth/guest` issues a short-lived JWT (minimal claims, no password) for a person who books without registering, the same way login does for a registered sign-in. The core maps it to a core user on first sight exactly as any other token, tagged with the `guest` role. The core never has an unauthenticated path; "no account" gets its own token-issuing endpoint, not a relaxed auth requirement. `/auth/*` endpoints themselves don't need `X-Tenant-Id` — there's no tenant to check membership against yet.
+- **Behind an adapter:** token issuance and verification sit behind one `AuthAdapter` class, so this stays swappable rather than becoming the architecture — see docs/decisions.md if that's ever revisited.
 - **Service tokens** for product backends (after December) are JWTs with a `scope` claim.
 
 ### Engine
@@ -947,7 +976,7 @@ For anyone working on Docker, the pipeline, the demo server or deploys. The file
 | Staging (demo) | Our internal physical server, by IP address; Docker Compose, Caddy | Seeded demo tenants | Every merge to `master` |
 | Production | AWS or Azure | Real tenants | Tagged releases |
 
-**Demo server containers:** `caddy`, `console`, `member`, `api`, `worker`, `postgres`, and a GitLab Runner. **Outside services:** the existing auth service, PostHog, Sentry, and our GitLab (code, pipeline, container and package registries).
+**Demo server containers:** `caddy`, `console`, `member`, `api`, `worker`, `postgres`, and a GitLab Runner. **Outside services:** PostHog, Sentry, and our GitLab (code, pipeline, container and package registries) — auth is the core's own `api` container, not a separate service (docs/backend.md's "Auth" section).
 
 ### Images
 

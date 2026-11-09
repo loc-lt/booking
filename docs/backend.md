@@ -48,27 +48,53 @@ Each module has:
 - Double bookings are impossible: an exclusion constraint on resource and time range rejects the second of two racing requests, and the API returns `SLOT_TAKEN`. Example: [examples/sql/no-double-booking.sql](examples/sql/no-double-booking.sql). Shared-capacity spaces use a row-locked counter instead.
 - IDs are UUIDv7. Timestamps are `timestamptz`.
 
+28 tables, grouped by what they're for (see docs/drift-report.html D16 — this replaces an earlier, smaller placeholder list that didn't match what got designed):
+
 | Table | Holds |
 | --- | --- |
-| `resource_types` | Field definitions (`field_defs`), policies (`flow_config`), `version` |
-| `resources` | Custom field values in `attributes` (JSONB, GIN index), `definition_version` |
-| `config_versions` | Every draft and published version of settings and rules |
-| `bookings` | `during` (time range), `status`, `payment_status`, `applied_config` |
-| `booking_events` | Booking history: from, to, actor, reason |
-| `attribute_history` | Previous custom field values |
-| `outbox` | Events waiting for delivery |
-| `scheduled_jobs` | Timers: no-shows, approval timeouts, payment-hold expiry |
+| `tenants` | Slug, status, default timezone/locale/currency, settings |
+| `users` | Auth subject, email, name, phone, locale, status |
+| `memberships` | User ↔ tenant, status, display name, default location, custom attributes |
+| `roles` | Per-tenant role codes, `is_system` |
+| `role_permissions` | Role → permission code |
+| `membership_roles` | A member's roles, optionally scoped to one location |
+| `user_credentials` | Password hashes |
+| `refresh_tokens` | Rotation chain, reuse detection |
+| `auth_tokens` | Reset and invitation links, single use |
+| `locations` | Code, name, IANA timezone, structured address, lat/lng, status, attributes |
+| `resource_types` | Code, name, `booking_mode`, `slot_minutes`, `full_day`, localized status labels, current policy version |
+| `resources` | Location, type, code, name, description, `capacity`, `status`, `attributes` |
+| `availability_rules` | Weekday opening hours per location or resource, with `valid_from`/`valid_to` |
+| `availability_exceptions` | A block or an extra opening over a time range, with a reason code and note |
+| `policy_versions` | Versioned flow config per resource type: `DRAFT` → `PUBLISHED` → `SUPERSEDED` |
+| `field_definitions` | Per-object (`object_code`) field definitions — key, type, visibility, `editable_by`, section, position, localized label/help text |
+| `object_schema_versions` | The compiled JSON Schema and UI schema for one field-definition version |
+| `rule_set_versions` | Versioned rule sets (not MVP scope — see D1/D1b before building against this) |
+| `bookings` | ~30 columns: `status`, `during`, `party_size`, `channel`, `amount_minor`, `price_breakdown`, milestone timestamps (`confirmed_at`, `checked_in_at`, …), `cancel_reason_code`, `rescheduled_from_id` |
+| `booking_allocations` | The actual slot claim: `effect` (`HOLD`/`LOCK`), `seats`, hold expiry, close reason — what makes double-booking and shared capacity both possible |
+| `payments` | Status, method, amount, refunded amount, gateway refs, expiry |
+| `payment_events` | Verbatim gateway callbacks, signature verified, outcome |
+| `refunds` | Amount, status, reason, the refund rule that was applied |
+| `outbox` | Events written in the booking's own transaction, waiting for delivery |
+| `processed_events` | Per-consumer exactly-once marker |
+| `scheduled_jobs` | Timers: hold expiry, no-shows, auto-complete, approval timeouts |
+| `idempotency_keys` | Request hash + stored response, 48-hour TTL |
+| `transition_log` | Every status change on every object (not just bookings): who, when, which policy and rule versions applied |
+
+No hard deletes of business rows — status changes instead (e.g. `ARCHIVED`, `DISABLED`). `policy_versions`, `object_schema_versions`, `payment_events`, `processed_events` and `transition_log` are append-only.
 
 ## Auth
 
-Users sign in through our existing auth service, which issues JWTs. The core never handles passwords.
+**The core issues and verifies its own JWTs (D-003).** There is no separate auth service: `user_credentials`, `refresh_tokens` and `auth_tokens` (see the table list above) live in the core's own database, and ten endpoints cover the whole lifecycle — register, login, refresh, logout, forgot/reset/change password, invitation accept, guest token, and the tenant list (`GET /me/tenants`).
 
-- **Verify every token:** signature, `exp`, `iss`, `aud`. Prefer asymmetric keys (RS256 or ES256) from the auth service's JWKS endpoint. With a shared secret (HS256), keep it in the server's `.env` and plan a move to asymmetric keys.
-- **Map the user:** `sub` maps to a core user, created on first sight from the token's claims.
+- **Passwords:** hashed in `user_credentials`, never logged or returned. Password-strength rules apply on register, reset and change.
+- **Tokens:** access + refresh pair on login. Refresh tokens rotate on every use, with reuse detection — replaying an already-used refresh token revokes the whole chain it belongs to, not just that token.
+- **Reset and invitation links:** `auth_tokens`, single-use, invalidated after one use regardless of outcome.
+- **Map the user:** `sub` maps to a core user, created on first sight from the token's claims (relevant for guest tokens, below).
 - **Tenant and role come from the core:** the user's membership in the tenant named by `X-Tenant-Id`. One person can belong to several tenants.
 - **Roles per tenant:** `owner`, `admin`, `staff`, `member`, `guest`; optionally scoped to a site.
-- **Guest (no-account) booking:** a person who books without registering still needs a token — the auth service issues a short-lived JWT for them (minimal claims, no password) the same way it does for a registered sign-in. The core maps it to a core user on first sight exactly as any other token, tagged with the `guest` role. The core never has an unauthenticated path; "no account" is handled upstream by the auth service, not by relaxing the core's auth requirement.
-- **Behind an adapter:** token verification sits behind one `AuthAdapter` class, so changing providers touches one place.
+- **Guest (no-account) booking:** `POST /auth/guest` issues a short-lived JWT (minimal claims, no password) for a person who books without registering, the same way login does for a registered sign-in. The core maps it to a core user on first sight exactly as any other token, tagged with the `guest` role. The core never has an unauthenticated path; "no account" gets its own token-issuing endpoint, not a relaxed auth requirement. `/auth/*` endpoints themselves don't need `X-Tenant-Id` — there's no tenant to check membership against yet.
+- **Behind an adapter:** token issuance and verification sit behind one `AuthAdapter` class, so this stays swappable rather than becoming the architecture — see docs/decisions.md if that's ever revisited.
 - **Service tokens** for product backends (after December) are JWTs with a `scope` claim.
 
 ## Engine

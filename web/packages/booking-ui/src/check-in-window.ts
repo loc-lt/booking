@@ -14,3 +14,15 @@ export function isCheckInOpen(booking: Booking, now: Date): boolean {
 
 	return nowMillis >= opensAt && nowMillis < closesAt;
 }
+
+/**
+ * Whether check-in is possible for this booking at all, regardless of who's
+ * doing it: the resource type uses check-in (`checkIn.required`) and the
+ * booking is within its window (`isCheckInOpen`). Shared by the member app's
+ * `canSelfCheckIn` (which additionally gates on `selfCheckInAllowed`) and the
+ * console's `canCheckInFromConsole` (which doesn't — an operator can always
+ * check a booking in manually once this is true).
+ */
+export function isCheckInEligible(booking: Booking, now: Date): boolean {
+	return booking.appliedConfig.checkIn.required && isCheckInOpen(booking, now);
+}

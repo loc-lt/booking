@@ -93,13 +93,13 @@ describe('CreateResourceTypeForm submit errors', () => {
 		vi.mocked(useCreateResourceType).mockReturnValue({
 			mutate: vi.fn(),
 			isPending: false,
-			error: new ApiError(500, 'INTERNAL_ERROR', {}),
+			error: new ApiError(500, 'UNKNOWN_ERROR', {}),
 		} as unknown as ReturnType<typeof useCreateResourceType>);
 
 		renderForm();
 
 		expect(
-			screen.getByText(/Couldn't create the resource type \(INTERNAL_ERROR\)/),
+			screen.getByText(/Couldn't create the resource type \(UNKNOWN_ERROR\)/),
 		).toBeInTheDocument();
 	});
 });

@@ -27,6 +27,8 @@ tags:
     description: Conditional deny/require-approval rules evaluated by the booking pipeline (docs/domain/rules.md).
   - name: sites
     description: A tenant's physical locations, each with its own timezone.
+  - name: payments
+    description: Payment and refund state for a booking, per the resource type's payment policy (docs/domain/booking.md).
 
 paths:
   /resource-types:
@@ -155,11 +157,11 @@ paths:
       operationId: getSite
       summary: Get a site
       description: >
-        Returns one site by id, including its timezone offset. Every
+        Returns one site by id, including its IANA timezone. Every
         booking/availability timestamp for that site's resources is written
-        in this offset, so console and member read/write times the same way
-        regardless of where either app happens to be used from (see
-        docs/api.md's Time row).
+        in that zone's wall-clock time, so console and member read/write
+        times the same way regardless of where either app happens to be
+        used from (see docs/api.md's Time row).
       tags: [sites]
       parameters:
         - $ref: "#/components/parameters/TenantId"
@@ -274,6 +276,116 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: updateResource
+      summary: Edit a resource
+      description: Updates a resource's label and/or custom field values. Status changes go through the action endpoints below.
+      tags: [resources]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/ResourceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateResourceRequest"
+      responses:
+        "200":
+          description: The updated resource.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Resource"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /resources/{resourceId}/maintenance:
+    post:
+      operationId: setResourceMaintenance
+      summary: Put a resource in maintenance
+      description: Takes the resource out of service. It disappears from availability; booking it returns `422 BOOKING_DENIED`.
+      tags: [resources]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/ResourceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetResourceMaintenanceRequest"
+      responses:
+        "200":
+          description: The updated resource.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Resource"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InvalidTransition"
+
+  /resources/{resourceId}/activate:
+    post:
+      operationId: activateResource
+      summary: Make bookable again
+      description: Moves a resource back to active, from maintenance or inactive.
+      tags: [resources]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "200":
+          description: The updated resource.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Resource"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InvalidTransition"
+
+  /resources/{resourceId}/deactivate:
+    post:
+      operationId: deactivateResource
+      summary: Take out of service
+      description: Moves a resource to inactive. It disappears from availability; booking it returns `422 BOOKING_DENIED`.
+      tags: [resources]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "200":
+          description: The updated resource.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Resource"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InvalidTransition"
 
   /availability:
     get:
@@ -281,8 +393,9 @@ paths:
       summary: Search free slots
       description: >
         Returns the day's slots for a resource type at a site, each with the
-        resources still free for it. Applies hours, blackouts, slot size and
-        buffers from the resource type's configuration.
+        resources still free for it. Applies slot size and buffers from the
+        resource type's configuration, and any `block`/`open`
+        `AvailabilityException` covering the day.
       tags: [availability]
       parameters:
         - $ref: "#/components/parameters/TenantId"
@@ -319,6 +432,89 @@ paths:
               examples:
                 meetingRoomDay:
                   $ref: "#/components/examples/AvailabilityResponseExample"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /availability-exceptions:
+    get:
+      operationId: listAvailabilityExceptions
+      summary: List blocks and extra openings
+      description: Lists availability exceptions, newest first, optionally filtered to one site or one resource.
+      tags: [availability]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+        - name: siteId
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Uuid"
+        - name: resourceId
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Uuid"
+      responses:
+        "200":
+          description: A page of availability exceptions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AvailabilityExceptionList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: createAvailabilityException
+      summary: Block time or open extra time
+      description: >
+        Creates a block or extra-opening exception for a site or a single
+        resource. A `block` reports every booking it overlaps, so an admin
+        decides what to do with each — creating the exception never cancels
+        a booking on its own.
+      tags: [availability]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAvailabilityExceptionRequest"
+      responses:
+        "201":
+          description: The created exception and the bookings it overlaps.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateAvailabilityExceptionResponse"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /availability-exceptions/{exceptionId}:
+    delete:
+      operationId: deleteAvailabilityException
+      summary: Remove one
+      description: Removes a block or extra opening. Never retroactively changes a booking made (or denied) while it was in effect.
+      tags: [availability]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/AvailabilityExceptionId"
+      responses:
+        "204":
+          description: Removed.
         "401":
           $ref: "#/components/responses/Unauthenticated"
         "403":
@@ -408,7 +604,12 @@ paths:
                 $ref: "#/components/examples/CreateBookingRequestExample"
       responses:
         "201":
-          description: The created booking.
+          description: The created booking, or the original result if `Idempotency-Key` was already used.
+          headers:
+            Idempotent-Replayed:
+              description: Present and `true` when this response is a replay of an earlier request with the same key, rather than a new booking.
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -787,6 +988,149 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationFailed"
 
+  /payments/{paymentId}:
+    get:
+      operationId: getPayment
+      summary: Get a payment
+      description: Returns one payment by id.
+      tags: [payments]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/PaymentId"
+      responses:
+        "200":
+          description: The payment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payment"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /payments/{paymentId}/mark-paid:
+    post:
+      operationId: markPaymentPaid
+      summary: Record a desk payment
+      description: Records a payment taken outside the gateway (e.g. cash at the desk). Moves the payment to `PAID`; a second attempt on an already-`PAID` payment is `409 INVALID_TRANSITION`.
+      tags: [payments]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/PaymentId"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MarkPaymentPaidRequest"
+      responses:
+        "200":
+          description: The updated payment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payment"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InvalidTransition"
+
+  /payments/reconciliation:
+    get:
+      operationId: listPaymentsNeedingReconciliation
+      summary: Gateway messages needing a human
+      description: Payments whose gateway state didn't resolve automatically (e.g. a late or ambiguous webhook) and need a person to confirm what happened.
+      tags: [payments]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: A page of payments needing reconciliation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /refunds/{refundId}/mark-succeeded:
+    post:
+      operationId: markRefundSucceeded
+      summary: Record a desk refund
+      description: Records a refund given outside the gateway (e.g. cash at the desk). Moves the refund to `SUCCEEDED`.
+      tags: [payments]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/RefundId"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MarkRefundSucceededRequest"
+      responses:
+        "200":
+          description: The updated refund.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refund"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InvalidTransition"
+
+  /webhooks/payments/{gateway}/tenants/{tenantId}:
+    post:
+      operationId: receivePaymentWebhook
+      summary: Payment gateway callback
+      description: >
+        A payment gateway's own callback for a payment session's outcome
+        (paid, failed, refunded). Unauthenticated like any gateway webhook —
+        the tenant comes from the path, not `X-Tenant-Id`, and the request
+        is verified by the gateway's own signature instead of a bearer
+        token. The body's shape is whatever `gateway` sends, not ours to
+        define.
+      tags: [payments]
+      security: []
+      parameters:
+        - name: gateway
+          in: path
+          required: true
+          description: Which payment gateway this callback is from, e.g. "stripe", "vnpay".
+          schema:
+            type: string
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: Acknowledged.
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -841,10 +1185,33 @@ components:
       required: true
       schema:
         $ref: "#/components/schemas/Uuid"
+    AvailabilityExceptionId:
+      name: exceptionId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    PaymentId:
+      name: paymentId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    RefundId:
+      name: refundId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
     IdempotencyKey:
       name: Idempotency-Key
       in: header
-      description: Replaying the same key returns the original result instead of creating a second booking.
+      description: >
+        Replaying the same key with the same request body returns the
+        original booking instead of creating a second one, with
+        `Idempotent-Replayed: true` on the response. The same key with a
+        different body is a client bug, not a retry, and returns
+        `422 VALIDATION_FAILED`.
       required: true
       schema:
         type: string
@@ -1124,11 +1491,140 @@ components:
           type: integer
           description: Cancellation is allowed up to this many minutes before the booking starts.
 
+    RefundRule:
+      type: object
+      required: [minutesBefore, percent]
+      properties:
+        minutesBefore:
+          type: integer
+          description: Cancelling at least this many minutes before the booking's start refunds `percent`. Rules are checked in the order given; the first one the cancellation qualifies for applies.
+        percent:
+          type: integer
+          minimum: 0
+          maximum: 100
+
+    PaymentPolicy:
+      type: object
+      description: >
+        Absent means free (no payment hook runs) — the December demo
+        default. Four timings (docs/domain/booking.md): `none` (free),
+        `upfront` (hold at submit, capture on approve, release on reject),
+        `confirm` (approved → awaiting payment → confirmed once paid), and
+        `complete` (card saved at submit, charged on completion).
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [none, upfront, confirm, complete]
+          default: none
+        amountMinor:
+          type: integer
+          description: Required when `mode` is `upfront`. The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents).
+        per:
+          type: string
+          enum: [booking]
+          description: What `amountMinor` is charged per. Only whole-booking pricing exists today; per-seat or per-day may be added later.
+        holdMinutes:
+          type: integer
+          description: How long an unpaid hold on the slot is kept before it releases.
+        refundRules:
+          type: array
+          items:
+            $ref: "#/components/schemas/RefundRule"
+
+    PaymentStatus:
+      type: string
+      enum: [pending, paid, failed, refund_pending, refunded]
+
+    Payment:
+      type: object
+      required: [id, bookingId, status, amountMinor, currency, createdAt, updatedAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        bookingId:
+          $ref: "#/components/schemas/Uuid"
+        status:
+          $ref: "#/components/schemas/PaymentStatus"
+        method:
+          type: string
+          description: "How it was or will be paid, e.g. \"card\", \"desk_cash\". No fixed catalogue yet."
+        amountMinor:
+          type: integer
+        refundedAmountMinor:
+          type: integer
+          default: 0
+        currency:
+          type: string
+          description: ISO 4217, e.g. "VND", "USD".
+        gatewayRef:
+          type: string
+          description: The payment gateway's own reference for this payment, if any.
+        expiresAt:
+          type: string
+          format: date-time
+          description: When an unpaid hold (`PENDING`) releases.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    MarkPaymentPaidRequest:
+      type: object
+      description: Records a payment taken outside the gateway, e.g. cash at the desk.
+      properties:
+        note:
+          type: string
+
+    RefundStatus:
+      type: string
+      enum: [pending, succeeded]
+
+    Refund:
+      type: object
+      required: [id, paymentId, status, amountMinor, createdAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        paymentId:
+          $ref: "#/components/schemas/Uuid"
+        status:
+          $ref: "#/components/schemas/RefundStatus"
+        amountMinor:
+          type: integer
+        reasonCode:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    MarkRefundSucceededRequest:
+      type: object
+      description: Records a refund given outside the gateway, e.g. cash at the desk.
+      properties:
+        note:
+          type: string
+
+    PaymentList:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Payment"
+        nextCursor:
+          type: string
+          nullable: true
+
     FlowConfig:
       type: object
       description: >
         The resource type's booking policies. Example:
-        docs/examples/flow-config.json. Payment is a later addition.
+        docs/examples/flow-config.json. `payment` is absent for a free
+        resource type (the December demo default) — see docs/domain/booking.md.
       required: [confirmation, checkIn, cancellation]
       properties:
         confirmation:
@@ -1137,6 +1633,8 @@ components:
           $ref: "#/components/schemas/CheckInPolicy"
         cancellation:
           $ref: "#/components/schemas/CancellationPolicy"
+        payment:
+          $ref: "#/components/schemas/PaymentPolicy"
 
     AvailabilityConfig:
       type: object
@@ -1146,7 +1644,9 @@ components:
         (docs/domain/booking.md's pipeline step 2, "Check availability"). A
         phone booth might use 15-minute slots with no gap, a sports court
         60-minute ones with a 15-minute turnaround — the same core,
-        configured differently per resource type.
+        configured differently per resource type. One-off closures and extra
+        openings are `AvailabilityException`s, not part of this config — see
+        `/availability-exceptions`.
       required: [slotMinutes]
       properties:
         slotMinutes:
@@ -1156,28 +1656,99 @@ components:
           type: integer
           description: Minimum gap required between two bookings of the same resource. Defaults to 0 (back-to-back allowed).
           default: 0
-        blackoutDates:
-          type: array
-          description: Calendar-date ranges (inclusive) when no resource of this type can be booked, e.g. a public holiday or planned maintenance. Defaults to none.
-          items:
-            $ref: "#/components/schemas/BlackoutDate"
 
-    BlackoutDate:
+    AvailabilityExceptionKind:
+      type: string
+      enum: [block, open]
+      description: "`block`: closes the time range (a holiday, planned maintenance). `open`: makes the time range bookable even if it falls outside the site's normal hours (an extra opening)."
+
+    AvailabilityException:
       type: object
-      required: [label, startDate, endDate]
+      description: >
+        A one-off block or extra opening over a clock-time range, scoped to
+        a site (every resource there) or a single resource — never a whole
+        resource type. Replaces the old resource-type-level `blackoutDates`:
+        clock-time precision instead of whole days, scoped as narrowly as
+        one resource instead of a whole type, reversible via `DELETE`
+        instead of needing the row edited out of a config blob, and
+        creating a `block` reports which existing bookings it affects so an
+        admin decides what happens to them rather than having them silently
+        cancelled.
+      required: [id, kind, start, end, createdAt]
       properties:
-        label:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        siteId:
+          allOf:
+            - $ref: "#/components/schemas/Uuid"
+          description: Set for a site-wide exception. Exactly one of `siteId`/`resourceId` is set.
+        resourceId:
+          allOf:
+            - $ref: "#/components/schemas/Uuid"
+          description: Set for a single-resource exception. Exactly one of `siteId`/`resourceId` is set.
+        kind:
+          $ref: "#/components/schemas/AvailabilityExceptionKind"
+        start:
           type: string
-          description: Shown to the member when their requested date falls in this window, e.g. "New Year's Day".
-          example: "Christmas Day"
-        startDate:
+          format: date-time
+        end:
           type: string
-          format: date
-          example: "2026-12-25"
-        endDate:
+          format: date-time
+        reasonCode:
           type: string
-          format: date
-          example: "2026-12-25"
+          description: A short machine-readable reason, e.g. "public_holiday", "maintenance". Free-form; no fixed catalogue yet.
+        note:
+          type: string
+          description: Free-text detail shown to an admin, e.g. "HVAC replacement".
+        createdAt:
+          type: string
+          format: date-time
+
+    CreateAvailabilityExceptionRequest:
+      type: object
+      required: [kind, start, end]
+      description: Exactly one of `siteId`/`resourceId` must be set.
+      properties:
+        siteId:
+          $ref: "#/components/schemas/Uuid"
+        resourceId:
+          $ref: "#/components/schemas/Uuid"
+        kind:
+          $ref: "#/components/schemas/AvailabilityExceptionKind"
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+        reasonCode:
+          type: string
+        note:
+          type: string
+
+    AvailabilityExceptionList:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/AvailabilityException"
+        nextCursor:
+          type: string
+          nullable: true
+
+    CreateAvailabilityExceptionResponse:
+      type: object
+      required: [exception, affectedBookings]
+      properties:
+        exception:
+          $ref: "#/components/schemas/AvailabilityException"
+        affectedBookings:
+          type: array
+          description: Bookings a `block` exception overlaps, so an admin can decide what to do with each rather than having them silently cancelled. Always empty for `open`.
+          items:
+            $ref: "#/components/schemas/Booking"
 
     ResourceType:
       type: object
@@ -1254,27 +1825,36 @@ components:
 
     Site:
       type: object
-      required: [id, label, timezoneOffset]
+      required: [id, label, timezone, currentOffset]
       properties:
         id:
           $ref: "#/components/schemas/Uuid"
         label:
           type: string
-        timezoneOffset:
+        timezone:
           type: string
           description: >
-            This site's fixed UTC offset (e.g. "+07:00"). Every
+            This site's IANA timezone (e.g. "Asia/Ho_Chi_Minh"). Every
             booking/availability timestamp for the site's resources is
-            written in local wall-clock time with this exact offset — see
+            written in local wall-clock time with this zone's offset — see
             docs/api.md's Time row. Console and member both read this value
-            instead of assuming a timezone, so they always agree regardless
-            of where either app is deployed or used from.
+            instead of assuming a fixed offset, so daylight saving and
+            midnight both resolve the same way regardless of where either
+            app is deployed or used from.
+          example: "Asia/Ho_Chi_Minh"
+        currentOffset:
+          type: string
+          description: >
+            The zone's UTC offset right now (e.g. "+07:00"), computed from
+            `timezone`. Convenient for display; never store or key
+            scheduling logic off this value, since it changes across
+            daylight saving boundaries.
           pattern: "^[+-]\\d{2}:\\d{2}$"
           example: "+07:00"
 
     Resource:
       type: object
-      required: [id, resourceTypeId, siteId, label, customFieldValues, createdAt, updatedAt]
+      required: [id, resourceTypeId, siteId, label, status, customFieldValues, createdAt, updatedAt]
       properties:
         id:
           $ref: "#/components/schemas/Uuid"
@@ -1284,6 +1864,8 @@ components:
           $ref: "#/components/schemas/Uuid"
         label:
           type: string
+        status:
+          $ref: "#/components/schemas/ResourceStatus"
         customFieldValues:
           type: object
           description: Keyed by the resource type's field keys.
@@ -1294,6 +1876,32 @@ components:
         updatedAt:
           type: string
           format: date-time
+
+    ResourceStatus:
+      type: string
+      enum: [active, maintenance, inactive]
+      description: >
+        active ⇄ maintenance and active ⇄ inactive are the only moves
+        (see the /resources/{resourceId}/activate, /deactivate and
+        /maintenance actions). A resource outside active disappears from
+        availability and booking it returns `422 BOOKING_DENIED`.
+
+    UpdateResourceRequest:
+      type: object
+      description: Partial update; only label and customFieldValues are editable here. Status changes go through the action endpoints.
+      properties:
+        label:
+          type: string
+        customFieldValues:
+          type: object
+          additionalProperties: true
+
+    SetResourceMaintenanceRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
 
     CreateResourceRequest:
       type: object
@@ -1352,9 +1960,14 @@ components:
         slotMinutes:
           type: integer
           description: Size of each slot, from the resource type's configuration.
-        blackoutLabel:
+        closedReason:
           type: string
-          description: Set when `date` falls within one of the resource type's blackout ranges — every slot will show zero free `resourceIds`, and this names why (e.g. "New Year's Day") so the UI can explain it instead of just showing nothing bookable.
+          description: >
+            Set when `date` is covered by a `block` availability exception
+            for this site or resource type's resources — every slot will
+            show zero free `resourceIds`, and this is the exception's `note`
+            (falling back to its `reasonCode`) so the UI can explain why
+            instead of just showing nothing bookable.
         slots:
           type: array
           items:
@@ -1454,6 +2067,10 @@ components:
           format: date-time
         status:
           $ref: "#/components/schemas/BookingStatus"
+        paymentId:
+          allOf:
+            - $ref: "#/components/schemas/Uuid"
+          description: Set once a payment exists for this booking (the resource type's `flowConfig.payment.mode` is not `none`). Fetch via `GET /payments/{paymentId}`.
         customFieldValues:
           type: object
           additionalProperties: true
@@ -1546,7 +2163,9 @@ components:
       description: >
         Scope + consequence + condition + priority (docs/domain/rules.md).
         `when` is JSONLogic over the fixed evaluation context (booking,
-        resource, user, user.groups, time, usage); absent means "always".
+        resource, user, user.roles, time, usage); absent means "always".
+        `user.roles` holds the member's role codes at the site, not a
+        separate grouping concept — see docs/domain/rules.md.
         Example: docs/examples/rule.json.
       required: [id, label, scope, consequence, priority, enabled, version, createdAt, updatedAt]
       properties:
@@ -1668,7 +2287,8 @@ components:
       value:
         id: "0193f4c2-8b4c-7d4f-9f3b-2a0c7d6e5f4b"
         label: Demo site
-        timezoneOffset: "+07:00"
+        timezone: "Asia/Ho_Chi_Minh"
+        currentOffset: "+07:00"
 
     CreateResourceTypeRequestPhoneBooth:
       value:
@@ -1754,6 +2374,7 @@ components:
         resourceTypeId: "0193f4c2-7a3b-7c3e-8e2a-1f9b6c5d4e3a"
         siteId: "0193f4c2-8b4c-7d4f-9f3b-2a0c7d6e5f4b"
         label: Phone Booth 1
+        status: active
         customFieldValues:
           has_phone_charger: true
         createdAt: "2026-10-28T09:05:00+07:00"
@@ -1832,7 +2453,7 @@ components:
           and:
             - in:
                 - guest
-                - var: user.groups
+                - var: user.roles
             - ">":
                 - var: booking.durationMinutes
                 - 120
@@ -1849,7 +2470,7 @@ components:
           and:
             - in:
                 - guest
-                - var: user.groups
+                - var: user.roles
             - ">":
                 - var: booking.durationMinutes
                 - 120

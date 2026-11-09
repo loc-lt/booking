@@ -13,9 +13,9 @@ describe('compileCondition', () => {
 		expect(compileCondition([])).toBeNull();
 	});
 
-	it('compiles a single "is" group clause to an "in" check against user.groups', () => {
+	it('compiles a single "is" group clause to an "in" check against user.roles', () => {
 		const clauses: RuleConditionClause[] = [{ kind: 'group', mode: 'is', groups: ['guest'] }];
-		expect(compileCondition(clauses)).toEqual({ in: ['guest', { var: 'user.groups' }] });
+		expect(compileCondition(clauses)).toEqual({ in: ['guest', { var: 'user.roles' }] });
 	});
 
 	it('compiles a multi-group "is" clause to an "or" of "in" checks', () => {
@@ -23,7 +23,7 @@ describe('compileCondition', () => {
 			{ kind: 'group', mode: 'is', groups: ['guest', 'vip'] },
 		];
 		expect(compileCondition(clauses)).toEqual({
-			or: [{ in: ['guest', { var: 'user.groups' }] }, { in: ['vip', { var: 'user.groups' }] }],
+			or: [{ in: ['guest', { var: 'user.roles' }] }, { in: ['vip', { var: 'user.roles' }] }],
 		});
 	});
 
@@ -33,7 +33,7 @@ describe('compileCondition', () => {
 		];
 		expect(compileCondition(clauses)).toEqual({
 			'!': {
-				or: [{ in: ['staff', { var: 'user.groups' }] }, { in: ['vip', { var: 'user.groups' }] }],
+				or: [{ in: ['staff', { var: 'user.roles' }] }, { in: ['vip', { var: 'user.roles' }] }],
 			},
 		});
 	});
@@ -90,7 +90,7 @@ describe('compileCondition', () => {
 		];
 		expect(compileCondition(clauses)).toEqual({
 			and: [
-				{ in: ['guest', { var: 'user.groups' }] },
+				{ in: ['guest', { var: 'user.roles' }] },
 				{ '>': [{ var: 'booking.durationMinutes' }, 240] },
 			],
 		});
@@ -113,7 +113,7 @@ describe('parseCondition', () => {
 	});
 
 	it('round-trips a single-group "is" condition', () => {
-		const when = { in: ['guest', { var: 'user.groups' }] };
+		const when = { in: ['guest', { var: 'user.roles' }] };
 		const clauses = parseCondition(when);
 		expect(clauses).toEqual([{ kind: 'group', mode: 'is', groups: ['guest'] }]);
 		expect(compileCondition(clauses)).toEqual(when);
@@ -121,7 +121,7 @@ describe('parseCondition', () => {
 
 	it('round-trips a multi-group "is" condition', () => {
 		const when = {
-			or: [{ in: ['guest', { var: 'user.groups' }] }, { in: ['vip', { var: 'user.groups' }] }],
+			or: [{ in: ['guest', { var: 'user.roles' }] }, { in: ['vip', { var: 'user.roles' }] }],
 		};
 		const clauses = parseCondition(when);
 		expect(clauses).toEqual([{ kind: 'group', mode: 'is', groups: ['guest', 'vip'] }]);
@@ -129,7 +129,7 @@ describe('parseCondition', () => {
 	});
 
 	it('round-trips an "is not" group condition', () => {
-		const when = { '!': { in: ['staff', { var: 'user.groups' }] } };
+		const when = { '!': { in: ['staff', { var: 'user.roles' }] } };
 		const clauses = parseCondition(when);
 		expect(clauses).toEqual([{ kind: 'group', mode: 'is_not', groups: ['staff'] }]);
 		expect(compileCondition(clauses)).toEqual(when);
@@ -161,7 +161,7 @@ describe('parseCondition', () => {
 	it('round-trips an "and" of multiple clauses', () => {
 		const when = {
 			and: [
-				{ in: ['guest', { var: 'user.groups' }] },
+				{ in: ['guest', { var: 'user.roles' }] },
 				{ '>': [{ var: 'booking.durationMinutes' }, 240] },
 			],
 		};

@@ -1,3 +1,5 @@
+import { ProblemDetailsCode } from './generated/models';
+
 export interface CoreClientConfig {
 	baseUrl: string;
 	getToken: () => string | null | undefined;
@@ -19,12 +21,34 @@ export function getConfiguredTenantId(): string | null | undefined {
 	return config.getTenantId();
 }
 
+/** The contract's 8 error codes, plus the client-only fallback below — the
+ * server can never send `UNKNOWN_ERROR` on purpose, so it stays out of
+ * `ProblemDetailsCode` (the contract's own enum) and only appears here. */
+export type ApiErrorCode = ProblemDetailsCode | 'UNKNOWN_ERROR';
+
+const KNOWN_PROBLEM_CODES = new Set<string>(Object.values(ProblemDetailsCode));
+
+function isKnownProblemCode(code: unknown): code is ProblemDetailsCode {
+	return typeof code === 'string' && KNOWN_PROBLEM_CODES.has(code);
+}
+
+/** 401 and 403 map to exactly one code each regardless of response body shape
+ * (unlike e.g. 409, which could be SLOT_TAKEN, STALE_VERSION or
+ * INVALID_TRANSITION) — useful when the response didn't come from the app's
+ * own problem-details formatting at all, e.g. a gateway rejecting the
+ * request before it reaches a handler that would set `code`. */
+function fallbackCodeForStatus(status: number): ApiErrorCode | undefined {
+	if (status === 401) return 'UNAUTHENTICATED';
+	if (status === 403) return 'FORBIDDEN';
+	return undefined;
+}
+
 export class ApiError extends Error {
 	status: number;
-	code: string;
+	code: ApiErrorCode;
 	body: unknown;
 
-	constructor(status: number, code: string, body: unknown) {
+	constructor(status: number, code: ApiErrorCode, body: unknown) {
 		super(code);
 		this.name = 'ApiError';
 		this.status = status;
@@ -74,6 +98,19 @@ export async function apiFetch<T>({
 		requestHeaders.set('X-Tenant-Id', tenantId);
 	}
 
+	// `POST /bookings` requires `Idempotency-Key` (contracts/openapi.yaml's
+	// `IdempotencyKey` parameter): same key + same body replays the original
+	// booking, same key + a different body is a client bug. The real fix
+	// lives at the call site — `createBookingWithIdempotencyKey` (bookings.ts)
+	// takes a key minted once per submit attempt and reused across retries of
+	// that same attempt, which only reproduces the replay behaviour if the
+	// caller sets its own header. This is just a safety net for any other
+	// caller that doesn't: a fresh key per request is strictly better than
+	// sending none, but can't replay a retry on its own.
+	if (method === 'POST' && url === '/bookings' && !requestHeaders.has('Idempotency-Key')) {
+		requestHeaders.set('Idempotency-Key', crypto.randomUUID());
+	}
+
 	const requestInit: RequestInit = {
 		method,
 		headers: requestHeaders,
@@ -96,7 +133,10 @@ export async function apiFetch<T>({
 
 	if (!response.ok) {
 		const body = await response.json().catch(() => null);
-		throw new ApiError(response.status, body?.code ?? 'UNKNOWN_ERROR', body);
+		const code = isKnownProblemCode(body?.code)
+			? body.code
+			: (fallbackCodeForStatus(response.status) ?? 'UNKNOWN_ERROR');
+		throw new ApiError(response.status, code, body);
 	}
 
 	if (response.status === 204) {

@@ -11,10 +11,13 @@ import type { Uuid } from "./uuid";
 export interface Site {
   id: Uuid;
   label: string;
+  /** This site's IANA timezone (e.g. "Asia/Ho_Chi_Minh"). Every booking/availability timestamp for the site's resources is written in local wall-clock time with this zone's offset — see docs/api.md's Time row. Console and member both read this value instead of assuming a fixed offset, so daylight saving and midnight both resolve the same way regardless of where either app is deployed or used from.
+   */
+  timezone: string;
   /**
-   * This site's fixed UTC offset (e.g. "+07:00"). Every booking/availability timestamp for the site's resources is written in local wall-clock time with this exact offset — see docs/api.md's Time row. Console and member both read this value instead of assuming a timezone, so they always agree regardless of where either app is deployed or used from.
+   * The zone's UTC offset right now (e.g. "+07:00"), computed from `timezone`. Convenient for display; never store or key scheduling logic off this value, since it changes across daylight saving boundaries.
 
    * @pattern ^[+-]\d{2}:\d{2}$
    */
-  timezoneOffset: string;
+  currentOffset: string;
 }

@@ -17,7 +17,7 @@ const meta = {
 			consequence: 'deny',
 			when: {
 				and: [
-					{ in: ['guest', { var: 'user.groups' }] },
+					{ in: ['guest', { var: 'user.roles' }] },
 					{ '>': [{ var: 'booking.durationMinutes' }, 120] },
 				],
 			},
@@ -48,7 +48,7 @@ export const NoBookingsAffected: Story = {
 		draft: {
 			scope: {},
 			consequence: 'deny',
-			when: { in: ['staff', { var: 'user.groups' }] },
+			when: { in: ['staff', { var: 'user.roles' }] },
 		},
 	},
 };

@@ -51,6 +51,7 @@ Nine fixed statuses. Tenants never add statuses; their policies switch optional 
 | pending_approval | `reject` | rejected | Approver | Money released, member told why |
 | awaiting_payment, pending_approval, confirmed | `cancel` | cancelled | Member or admin | Cancellation policy, refund if any |
 | confirmed | `check_in` | checked_in | Member (if `selfCheckInAllowed`) or admin | Only if check-in is `required`, and only inside the check-in window |
+| confirmed | `complete` | completed | Timer (`AUTO_COMPLETE`) | Only if check-in is **not** `required` — otherwise the booking would sit in `confirmed` forever once it has no `checked_in` path to take |
 | confirmed | `no_show` | no_show | Timer | No-show policy: release, fee or strike |
 | checked_in | `complete` | completed | Timer or check-out | Usage recorded; charge if pay-after-use |
 
@@ -66,14 +67,14 @@ Each booking stores a copy of the policies it was made under. Changing settings 
 
 ### Payment is a policy, not a step
 
-The payment policy says **which transition takes the money**. Payment status is tracked separately from booking status: `unpaid`, `held`, `paid`, `refunded`. Example: [examples/payment-policy.json](../examples/payment-policy.json).
+The payment policy says **which transition takes the money** — `flowConfig.payment.mode`. Payment status is tracked separately from booking status: `pending`, `paid`, `failed`, `refund_pending`, `refunded`. Example: [examples/payment-policy.json](../examples/payment-policy.json).
 
-| Tenant wants | `chargeOn` | What happens |
+| Tenant wants | `mode` | What happens |
 | --- | --- | --- |
-| Pay before review | `submit` | Hold at submit, capture on approve, release on reject |
+| Pay before review | `upfront` | Hold at submit, capture on approve, release on reject |
 | Pay after approval | `confirm` | Approved → awaiting payment → confirmed once paid |
 | Pay after use | `complete` | Card saved at submit, charged for actual usage on completion |
 | Monthly invoice | `none` + invoice | Each completed booking adds a line to the month's invoice |
 | Free (December demo) | `none` | The payment hook does nothing |
 
-A new payment timing is a new `chargeOn` option, never a change to the pipeline or the lifecycle.
+A new payment timing is a new `mode` option, never a change to the pipeline or the lifecycle. `upfront`'s own capture-on-approve/release-on-reject isn't wired in the mock yet — `confirm`'s awaiting-payment gate and `complete`'s charge-on-completion are.

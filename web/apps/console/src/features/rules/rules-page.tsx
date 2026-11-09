@@ -1,5 +1,6 @@
 import {
 	ApiError,
+	DEMO_SITE_ID,
 	getListRulesQueryKey,
 	useCreateRule,
 	useListResources,
@@ -13,9 +14,7 @@ import { useState } from 'react';
 import { RuleForm } from './rule-form';
 import { RulesList } from './rules-list';
 
-// A site picker isn't built yet (see resource-type-card.tsx's own copy of
-// this), so rules can only be scoped to this fixed demo site.
-const DEMO_SITE_ID = '0193f4c2-8b4c-7d4f-9f3b-2a0c7d6e5f4b';
+// A site picker isn't built yet, so rules can only be scoped to this fixed demo site.
 const SITE_OPTIONS = [{ value: DEMO_SITE_ID, label: 'Main site' }];
 
 export function RulesPage() {

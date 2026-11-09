@@ -10,7 +10,7 @@ const BASE_RULE: Rule = {
 	priority: 10,
 	when: {
 		and: [
-			{ in: ['guest', { var: 'user.groups' }] },
+			{ in: ['guest', { var: 'user.roles' }] },
 			{ '>': [{ var: 'booking.durationMinutes' }, 120] },
 		],
 	},

@@ -36,6 +36,8 @@ export const rulesScenarioHandlers = [
 				siteId: url.searchParams.get('siteId'),
 				resourceTypeId: url.searchParams.get('resourceTypeId'),
 				resourceId: url.searchParams.get('resourceId'),
+				limit: url.searchParams.get('limit'),
+				cursor: url.searchParams.get('cursor'),
 			}),
 		);
 	}),

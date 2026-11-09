@@ -6,10 +6,9 @@
 
  * OpenAPI spec version: 1
  */
-import type { BlackoutDate } from "./blackoutDate";
 
 /**
- * The resource type's scheduling grain — how search slices up free time into bookable slots, and the gap required between bookings (docs/domain/booking.md's pipeline step 2, "Check availability"). A phone booth might use 15-minute slots with no gap, a sports court 60-minute ones with a 15-minute turnaround — the same core, configured differently per resource type.
+ * The resource type's scheduling grain — how search slices up free time into bookable slots, and the gap required between bookings (docs/domain/booking.md's pipeline step 2, "Check availability"). A phone booth might use 15-minute slots with no gap, a sports court 60-minute ones with a 15-minute turnaround — the same core, configured differently per resource type. One-off closures and extra openings are `AvailabilityException`s, not part of this config — see `/availability-exceptions`.
 
  */
 export interface AvailabilityConfig {
@@ -17,6 +16,4 @@ export interface AvailabilityConfig {
   slotMinutes: number;
   /** Minimum gap required between two bookings of the same resource. Defaults to 0 (back-to-back allowed). */
   bufferMinutes?: number;
-  /** Calendar-date ranges (inclusive) when no resource of this type can be booked, e.g. a public holiday or planned maintenance. Defaults to none. */
-  blackoutDates?: BlackoutDate[];
 }

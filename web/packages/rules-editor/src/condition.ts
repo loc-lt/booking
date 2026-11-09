@@ -1,11 +1,11 @@
 import type { RuleWhen } from '@booking-core/api-client';
 
 /**
- * The one real member group this demo's evaluation context can ever produce
- * (bookingsOperations.ts's `DEMO_MEMBER_GROUPS` — there's no real
- * membership/group management screen yet), so the group clause's value
+ * The one real member role this demo's evaluation context can ever produce
+ * (bookingsOperations.ts's `DEMO_MEMBER_ROLES` — there's no real
+ * membership/role management screen yet), so the group clause's value
  * picker is constrained to this rather than free text: any other value can
- * never match. Revisit once a real membership/group system exists.
+ * never match. Revisit once a real membership/role system exists.
  */
 export const KNOWN_MEMBER_GROUPS = ['guest'];
 
@@ -124,7 +124,7 @@ export function defaultClauseFor(typeId: ClauseTypeId): RuleConditionClause {
 	}
 }
 
-const GROUPS_VAR = 'user.groups';
+const GROUPS_VAR = 'user.roles';
 const STARTS_IN_MINUTES_VAR = 'booking.startsInMinutes';
 const ACTIVE_BOOKING_STARTS_VAR = 'usage.activeBookingStarts';
 /** The custom JSONLogic operation `compileActiveBookingsClause` compiles into and `rulesOperations.ts` registers — counts `usage.activeBookingStarts` falling within the next N days of whenever the rule actually runs. */
@@ -138,7 +138,7 @@ function isVarRef(fragment: unknown, name: string): boolean {
 	return isRecord(fragment) && fragment.var === name;
 }
 
-/** `{in: [group, {var: user.groups}]}` for one group, or an `or` of those for several — the shape `parseMembership` decompiles back. */
+/** `{in: [group, {var: user.roles}]}` for one group, or an `or` of those for several — the shape `parseMembership` decompiles back. */
 function membershipExpr(groups: string[]): Record<string, unknown> | null {
 	const clean = [...new Set(groups.map((group) => group.trim()).filter(Boolean))];
 	if (clean.length === 0) return null;

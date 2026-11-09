@@ -27,7 +27,7 @@ function baseContext(overrides: Partial<RuleEvalInput['booking']> = {}): RuleEva
 			startsInMinutes: 1440,
 			...overrides,
 		},
-		user: { id: 'member-1', groups: ['guest'] },
+		user: { id: 'member-1', roles: ['guest'] },
 		usage: { activeBookingStarts: [] },
 	};
 }
@@ -109,10 +109,10 @@ describe('condition matching', () => {
 		expect(evaluateBooking(baseContext()).reasons).toHaveLength(1);
 	});
 
-	it('evaluates a JSONLogic condition against the real context, e.g. user.groups', () => {
-		addRule({ when: { in: ['guest', { var: 'user.groups' }] } });
+	it('evaluates a JSONLogic condition against the real context, e.g. user.roles', () => {
+		addRule({ when: { in: ['guest', { var: 'user.roles' }] } });
 		expect(evaluateBooking(baseContext()).reasons).toHaveLength(1);
-		expect(evaluateBooking({ ...baseContext(), user: { groups: ['staff'] } }).reasons).toHaveLength(
+		expect(evaluateBooking({ ...baseContext(), user: { roles: ['staff'] } }).reasons).toHaveLength(
 			0,
 		);
 	});
@@ -134,7 +134,7 @@ describe('consequence (docs/domain/rules.md)', () => {
 	});
 
 	it('does not require approval when no require_approval rule matches', () => {
-		addRule({ consequence: 'require_approval', when: { in: ['staff', { var: 'user.groups' }] } });
+		addRule({ consequence: 'require_approval', when: { in: ['staff', { var: 'user.roles' }] } });
 		expect(evaluateBooking(baseContext()).requiresApproval).toBe(false);
 	});
 

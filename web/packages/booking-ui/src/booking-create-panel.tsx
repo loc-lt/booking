@@ -1,4 +1,4 @@
-import type { BlackoutDate, Booking, FieldDefinition } from '@booking-core/api-client';
+import type { AvailabilityException, Booking, FieldDefinition } from '@booking-core/api-client';
 import { CustomFieldValuesEditor, type ReferenceOption } from '@booking-core/custom-fields';
 import {
 	Button,
@@ -46,8 +46,8 @@ export interface BookingCreatePanelProps {
 	siteOffset?: string;
 	/** The resource type's slot size — Start/End options step by this instead of a fixed 15 minutes. */
 	stepMinutes?: number;
-	/** The resource type's closed date ranges — the Date field refuses to pick into one of these, or into the past. */
-	blackoutDates?: BlackoutDate[];
+	/** Block exceptions covering this resource (or its site) — the Date field refuses to pick into one of these, or into the past. */
+	blackoutDates?: AvailabilityException[];
 }
 
 const DEFAULT_STEP_MINUTES = 15;

@@ -1,5 +1,6 @@
 import {
 	ApiError,
+	DEMO_SITE_ID,
 	getListResourcesQueryKey,
 	getListResourceTypesQueryKey,
 	type ResourceType,
@@ -30,9 +31,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { AvailabilityConfigFields } from './availability-config-fields';
 import { FlowConfigFields } from './flow-config-fields';
-
-// Sites aren't built yet, so new resources land at this fixed demo site.
-const DEMO_SITE_ID = '0193f4c2-8b4c-7d4f-9f3b-2a0c7d6e5f4b';
 
 export function ResourceTypeCard({ resourceType }: { resourceType: ResourceType }) {
 	const queryClient = useQueryClient();

@@ -6,7 +6,12 @@ import {
 	useRejectBooking,
 } from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
-import { BookingDetailsPanel, BookingTimeline, getErrorCode } from '@booking-core/booking-ui';
+import {
+	BookingDetailsPanel,
+	BookingTimeline,
+	getErrorCode,
+	renderBookingActor,
+} from '@booking-core/booking-ui';
 
 export function ApprovalDetailPanel({
 	booking,
@@ -84,7 +89,7 @@ export function ApprovalDetailPanel({
 
 			<div className='border-border flex flex-col gap-3 border-t pt-4'>
 				<h4 className='text-sm font-medium'>Timeline</h4>
-				<BookingTimeline history={booking.history} />
+				<BookingTimeline history={booking.history} renderActor={renderBookingActor(booking)} />
 			</div>
 		</div>
 	);

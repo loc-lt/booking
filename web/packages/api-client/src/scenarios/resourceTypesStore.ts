@@ -2,17 +2,23 @@ import { delay, HttpResponse, http } from 'msw';
 import type {
 	CreateResourceRequest,
 	CreateResourceTypeRequest,
+	SetResourceMaintenanceRequest,
+	UpdateResourceRequest,
 	UpdateResourceTypeRequest,
 } from '../generated/models';
 import {
+	activateResourceOp,
 	createResourceOp,
 	createResourceTypeOp,
+	deactivateResourceOp,
 	getResourceOp,
 	getResourceTypeOp,
 	getSiteOp,
 	listResourcesOp,
 	listResourceTypesOp,
 	resetResourceTypesState,
+	setResourceMaintenanceOp,
+	updateResourceOp,
 	updateResourceTypeOp,
 } from './resourceTypesOperations';
 
@@ -34,9 +40,15 @@ function json(result: { status: number; body: unknown }) {
 }
 
 export const resourceTypesScenarioHandlers = [
-	http.get('*/resource-types', async () => {
+	http.get('*/resource-types', async ({ request }) => {
 		await delay(300);
-		return json(listResourceTypesOp());
+		const url = new URL(request.url);
+		return json(
+			listResourceTypesOp({
+				limit: url.searchParams.get('limit'),
+				cursor: url.searchParams.get('cursor'),
+			}),
+		);
 	}),
 
 	http.post('*/resource-types', async ({ request }) => {
@@ -63,6 +75,8 @@ export const resourceTypesScenarioHandlers = [
 			listResourcesOp({
 				resourceTypeId: url.searchParams.get('resourceTypeId'),
 				siteId: url.searchParams.get('siteId'),
+				limit: url.searchParams.get('limit'),
+				cursor: url.searchParams.get('cursor'),
 			}),
 		);
 	}),
@@ -76,6 +90,28 @@ export const resourceTypesScenarioHandlers = [
 	http.get('*/resources/:resourceId', async ({ params }) => {
 		await delay(300);
 		return json(getResourceOp(params.resourceId as string));
+	}),
+
+	http.patch('*/resources/:resourceId', async ({ params, request }) => {
+		const requestBody = (await request.json()) as UpdateResourceRequest;
+		await delay(300);
+		return json(updateResourceOp(params.resourceId as string, requestBody));
+	}),
+
+	http.post('*/resources/:resourceId/maintenance', async ({ params, request }) => {
+		const requestBody = (await request.json()) as SetResourceMaintenanceRequest;
+		await delay(300);
+		return json(setResourceMaintenanceOp(params.resourceId as string, requestBody));
+	}),
+
+	http.post('*/resources/:resourceId/activate', async ({ params }) => {
+		await delay(300);
+		return json(activateResourceOp(params.resourceId as string));
+	}),
+
+	http.post('*/resources/:resourceId/deactivate', async ({ params }) => {
+		await delay(300);
+		return json(deactivateResourceOp(params.resourceId as string));
 	}),
 
 	http.get('*/sites/:siteId', async ({ params }) => {

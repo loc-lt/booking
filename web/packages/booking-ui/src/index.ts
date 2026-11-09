@@ -19,7 +19,7 @@ export { bookingStatusTone } from './booking-status-tone';
 export type { BookingTimeGridProps } from './booking-time-grid';
 export { BookingTimeGrid } from './booking-time-grid';
 export type { BookingTimelineProps } from './booking-timeline';
-export { BookingTimeline } from './booking-timeline';
+export { BookingTimeline, renderBookingActor } from './booking-timeline';
 export type { CalendarViewMode } from './calendar-navigation';
 export {
 	getVisibleDays,
@@ -31,7 +31,7 @@ export {
 export type { CalendarToolbarProps } from './calendar-toolbar';
 export { CalendarToolbar } from './calendar-toolbar';
 export { isCancelOpen } from './cancel-window';
-export { isCheckInOpen } from './check-in-window';
+export { isCheckInEligible, isCheckInOpen } from './check-in-window';
 export { formatDateTime, formatTime, formatTimeRange } from './format-date-time';
 export type { ResourceCardListProps } from './resource-card-list';
 export { ResourceCardList } from './resource-card-list';

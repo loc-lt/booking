@@ -19,13 +19,13 @@ describe('formatRuleCondition', () => {
 	});
 
 	it("describes docs/examples/rule.json's condition in plain language", () => {
-		expect(formatRuleCondition({ in: ['guest', { var: 'user.groups' }] })).toBe(
+		expect(formatRuleCondition({ in: ['guest', { var: 'user.roles' }] })).toBe(
 			'Member is in group: guest',
 		);
 	});
 
 	it('describes an "is not" group condition', () => {
-		expect(formatRuleCondition({ '!': { in: ['staff', { var: 'user.groups' }] } })).toBe(
+		expect(formatRuleCondition({ '!': { in: ['staff', { var: 'user.roles' }] } })).toBe(
 			'Member is not in any of: staff',
 		);
 	});
@@ -34,7 +34,7 @@ describe('formatRuleCondition', () => {
 		expect(
 			formatRuleCondition({
 				and: [
-					{ in: ['guest', { var: 'user.groups' }] },
+					{ in: ['guest', { var: 'user.roles' }] },
 					{ '>': [{ var: 'booking.durationMinutes' }, 120] },
 				],
 			}),

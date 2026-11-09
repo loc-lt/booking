@@ -7,6 +7,20 @@ function defaultRenderActor(actor: Actor): ReactNode {
 	return actor.type === 'system' ? 'System' : 'Member';
 }
 
+/**
+ * `defaultRenderActor` alone can't tell a member's own action (e.g.
+ * self-check-in) from an operator acting on their booking (e.g. a console
+ * approve/reject) — both are `actor.type === 'user'`. Pass this as
+ * `renderActor` wherever the booking is in scope so the two render as
+ * "Member" vs "Staff" instead of both saying "Member".
+ */
+export function renderBookingActor(booking: { memberId: string }) {
+	return (actor: Actor): ReactNode => {
+		if (actor.type === 'system') return 'System';
+		return actor.id === booking.memberId ? 'Member' : 'Staff';
+	};
+}
+
 export interface BookingTimelineProps {
 	history: BookingHistoryEntry[];
 	/** Override one or more default status labels, e.g. to match a tenant's renamed statuses. */

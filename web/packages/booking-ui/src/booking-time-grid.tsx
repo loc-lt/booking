@@ -1,4 +1,4 @@
-import type { BlackoutDate, Booking } from '@booking-core/api-client';
+import type { AvailabilityException, Booking } from '@booking-core/api-client';
 import { Icon } from '@booking-core/ui';
 import { cn } from 'cn';
 import {
@@ -55,8 +55,8 @@ export interface BookingTimeGridProps {
 	minSelectionMinutes?: number;
 	/** The resource type's required buffer around each booking — shown as a dashed zone attached to it, and off-limits to a drag, resize or move, same as the booking itself. */
 	bufferMinutes?: number;
-	/** The resource type's closed date ranges — each greyed out and disabled on the grid, labelled with its reason. */
-	blackoutDates?: BlackoutDate[];
+	/** Block exceptions covering this resource (or its site) — each greyed out and disabled on the grid, labelled with its reason. */
+	blackoutDates?: AvailabilityException[];
 	moveSelectionLabel?: string;
 	resizeStartLabel?: string;
 	resizeEndLabel?: string;
@@ -69,7 +69,7 @@ const DEFAULT_HOUR_HEIGHT_PX = 100;
 const DEFAULT_SNAP_MINUTES = 15;
 const DEFAULT_MIN_SELECTION_MINUTES = 30;
 const DEFAULT_BUFFER_MINUTES = 0;
-const DEFAULT_BLACKOUT_DATES: BlackoutDate[] = [];
+const DEFAULT_BLACKOUT_DATES: AvailabilityException[] = [];
 // Below this, a block isn't tall enough to fit two lines without clipping.
 const TWO_LINE_BLOCK_MIN_HEIGHT_PX = 36;
 const MINUTES_PER_DAY = 24 * 60;

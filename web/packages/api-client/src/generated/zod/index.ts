@@ -41,6 +41,11 @@ export const listResourceTypesResponseDataItemFieldsItemKeyRegExp = new RegExp(
 );
 export const listResourceTypesResponseDataItemFieldsItemRequiredDefault = false;
 export const listResourceTypesResponseDataItemFlowConfigCheckInSelfCheckInAllowedDefault = true;
+export const listResourceTypesResponseDataItemFlowConfigPaymentModeDefault =
+  "none";
+export const listResourceTypesResponseDataItemFlowConfigPaymentRefundRulesItemPercentMin = 0;
+export const listResourceTypesResponseDataItemFlowConfigPaymentRefundRulesItemPercentMax = 100;
+
 export const listResourceTypesResponseDataItemAvailabilityConfigBufferMinutesDefault = 0;
 
 export const listResourceTypesResponse = zod.object({
@@ -165,9 +170,54 @@ export const listResourceTypesResponse = zod.object({
                 "Cancellation is allowed up to this many minutes before the booking starts.",
               ),
           }),
+          payment: zod
+            .object({
+              mode: zod.enum(["none", "upfront", "confirm", "complete"]),
+              amountMinor: zod
+                .number()
+                .optional()
+                .describe(
+                  "Required when `mode` is `upfront`. The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents).",
+                ),
+              per: zod
+                .enum(["booking"])
+                .optional()
+                .describe(
+                  "What `amountMinor` is charged per. Only whole-booking pricing exists today; per-seat or per-day may be added later.",
+                ),
+              holdMinutes: zod
+                .number()
+                .optional()
+                .describe(
+                  "How long an unpaid hold on the slot is kept before it releases.",
+                ),
+              refundRules: zod
+                .array(
+                  zod.object({
+                    minutesBefore: zod
+                      .number()
+                      .describe(
+                        "Cancelling at least this many minutes before the booking's start refunds `percent`. Rules are checked in the order given; the first one the cancellation qualifies for applies.",
+                      ),
+                    percent: zod
+                      .number()
+                      .min(
+                        listResourceTypesResponseDataItemFlowConfigPaymentRefundRulesItemPercentMin,
+                      )
+                      .max(
+                        listResourceTypesResponseDataItemFlowConfigPaymentRefundRulesItemPercentMax,
+                      ),
+                  }),
+                )
+                .optional(),
+            })
+            .optional()
+            .describe(
+              "Absent means free (no payment hook runs) — the December demo default. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (card saved at submit, charged on completion).\n",
+            ),
         })
         .describe(
-          "The resource type's booking policies. Example: docs\/examples\/flow-config.json. Payment is a later addition.\n",
+          "The resource type's booking policies. Example: docs\/examples\/flow-config.json. `payment` is absent for a free resource type (the December demo default) — see docs\/domain\/booking.md.\n",
         ),
       availabilityConfig: zod
         .object({
@@ -180,25 +230,9 @@ export const listResourceTypesResponse = zod.object({
             .describe(
               "Minimum gap required between two bookings of the same resource. Defaults to 0 (back-to-back allowed).",
             ),
-          blackoutDates: zod
-            .array(
-              zod.object({
-                label: zod
-                  .string()
-                  .describe(
-                    'Shown to the member when their requested date falls in this window, e.g. \"New Year\'s Day\".',
-                  ),
-                startDate: zod.string().date(),
-                endDate: zod.string().date(),
-              }),
-            )
-            .optional()
-            .describe(
-              "Calendar-date ranges (inclusive) when no resource of this type can be booked, e.g. a public holiday or planned maintenance. Defaults to none.",
-            ),
         })
         .describe(
-          "The resource type's scheduling grain — how search slices up free time into bookable slots, and the gap required between bookings (docs\/domain\/booking.md's pipeline step 2, \"Check availability\"). A phone booth might use 15-minute slots with no gap, a sports court 60-minute ones with a 15-minute turnaround — the same core, configured differently per resource type.\n",
+          "The resource type's scheduling grain — how search slices up free time into bookable slots, and the gap required between bookings (docs\/domain\/booking.md's pipeline step 2, \"Check availability\"). A phone booth might use 15-minute slots with no gap, a sports court 60-minute ones with a 15-minute turnaround — the same core, configured differently per resource type. One-off closures and extra openings are `AvailabilityException`s, not part of this config — see `\/availability-exceptions`.\n",
         ),
       createdAt: zod.string().datetime({}),
       updatedAt: zod.string().datetime({}),
@@ -227,6 +261,10 @@ export const createResourceTypeBodyFieldsItemKeyRegExp = new RegExp(
 export const createResourceTypeBodyFieldsItemRequiredDefault = false;
 export const createResourceTypeBodyFieldsDefault = [];
 export const createResourceTypeBodyFlowConfigCheckInSelfCheckInAllowedDefault = true;
+export const createResourceTypeBodyFlowConfigPaymentModeDefault = "none";
+export const createResourceTypeBodyFlowConfigPaymentRefundRulesItemPercentMin = 0;
+export const createResourceTypeBodyFlowConfigPaymentRefundRulesItemPercentMax = 100;
+
 export const createResourceTypeBodyAvailabilityConfigBufferMinutesDefault = 0;
 
 export const createResourceTypeBody = zod.object({
@@ -347,9 +385,54 @@ export const createResourceTypeBody = zod.object({
             "Cancellation is allowed up to this many minutes before the booking starts.",
           ),
       }),
+      payment: zod
+        .object({
+          mode: zod.enum(["none", "upfront", "confirm", "complete"]),
+          amountMinor: zod
+            .number()
+            .optional()
+            .describe(
+              "Required when `mode` is `upfront`. The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents).",
+            ),
+          per: zod
+            .enum(["booking"])
+            .optional()
+            .describe(
+              "What `amountMinor` is charged per. Only whole-booking pricing exists today; per-seat or per-day may be added later.",
+            ),
+          holdMinutes: zod
+            .number()
+            .optional()
+            .describe(
+              "How long an unpaid hold on the slot is kept before it releases.",
+            ),
+          refundRules: zod
+            .array(
+              zod.object({
+                minutesBefore: zod
+                  .number()
+                  .describe(
+                    "Cancelling at least this many minutes before the booking's start refunds `percent`. Rules are checked in the order given; the first one the cancellation qualifies for applies.",
+                  ),
+                percent: zod
+                  .number()
+                  .min(
+                    createResourceTypeBodyFlowConfigPaymentRefundRulesItemPercentMin,
+                  )
+                  .max(
+                    createResourceTypeBodyFlowConfigPaymentRefundRulesItemPercentMax,
+                  ),
+              }),
+            )
+            .optional(),
+        })
+        .optional()
+        .describe(
+          "Absent means free (no payment hook runs) — the December demo default. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (card saved at submit, charged on completion).\n",
+        ),
     })
     .describe(
-      "The resource type's booking policies. Example: docs\/examples\/flow-config.json. Payment is a later addition.\n",
+      "The resource type's booking policies. Example: docs\/examples\/flow-config.json. `payment` is absent for a free resource type (the December demo default) — see docs\/domain\/booking.md.\n",
     ),
   availabilityConfig: zod
     .object({
@@ -362,25 +445,9 @@ export const createResourceTypeBody = zod.object({
         .describe(
           "Minimum gap required between two bookings of the same resource. Defaults to 0 (back-to-back allowed).",
         ),
-      blackoutDates: zod
-        .array(
-          zod.object({
-            label: zod
-              .string()
-              .describe(
-                'Shown to the member when their requested date falls in this window, e.g. \"New Year\'s Day\".',
-              ),
-            startDate: zod.string().date(),
-            endDate: zod.string().date(),
-          }),
-        )
-        .optional()
-        .describe(
-          "Calendar-date ranges (inclusive) when no resource of this type can be booked, e.g. a public holiday or planned maintenance. Defaults to none.",
-        ),
     })
     .describe(
-      "The resource type's scheduling grain — how search slices up free time into bookable slots, and the gap required between bookings (docs\/domain\/booking.md's pipeline step 2, \"Check availability\"). A phone booth might use 15-minute slots with no gap, a sports court 60-minute ones with a 15-minute turnaround — the same core, configured differently per resource type.\n",
+      "The resource type's scheduling grain — how search slices up free time into bookable slots, and the gap required between bookings (docs\/domain\/booking.md's pipeline step 2, \"Check availability\"). A phone booth might use 15-minute slots with no gap, a sports court 60-minute ones with a 15-minute turnaround — the same core, configured differently per resource type. One-off closures and extra openings are `AvailabilityException`s, not part of this config — see `\/availability-exceptions`.\n",
     ),
 });
 
@@ -409,6 +476,10 @@ export const getResourceTypeResponseFieldsItemKeyRegExp = new RegExp(
 );
 export const getResourceTypeResponseFieldsItemRequiredDefault = false;
 export const getResourceTypeResponseFlowConfigCheckInSelfCheckInAllowedDefault = true;
+export const getResourceTypeResponseFlowConfigPaymentModeDefault = "none";
+export const getResourceTypeResponseFlowConfigPaymentRefundRulesItemPercentMin = 0;
+export const getResourceTypeResponseFlowConfigPaymentRefundRulesItemPercentMax = 100;
+
 export const getResourceTypeResponseAvailabilityConfigBufferMinutesDefault = 0;
 
 export const getResourceTypeResponse = zod.object({
@@ -527,9 +598,54 @@ export const getResourceTypeResponse = zod.object({
             "Cancellation is allowed up to this many minutes before the booking starts.",
           ),
       }),
+      payment: zod
+        .object({
+          mode: zod.enum(["none", "upfront", "confirm", "complete"]),
+          amountMinor: zod
+            .number()
+            .optional()
+            .describe(
+              "Required when `mode` is `upfront`. The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents).",
+            ),
+          per: zod
+            .enum(["booking"])
+            .optional()
+            .describe(
+              "What `amountMinor` is charged per. Only whole-booking pricing exists today; per-seat or per-day may be added later.",
+            ),
+          holdMinutes: zod
+            .number()
+            .optional()
+            .describe(
+              "How long an unpaid hold on the slot is kept before it releases.",
+            ),
+          refundRules: zod
+            .array(
+              zod.object({
+                minutesBefore: zod
+                  .number()
+                  .describe(
+                    "Cancelling at least this many minutes before the booking's start refunds `percent`. Rules are checked in the order given; the first one the cancellation qualifies for applies.",
+                  ),
+                percent: zod
+                  .number()
+                  .min(
+                    getResourceTypeResponseFlowConfigPaymentRefundRulesItemPercentMin,
+                  )
+                  .max(
+                    getResourceTypeResponseFlowConfigPaymentRefundRulesItemPercentMax,
+                  ),
+              }),
+            )
+            .optional(),
+        })
+        .optional()
+        .describe(
+          "Absent means free (no payment hook runs) — the December demo default. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (card saved at submit, charged on completion).\n",
+        ),
     })
     .describe(
-      "The resource type's booking policies. Example: docs\/examples\/flow-config.json. Payment is a later addition.\n",
+      "The resource type's booking policies. Example: docs\/examples\/flow-config.json. `payment` is absent for a free resource type (the December demo default) — see docs\/domain\/booking.md.\n",
     ),
   availabilityConfig: zod
     .object({
@@ -542,25 +658,9 @@ export const getResourceTypeResponse = zod.object({
         .describe(
           "Minimum gap required between two bookings of the same resource. Defaults to 0 (back-to-back allowed).",
         ),
-      blackoutDates: zod
-        .array(
-          zod.object({
-            label: zod
-              .string()
-              .describe(
-                'Shown to the member when their requested date falls in this window, e.g. \"New Year\'s Day\".',
-              ),
-            startDate: zod.string().date(),
-            endDate: zod.string().date(),
-          }),
-        )
-        .optional()
-        .describe(
-          "Calendar-date ranges (inclusive) when no resource of this type can be booked, e.g. a public holiday or planned maintenance. Defaults to none.",
-        ),
     })
     .describe(
-      "The resource type's scheduling grain — how search slices up free time into bookable slots, and the gap required between bookings (docs\/domain\/booking.md's pipeline step 2, \"Check availability\"). A phone booth might use 15-minute slots with no gap, a sports court 60-minute ones with a 15-minute turnaround — the same core, configured differently per resource type.\n",
+      "The resource type's scheduling grain — how search slices up free time into bookable slots, and the gap required between bookings (docs\/domain\/booking.md's pipeline step 2, \"Check availability\"). A phone booth might use 15-minute slots with no gap, a sports court 60-minute ones with a 15-minute turnaround — the same core, configured differently per resource type. One-off closures and extra openings are `AvailabilityException`s, not part of this config — see `\/availability-exceptions`.\n",
     ),
   createdAt: zod.string().datetime({}),
   updatedAt: zod.string().datetime({}),
@@ -585,6 +685,10 @@ export const updateResourceTypeHeader = zod.object({
 });
 
 export const updateResourceTypeBodyFlowConfigCheckInSelfCheckInAllowedDefault = true;
+export const updateResourceTypeBodyFlowConfigPaymentModeDefault = "none";
+export const updateResourceTypeBodyFlowConfigPaymentRefundRulesItemPercentMin = 0;
+export const updateResourceTypeBodyFlowConfigPaymentRefundRulesItemPercentMax = 100;
+
 export const updateResourceTypeBodyAvailabilityConfigBufferMinutesDefault = 0;
 
 export const updateResourceTypeBody = zod.object({
@@ -628,9 +732,54 @@ export const updateResourceTypeBody = zod.object({
             "Cancellation is allowed up to this many minutes before the booking starts.",
           ),
       }),
+      payment: zod
+        .object({
+          mode: zod.enum(["none", "upfront", "confirm", "complete"]),
+          amountMinor: zod
+            .number()
+            .optional()
+            .describe(
+              "Required when `mode` is `upfront`. The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents).",
+            ),
+          per: zod
+            .enum(["booking"])
+            .optional()
+            .describe(
+              "What `amountMinor` is charged per. Only whole-booking pricing exists today; per-seat or per-day may be added later.",
+            ),
+          holdMinutes: zod
+            .number()
+            .optional()
+            .describe(
+              "How long an unpaid hold on the slot is kept before it releases.",
+            ),
+          refundRules: zod
+            .array(
+              zod.object({
+                minutesBefore: zod
+                  .number()
+                  .describe(
+                    "Cancelling at least this many minutes before the booking's start refunds `percent`. Rules are checked in the order given; the first one the cancellation qualifies for applies.",
+                  ),
+                percent: zod
+                  .number()
+                  .min(
+                    updateResourceTypeBodyFlowConfigPaymentRefundRulesItemPercentMin,
+                  )
+                  .max(
+                    updateResourceTypeBodyFlowConfigPaymentRefundRulesItemPercentMax,
+                  ),
+              }),
+            )
+            .optional(),
+        })
+        .optional()
+        .describe(
+          "Absent means free (no payment hook runs) — the December demo default. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (card saved at submit, charged on completion).\n",
+        ),
     })
     .describe(
-      "The resource type's booking policies. Example: docs\/examples\/flow-config.json. Payment is a later addition.\n",
+      "The resource type's booking policies. Example: docs\/examples\/flow-config.json. `payment` is absent for a free resource type (the December demo default) — see docs\/domain\/booking.md.\n",
     ),
   availabilityConfig: zod
     .object({
@@ -643,25 +792,9 @@ export const updateResourceTypeBody = zod.object({
         .describe(
           "Minimum gap required between two bookings of the same resource. Defaults to 0 (back-to-back allowed).",
         ),
-      blackoutDates: zod
-        .array(
-          zod.object({
-            label: zod
-              .string()
-              .describe(
-                'Shown to the member when their requested date falls in this window, e.g. \"New Year\'s Day\".',
-              ),
-            startDate: zod.string().date(),
-            endDate: zod.string().date(),
-          }),
-        )
-        .optional()
-        .describe(
-          "Calendar-date ranges (inclusive) when no resource of this type can be booked, e.g. a public holiday or planned maintenance. Defaults to none.",
-        ),
     })
     .describe(
-      "The resource type's scheduling grain — how search slices up free time into bookable slots, and the gap required between bookings (docs\/domain\/booking.md's pipeline step 2, \"Check availability\"). A phone booth might use 15-minute slots with no gap, a sports court 60-minute ones with a 15-minute turnaround — the same core, configured differently per resource type.\n",
+      "The resource type's scheduling grain — how search slices up free time into bookable slots, and the gap required between bookings (docs\/domain\/booking.md's pipeline step 2, \"Check availability\"). A phone booth might use 15-minute slots with no gap, a sports court 60-minute ones with a 15-minute turnaround — the same core, configured differently per resource type. One-off closures and extra openings are `AvailabilityException`s, not part of this config — see `\/availability-exceptions`.\n",
     ),
 });
 
@@ -673,6 +806,10 @@ export const updateResourceTypeResponseFieldsItemKeyRegExp = new RegExp(
 );
 export const updateResourceTypeResponseFieldsItemRequiredDefault = false;
 export const updateResourceTypeResponseFlowConfigCheckInSelfCheckInAllowedDefault = true;
+export const updateResourceTypeResponseFlowConfigPaymentModeDefault = "none";
+export const updateResourceTypeResponseFlowConfigPaymentRefundRulesItemPercentMin = 0;
+export const updateResourceTypeResponseFlowConfigPaymentRefundRulesItemPercentMax = 100;
+
 export const updateResourceTypeResponseAvailabilityConfigBufferMinutesDefault = 0;
 
 export const updateResourceTypeResponse = zod.object({
@@ -791,9 +928,54 @@ export const updateResourceTypeResponse = zod.object({
             "Cancellation is allowed up to this many minutes before the booking starts.",
           ),
       }),
+      payment: zod
+        .object({
+          mode: zod.enum(["none", "upfront", "confirm", "complete"]),
+          amountMinor: zod
+            .number()
+            .optional()
+            .describe(
+              "Required when `mode` is `upfront`. The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents).",
+            ),
+          per: zod
+            .enum(["booking"])
+            .optional()
+            .describe(
+              "What `amountMinor` is charged per. Only whole-booking pricing exists today; per-seat or per-day may be added later.",
+            ),
+          holdMinutes: zod
+            .number()
+            .optional()
+            .describe(
+              "How long an unpaid hold on the slot is kept before it releases.",
+            ),
+          refundRules: zod
+            .array(
+              zod.object({
+                minutesBefore: zod
+                  .number()
+                  .describe(
+                    "Cancelling at least this many minutes before the booking's start refunds `percent`. Rules are checked in the order given; the first one the cancellation qualifies for applies.",
+                  ),
+                percent: zod
+                  .number()
+                  .min(
+                    updateResourceTypeResponseFlowConfigPaymentRefundRulesItemPercentMin,
+                  )
+                  .max(
+                    updateResourceTypeResponseFlowConfigPaymentRefundRulesItemPercentMax,
+                  ),
+              }),
+            )
+            .optional(),
+        })
+        .optional()
+        .describe(
+          "Absent means free (no payment hook runs) — the December demo default. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (card saved at submit, charged on completion).\n",
+        ),
     })
     .describe(
-      "The resource type's booking policies. Example: docs\/examples\/flow-config.json. Payment is a later addition.\n",
+      "The resource type's booking policies. Example: docs\/examples\/flow-config.json. `payment` is absent for a free resource type (the December demo default) — see docs\/domain\/booking.md.\n",
     ),
   availabilityConfig: zod
     .object({
@@ -806,32 +988,16 @@ export const updateResourceTypeResponse = zod.object({
         .describe(
           "Minimum gap required between two bookings of the same resource. Defaults to 0 (back-to-back allowed).",
         ),
-      blackoutDates: zod
-        .array(
-          zod.object({
-            label: zod
-              .string()
-              .describe(
-                'Shown to the member when their requested date falls in this window, e.g. \"New Year\'s Day\".',
-              ),
-            startDate: zod.string().date(),
-            endDate: zod.string().date(),
-          }),
-        )
-        .optional()
-        .describe(
-          "Calendar-date ranges (inclusive) when no resource of this type can be booked, e.g. a public holiday or planned maintenance. Defaults to none.",
-        ),
     })
     .describe(
-      "The resource type's scheduling grain — how search slices up free time into bookable slots, and the gap required between bookings (docs\/domain\/booking.md's pipeline step 2, \"Check availability\"). A phone booth might use 15-minute slots with no gap, a sports court 60-minute ones with a 15-minute turnaround — the same core, configured differently per resource type.\n",
+      "The resource type's scheduling grain — how search slices up free time into bookable slots, and the gap required between bookings (docs\/domain\/booking.md's pipeline step 2, \"Check availability\"). A phone booth might use 15-minute slots with no gap, a sports court 60-minute ones with a 15-minute turnaround — the same core, configured differently per resource type. One-off closures and extra openings are `AvailabilityException`s, not part of this config — see `\/availability-exceptions`.\n",
     ),
   createdAt: zod.string().datetime({}),
   updatedAt: zod.string().datetime({}),
 });
 
 /**
- * Returns one site by id, including its timezone offset. Every booking/availability timestamp for that site's resources is written in this offset, so console and member read/write times the same way regardless of where either app happens to be used from (see docs/api.md's Time row).
+ * Returns one site by id, including its IANA timezone. Every booking/availability timestamp for that site's resources is written in that zone's wall-clock time, so console and member read/write times the same way regardless of where either app happens to be used from (see docs/api.md's Time row).
 
  * @summary Get a site
  */
@@ -848,18 +1014,23 @@ export const getSiteHeader = zod.object({
     ),
 });
 
-export const getSiteResponseTimezoneOffsetRegExp = new RegExp(
+export const getSiteResponseCurrentOffsetRegExp = new RegExp(
   "^[+-]\\d{2}:\\d{2}$",
 );
 
 export const getSiteResponse = zod.object({
   id: zod.string().uuid().describe("UUIDv7 string."),
   label: zod.string(),
-  timezoneOffset: zod
+  timezone: zod
     .string()
-    .regex(getSiteResponseTimezoneOffsetRegExp)
     .describe(
-      "This site's fixed UTC offset (e.g. \"+07:00\"). Every booking\/availability timestamp for the site's resources is written in local wall-clock time with this exact offset — see docs\/api.md's Time row. Console and member both read this value instead of assuming a timezone, so they always agree regardless of where either app is deployed or used from.\n",
+      "This site's IANA timezone (e.g. \"Asia\/Ho_Chi_Minh\"). Every booking\/availability timestamp for the site's resources is written in local wall-clock time with this zone's offset — see docs\/api.md's Time row. Console and member both read this value instead of assuming a fixed offset, so daylight saving and midnight both resolve the same way regardless of where either app is deployed or used from.\n",
+    ),
+  currentOffset: zod
+    .string()
+    .regex(getSiteResponseCurrentOffsetRegExp)
+    .describe(
+      'The zone\'s UTC offset right now (e.g. \"+07:00\"), computed from `timezone`. Convenient for display; never store or key scheduling logic off this value, since it changes across daylight saving boundaries.\n',
     ),
 });
 
@@ -905,6 +1076,11 @@ export const listResourcesResponse = zod.object({
       resourceTypeId: zod.string().uuid().describe("UUIDv7 string."),
       siteId: zod.string().uuid().describe("UUIDv7 string."),
       label: zod.string(),
+      status: zod
+        .enum(["active", "maintenance", "inactive"])
+        .describe(
+          "active ⇄ maintenance and active ⇄ inactive are the only moves (see the \/resources\/{resourceId}\/activate, \/deactivate and \/maintenance actions). A resource outside active disappears from availability and booking it returns `422 BOOKING_DENIED`.\n",
+        ),
       customFieldValues: zod
         .record(zod.string(), zod.unknown())
         .describe("Keyed by the resource type's field keys."),
@@ -961,6 +1137,11 @@ export const getResourceResponse = zod.object({
   resourceTypeId: zod.string().uuid().describe("UUIDv7 string."),
   siteId: zod.string().uuid().describe("UUIDv7 string."),
   label: zod.string(),
+  status: zod
+    .enum(["active", "maintenance", "inactive"])
+    .describe(
+      "active ⇄ maintenance and active ⇄ inactive are the only moves (see the \/resources\/{resourceId}\/activate, \/deactivate and \/maintenance actions). A resource outside active disappears from availability and booking it returns `422 BOOKING_DENIED`.\n",
+    ),
   customFieldValues: zod
     .record(zod.string(), zod.unknown())
     .describe("Keyed by the resource type's field keys."),
@@ -969,7 +1150,156 @@ export const getResourceResponse = zod.object({
 });
 
 /**
- * Returns the day's slots for a resource type at a site, each with the resources still free for it. Applies hours, blackouts, slot size and buffers from the resource type's configuration.
+ * Updates a resource's label and/or custom field values. Status changes go through the action endpoints below.
+ * @summary Edit a resource
+ */
+export const updateResourceParams = zod.object({
+  resourceId: zod.string().uuid(),
+});
+
+export const updateResourceHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const updateResourceBody = zod
+  .object({
+    label: zod.string().optional(),
+    customFieldValues: zod.record(zod.string(), zod.unknown()).optional(),
+  })
+  .describe(
+    "Partial update; only label and customFieldValues are editable here. Status changes go through the action endpoints.",
+  );
+
+export const updateResourceResponse = zod.object({
+  id: zod.string().uuid().describe("UUIDv7 string."),
+  resourceTypeId: zod.string().uuid().describe("UUIDv7 string."),
+  siteId: zod.string().uuid().describe("UUIDv7 string."),
+  label: zod.string(),
+  status: zod
+    .enum(["active", "maintenance", "inactive"])
+    .describe(
+      "active ⇄ maintenance and active ⇄ inactive are the only moves (see the \/resources\/{resourceId}\/activate, \/deactivate and \/maintenance actions). A resource outside active disappears from availability and booking it returns `422 BOOKING_DENIED`.\n",
+    ),
+  customFieldValues: zod
+    .record(zod.string(), zod.unknown())
+    .describe("Keyed by the resource type's field keys."),
+  createdAt: zod.string().datetime({}),
+  updatedAt: zod.string().datetime({}),
+});
+
+/**
+ * Takes the resource out of service. It disappears from availability; booking it returns `422 BOOKING_DENIED`.
+ * @summary Put a resource in maintenance
+ */
+export const setResourceMaintenanceParams = zod.object({
+  resourceId: zod.string().uuid(),
+});
+
+export const setResourceMaintenanceHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const setResourceMaintenanceBody = zod.object({
+  reason: zod.string(),
+});
+
+export const setResourceMaintenanceResponse = zod.object({
+  id: zod.string().uuid().describe("UUIDv7 string."),
+  resourceTypeId: zod.string().uuid().describe("UUIDv7 string."),
+  siteId: zod.string().uuid().describe("UUIDv7 string."),
+  label: zod.string(),
+  status: zod
+    .enum(["active", "maintenance", "inactive"])
+    .describe(
+      "active ⇄ maintenance and active ⇄ inactive are the only moves (see the \/resources\/{resourceId}\/activate, \/deactivate and \/maintenance actions). A resource outside active disappears from availability and booking it returns `422 BOOKING_DENIED`.\n",
+    ),
+  customFieldValues: zod
+    .record(zod.string(), zod.unknown())
+    .describe("Keyed by the resource type's field keys."),
+  createdAt: zod.string().datetime({}),
+  updatedAt: zod.string().datetime({}),
+});
+
+/**
+ * Moves a resource back to active, from maintenance or inactive.
+ * @summary Make bookable again
+ */
+export const activateResourceParams = zod.object({
+  resourceId: zod.string().uuid(),
+});
+
+export const activateResourceHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const activateResourceResponse = zod.object({
+  id: zod.string().uuid().describe("UUIDv7 string."),
+  resourceTypeId: zod.string().uuid().describe("UUIDv7 string."),
+  siteId: zod.string().uuid().describe("UUIDv7 string."),
+  label: zod.string(),
+  status: zod
+    .enum(["active", "maintenance", "inactive"])
+    .describe(
+      "active ⇄ maintenance and active ⇄ inactive are the only moves (see the \/resources\/{resourceId}\/activate, \/deactivate and \/maintenance actions). A resource outside active disappears from availability and booking it returns `422 BOOKING_DENIED`.\n",
+    ),
+  customFieldValues: zod
+    .record(zod.string(), zod.unknown())
+    .describe("Keyed by the resource type's field keys."),
+  createdAt: zod.string().datetime({}),
+  updatedAt: zod.string().datetime({}),
+});
+
+/**
+ * Moves a resource to inactive. It disappears from availability; booking it returns `422 BOOKING_DENIED`.
+ * @summary Take out of service
+ */
+export const deactivateResourceParams = zod.object({
+  resourceId: zod.string().uuid(),
+});
+
+export const deactivateResourceHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const deactivateResourceResponse = zod.object({
+  id: zod.string().uuid().describe("UUIDv7 string."),
+  resourceTypeId: zod.string().uuid().describe("UUIDv7 string."),
+  siteId: zod.string().uuid().describe("UUIDv7 string."),
+  label: zod.string(),
+  status: zod
+    .enum(["active", "maintenance", "inactive"])
+    .describe(
+      "active ⇄ maintenance and active ⇄ inactive are the only moves (see the \/resources\/{resourceId}\/activate, \/deactivate and \/maintenance actions). A resource outside active disappears from availability and booking it returns `422 BOOKING_DENIED`.\n",
+    ),
+  customFieldValues: zod
+    .record(zod.string(), zod.unknown())
+    .describe("Keyed by the resource type's field keys."),
+  createdAt: zod.string().datetime({}),
+  updatedAt: zod.string().datetime({}),
+});
+
+/**
+ * Returns the day's slots for a resource type at a site, each with the resources still free for it. Applies slot size and buffers from the resource type's configuration, and any `block`/`open` `AvailabilityException` covering the day.
 
  * @summary Search free slots
  */
@@ -1000,11 +1330,11 @@ export const searchAvailabilityResponse = zod.object({
   slotMinutes: zod
     .number()
     .describe("Size of each slot, from the resource type's configuration."),
-  blackoutLabel: zod
+  closedReason: zod
     .string()
     .optional()
     .describe(
-      "Set when `date` falls within one of the resource type's blackout ranges — every slot will show zero free `resourceIds`, and this names why (e.g. \"New Year's Day\") so the UI can explain it instead of just showing nothing bookable.",
+      "Set when `date` is covered by a `block` availability exception for this site or resource type's resources — every slot will show zero free `resourceIds`, and this is the exception's `note` (falling back to its `reasonCode`) so the UI can explain why instead of just showing nothing bookable.\n",
     ),
   slots: zod.array(
     zod.object({
@@ -1017,6 +1347,129 @@ export const searchAvailabilityResponse = zod.object({
         ),
     }),
   ),
+});
+
+/**
+ * Lists availability exceptions, newest first, optionally filtered to one site or one resource.
+ * @summary List blocks and extra openings
+ */
+export const listAvailabilityExceptionsQueryLimitDefault = 50;
+export const listAvailabilityExceptionsQueryLimitMax = 100;
+
+export const listAvailabilityExceptionsQueryParams = zod.object({
+  limit: zod
+    .number()
+    .min(1)
+    .max(listAvailabilityExceptionsQueryLimitMax)
+    .default(listAvailabilityExceptionsQueryLimitDefault),
+  cursor: zod.string().optional(),
+  siteId: zod.string().uuid().optional(),
+  resourceId: zod.string().uuid().optional(),
+});
+
+export const listAvailabilityExceptionsHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const listAvailabilityExceptionsResponse = zod.object({
+  data: zod.array(
+    zod
+      .object({
+        id: zod.string().uuid().describe("UUIDv7 string."),
+        siteId: zod
+          .string()
+          .uuid()
+          .describe("UUIDv7 string.")
+          .optional()
+          .describe(
+            "Set for a site-wide exception. Exactly one of `siteId`\/`resourceId` is set.",
+          ),
+        resourceId: zod
+          .string()
+          .uuid()
+          .describe("UUIDv7 string.")
+          .optional()
+          .describe(
+            "Set for a single-resource exception. Exactly one of `siteId`\/`resourceId` is set.",
+          ),
+        kind: zod
+          .enum(["block", "open"])
+          .describe(
+            "`block`: closes the time range (a holiday, planned maintenance). `open`: makes the time range bookable even if it falls outside the site's normal hours (an extra opening).",
+          ),
+        start: zod.string().datetime({}),
+        end: zod.string().datetime({}),
+        reasonCode: zod
+          .string()
+          .optional()
+          .describe(
+            'A short machine-readable reason, e.g. \"public_holiday\", \"maintenance\". Free-form; no fixed catalogue yet.',
+          ),
+        note: zod
+          .string()
+          .optional()
+          .describe(
+            'Free-text detail shown to an admin, e.g. \"HVAC replacement\".',
+          ),
+        createdAt: zod.string().datetime({}),
+      })
+      .describe(
+        "A one-off block or extra opening over a clock-time range, scoped to a site (every resource there) or a single resource — never a whole resource type. Replaces the old resource-type-level `blackoutDates`: clock-time precision instead of whole days, scoped as narrowly as one resource instead of a whole type, reversible via `DELETE` instead of needing the row edited out of a config blob, and creating a `block` reports which existing bookings it affects so an admin decides what happens to them rather than having them silently cancelled.\n",
+      ),
+  ),
+  nextCursor: zod.string().nullable(),
+});
+
+/**
+ * Creates a block or extra-opening exception for a site or a single resource. A `block` reports every booking it overlaps, so an admin decides what to do with each — creating the exception never cancels a booking on its own.
+
+ * @summary Block time or open extra time
+ */
+export const createAvailabilityExceptionHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const createAvailabilityExceptionBody = zod
+  .object({
+    siteId: zod.string().uuid().optional().describe("UUIDv7 string."),
+    resourceId: zod.string().uuid().optional().describe("UUIDv7 string."),
+    kind: zod
+      .enum(["block", "open"])
+      .describe(
+        "`block`: closes the time range (a holiday, planned maintenance). `open`: makes the time range bookable even if it falls outside the site's normal hours (an extra opening).",
+      ),
+    start: zod.string().datetime({}),
+    end: zod.string().datetime({}),
+    reasonCode: zod.string().optional(),
+    note: zod.string().optional(),
+  })
+  .describe("Exactly one of `siteId`\/`resourceId` must be set.");
+
+/**
+ * Removes a block or extra opening. Never retroactively changes a booking made (or denied) while it was in effect.
+ * @summary Remove one
+ */
+export const deleteAvailabilityExceptionParams = zod.object({
+  exceptionId: zod.string().uuid(),
+});
+
+export const deleteAvailabilityExceptionHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
 });
 
 /**
@@ -1091,6 +1544,14 @@ export const listBookingsResponse = zod.object({
         "cancelled",
         "no_show",
       ]),
+      paymentId: zod
+        .string()
+        .uuid()
+        .describe("UUIDv7 string.")
+        .optional()
+        .describe(
+          "Set once a payment exists for this booking (the resource type's `flowConfig.payment.mode` is not `none`). Fetch via `GET \/payments\/{paymentId}`.",
+        ),
       customFieldValues: zod.record(zod.string(), zod.unknown()),
       appliedConfig: zod
         .object({
@@ -1199,7 +1660,7 @@ export const createBookingHeader = zod.object({
   "Idempotency-Key": zod
     .string()
     .describe(
-      "Replaying the same key returns the original result instead of creating a second booking.",
+      "Replaying the same key with the same request body returns the original booking instead of creating a second one, with `Idempotent-Replayed: true` on the response. The same key with a different body is a client bug, not a retry, and returns `422 VALIDATION_FAILED`.\n",
     ),
 });
 
@@ -1260,6 +1721,14 @@ export const getBookingResponse = zod.object({
     "cancelled",
     "no_show",
   ]),
+  paymentId: zod
+    .string()
+    .uuid()
+    .describe("UUIDv7 string.")
+    .optional()
+    .describe(
+      "Set once a payment exists for this booking (the resource type's `flowConfig.payment.mode` is not `none`). Fetch via `GET \/payments\/{paymentId}`.",
+    ),
   customFieldValues: zod.record(zod.string(), zod.unknown()),
   appliedConfig: zod
     .object({
@@ -1388,6 +1857,14 @@ export const checkInBookingResponse = zod.object({
     "cancelled",
     "no_show",
   ]),
+  paymentId: zod
+    .string()
+    .uuid()
+    .describe("UUIDv7 string.")
+    .optional()
+    .describe(
+      "Set once a payment exists for this booking (the resource type's `flowConfig.payment.mode` is not `none`). Fetch via `GET \/payments\/{paymentId}`.",
+    ),
   customFieldValues: zod.record(zod.string(), zod.unknown()),
   appliedConfig: zod
     .object({
@@ -1516,6 +1993,14 @@ export const completeBookingResponse = zod.object({
     "cancelled",
     "no_show",
   ]),
+  paymentId: zod
+    .string()
+    .uuid()
+    .describe("UUIDv7 string.")
+    .optional()
+    .describe(
+      "Set once a payment exists for this booking (the resource type's `flowConfig.payment.mode` is not `none`). Fetch via `GET \/payments\/{paymentId}`.",
+    ),
   customFieldValues: zod.record(zod.string(), zod.unknown()),
   appliedConfig: zod
     .object({
@@ -1644,6 +2129,14 @@ export const markBookingNoShowResponse = zod.object({
     "cancelled",
     "no_show",
   ]),
+  paymentId: zod
+    .string()
+    .uuid()
+    .describe("UUIDv7 string.")
+    .optional()
+    .describe(
+      "Set once a payment exists for this booking (the resource type's `flowConfig.payment.mode` is not `none`). Fetch via `GET \/payments\/{paymentId}`.",
+    ),
   customFieldValues: zod.record(zod.string(), zod.unknown()),
   appliedConfig: zod
     .object({
@@ -1772,6 +2265,14 @@ export const cancelBookingResponse = zod.object({
     "cancelled",
     "no_show",
   ]),
+  paymentId: zod
+    .string()
+    .uuid()
+    .describe("UUIDv7 string.")
+    .optional()
+    .describe(
+      "Set once a payment exists for this booking (the resource type's `flowConfig.payment.mode` is not `none`). Fetch via `GET \/payments\/{paymentId}`.",
+    ),
   customFieldValues: zod.record(zod.string(), zod.unknown()),
   appliedConfig: zod
     .object({
@@ -1900,6 +2401,14 @@ export const approveBookingResponse = zod.object({
     "cancelled",
     "no_show",
   ]),
+  paymentId: zod
+    .string()
+    .uuid()
+    .describe("UUIDv7 string.")
+    .optional()
+    .describe(
+      "Set once a payment exists for this booking (the resource type's `flowConfig.payment.mode` is not `none`). Fetch via `GET \/payments\/{paymentId}`.",
+    ),
   customFieldValues: zod.record(zod.string(), zod.unknown()),
   appliedConfig: zod
     .object({
@@ -2032,6 +2541,14 @@ export const rejectBookingResponse = zod.object({
     "cancelled",
     "no_show",
   ]),
+  paymentId: zod
+    .string()
+    .uuid()
+    .describe("UUIDv7 string.")
+    .optional()
+    .describe(
+      "Set once a payment exists for this booking (the resource type's `flowConfig.payment.mode` is not `none`). Fetch via `GET \/payments\/{paymentId}`.",
+    ),
   customFieldValues: zod.record(zod.string(), zod.unknown()),
   appliedConfig: zod
     .object({
@@ -2195,7 +2712,7 @@ export const listRulesResponse = zod.object({
         updatedAt: zod.string().datetime({}),
       })
       .describe(
-        'Scope + consequence + condition + priority (docs\/domain\/rules.md). `when` is JSONLogic over the fixed evaluation context (booking, resource, user, user.groups, time, usage); absent means \"always\". Example: docs\/examples\/rule.json.\n',
+        'Scope + consequence + condition + priority (docs\/domain\/rules.md). `when` is JSONLogic over the fixed evaluation context (booking, resource, user, user.roles, time, usage); absent means \"always\". `user.roles` holds the member\'s role codes at the site, not a separate grouping concept — see docs\/domain\/rules.md. Example: docs\/examples\/rule.json.\n',
       ),
   ),
   nextCursor: zod.string().nullable(),
@@ -2305,7 +2822,7 @@ export const updateRuleResponse = zod
     updatedAt: zod.string().datetime({}),
   })
   .describe(
-    'Scope + consequence + condition + priority (docs\/domain\/rules.md). `when` is JSONLogic over the fixed evaluation context (booking, resource, user, user.groups, time, usage); absent means \"always\". Example: docs\/examples\/rule.json.\n',
+    'Scope + consequence + condition + priority (docs\/domain\/rules.md). `when` is JSONLogic over the fixed evaluation context (booking, resource, user, user.roles, time, usage); absent means \"always\". `user.roles` holds the member\'s role codes at the site, not a separate grouping concept — see docs\/domain\/rules.md. Example: docs\/examples\/rule.json.\n',
   );
 
 /**
@@ -2379,3 +2896,220 @@ export const ruleImpactResponse = zod.object({
       "What happens to an affected booking — the candidate rule's own consequence.",
     ),
 });
+
+/**
+ * Returns one payment by id.
+ * @summary Get a payment
+ */
+export const getPaymentParams = zod.object({
+  paymentId: zod.string().uuid(),
+});
+
+export const getPaymentHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const getPaymentResponseRefundedAmountMinorDefault = 0;
+
+export const getPaymentResponse = zod.object({
+  id: zod.string().uuid().describe("UUIDv7 string."),
+  bookingId: zod.string().uuid().describe("UUIDv7 string."),
+  status: zod.enum(["pending", "paid", "failed", "refund_pending", "refunded"]),
+  method: zod
+    .string()
+    .optional()
+    .describe(
+      'How it was or will be paid, e.g. \"card\", \"desk_cash\". No fixed catalogue yet.',
+    ),
+  amountMinor: zod.number(),
+  refundedAmountMinor: zod.number().optional(),
+  currency: zod.string().describe('ISO 4217, e.g. \"VND\", \"USD\".'),
+  gatewayRef: zod
+    .string()
+    .optional()
+    .describe("The payment gateway's own reference for this payment, if any."),
+  expiresAt: zod
+    .string()
+    .datetime({})
+    .optional()
+    .describe("When an unpaid hold (`PENDING`) releases."),
+  createdAt: zod.string().datetime({}),
+  updatedAt: zod.string().datetime({}),
+});
+
+/**
+ * Records a payment taken outside the gateway (e.g. cash at the desk). Moves the payment to `PAID`; a second attempt on an already-`PAID` payment is `409 INVALID_TRANSITION`.
+ * @summary Record a desk payment
+ */
+export const markPaymentPaidParams = zod.object({
+  paymentId: zod.string().uuid(),
+});
+
+export const markPaymentPaidHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const markPaymentPaidBody = zod
+  .object({
+    note: zod.string().optional(),
+  })
+  .describe(
+    "Records a payment taken outside the gateway, e.g. cash at the desk.",
+  );
+
+export const markPaymentPaidResponseRefundedAmountMinorDefault = 0;
+
+export const markPaymentPaidResponse = zod.object({
+  id: zod.string().uuid().describe("UUIDv7 string."),
+  bookingId: zod.string().uuid().describe("UUIDv7 string."),
+  status: zod.enum(["pending", "paid", "failed", "refund_pending", "refunded"]),
+  method: zod
+    .string()
+    .optional()
+    .describe(
+      'How it was or will be paid, e.g. \"card\", \"desk_cash\". No fixed catalogue yet.',
+    ),
+  amountMinor: zod.number(),
+  refundedAmountMinor: zod.number().optional(),
+  currency: zod.string().describe('ISO 4217, e.g. \"VND\", \"USD\".'),
+  gatewayRef: zod
+    .string()
+    .optional()
+    .describe("The payment gateway's own reference for this payment, if any."),
+  expiresAt: zod
+    .string()
+    .datetime({})
+    .optional()
+    .describe("When an unpaid hold (`PENDING`) releases."),
+  createdAt: zod.string().datetime({}),
+  updatedAt: zod.string().datetime({}),
+});
+
+/**
+ * Payments whose gateway state didn't resolve automatically (e.g. a late or ambiguous webhook) and need a person to confirm what happened.
+ * @summary Gateway messages needing a human
+ */
+export const listPaymentsNeedingReconciliationQueryLimitDefault = 50;
+export const listPaymentsNeedingReconciliationQueryLimitMax = 100;
+
+export const listPaymentsNeedingReconciliationQueryParams = zod.object({
+  limit: zod
+    .number()
+    .min(1)
+    .max(listPaymentsNeedingReconciliationQueryLimitMax)
+    .default(listPaymentsNeedingReconciliationQueryLimitDefault),
+  cursor: zod.string().optional(),
+});
+
+export const listPaymentsNeedingReconciliationHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const listPaymentsNeedingReconciliationResponseDataItemRefundedAmountMinorDefault = 0;
+
+export const listPaymentsNeedingReconciliationResponse = zod.object({
+  data: zod.array(
+    zod.object({
+      id: zod.string().uuid().describe("UUIDv7 string."),
+      bookingId: zod.string().uuid().describe("UUIDv7 string."),
+      status: zod.enum([
+        "pending",
+        "paid",
+        "failed",
+        "refund_pending",
+        "refunded",
+      ]),
+      method: zod
+        .string()
+        .optional()
+        .describe(
+          'How it was or will be paid, e.g. \"card\", \"desk_cash\". No fixed catalogue yet.',
+        ),
+      amountMinor: zod.number(),
+      refundedAmountMinor: zod.number().optional(),
+      currency: zod.string().describe('ISO 4217, e.g. \"VND\", \"USD\".'),
+      gatewayRef: zod
+        .string()
+        .optional()
+        .describe(
+          "The payment gateway's own reference for this payment, if any.",
+        ),
+      expiresAt: zod
+        .string()
+        .datetime({})
+        .optional()
+        .describe("When an unpaid hold (`PENDING`) releases."),
+      createdAt: zod.string().datetime({}),
+      updatedAt: zod.string().datetime({}),
+    }),
+  ),
+  nextCursor: zod.string().nullable(),
+});
+
+/**
+ * Records a refund given outside the gateway (e.g. cash at the desk). Moves the refund to `SUCCEEDED`.
+ * @summary Record a desk refund
+ */
+export const markRefundSucceededParams = zod.object({
+  refundId: zod.string().uuid(),
+});
+
+export const markRefundSucceededHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const markRefundSucceededBody = zod
+  .object({
+    note: zod.string().optional(),
+  })
+  .describe(
+    "Records a refund given outside the gateway, e.g. cash at the desk.",
+  );
+
+export const markRefundSucceededResponse = zod.object({
+  id: zod.string().uuid().describe("UUIDv7 string."),
+  paymentId: zod.string().uuid().describe("UUIDv7 string."),
+  status: zod.enum(["pending", "succeeded"]),
+  amountMinor: zod.number(),
+  reasonCode: zod.string().optional(),
+  createdAt: zod.string().datetime({}),
+});
+
+/**
+ * A payment gateway's own callback for a payment session's outcome (paid, failed, refunded). Unauthenticated like any gateway webhook — the tenant comes from the path, not `X-Tenant-Id`, and the request is verified by the gateway's own signature instead of a bearer token. The body's shape is whatever `gateway` sends, not ours to define.
+
+ * @summary Payment gateway callback
+ */
+export const receivePaymentWebhookParams = zod.object({
+  gateway: zod
+    .string()
+    .describe(
+      'Which payment gateway this callback is from, e.g. \"stripe\", \"vnpay\".',
+    ),
+  tenantId: zod.string().uuid(),
+});
+
+export const receivePaymentWebhookBody = zod.record(
+  zod.string(),
+  zod.unknown(),
+);

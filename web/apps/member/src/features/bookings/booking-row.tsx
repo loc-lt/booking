@@ -5,7 +5,12 @@ import {
 	useCheckInBooking,
 } from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
-import { BookingCard, BookingTimeline, isCancelOpen } from '@booking-core/booking-ui';
+import {
+	BookingCard,
+	BookingTimeline,
+	isCancelOpen,
+	renderBookingActor,
+} from '@booking-core/booking-ui';
 import { Button, ConfirmationModal, Icon } from '@booking-core/ui';
 import { useState } from 'react';
 import { canSelfCheckIn } from './can-self-check-in';
@@ -114,7 +119,7 @@ export function BookingRow({
 			)}
 			{expanded && (
 				<div className='pl-4'>
-					<BookingTimeline history={booking.history} />
+					<BookingTimeline history={booking.history} renderActor={renderBookingActor(booking)} />
 				</div>
 			)}
 		</div>

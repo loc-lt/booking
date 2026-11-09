@@ -4,9 +4,13 @@ import type {
 	FieldError,
 	Resource,
 	ResourceType,
+	SetResourceMaintenanceRequest,
 	Site,
+	UpdateResourceRequest,
 	UpdateResourceTypeRequest,
 } from '../generated/models';
+import { currentOffsetFor, nowInSiteOffset } from '../timezone';
+import { uuidv7 } from '../uuid';
 
 /**
  * Transport-agnostic resource type/resource operations: the same demo "backend"
@@ -18,18 +22,56 @@ import type {
 export interface OperationResult<T> {
 	status: number;
 	body: T;
+	/** Extra response headers beyond `Content-Type` (e.g. `Idempotent-Replayed`). */
+	headers?: Record<string, string>;
+}
+
+/** The contract's `Limit`/`Cursor` parameters (components/parameters/Limit, Cursor): 1-100, default 50. */
+const DEFAULT_LIMIT = 50;
+const MAX_LIMIT = 100;
+
+/**
+ * Cursor pagination shared by every list operation (listResourceTypesOp,
+ * listResourcesOp, listBookingsOp, listRulesOp — docs/api.md's "Lists" row).
+ * The cursor scheme: `cursor` is just the offset into `items` already
+ * returned, stringified — opaque to the caller, stable for this mock's
+ * never-reordered-within-a-process lists. `items` must already be filtered
+ * and sorted before calling this.
+ */
+export function paginate<T>(
+	items: T[],
+	limit?: string | null,
+	cursor?: string | null,
+): { data: T[]; nextCursor: string | null } {
+	const offset = cursor ? Math.max(0, Number.parseInt(cursor, 10) || 0) : 0;
+	const parsedLimit = limit ? Number.parseInt(limit, 10) : DEFAULT_LIMIT;
+	const effectiveLimit = Math.min(
+		MAX_LIMIT,
+		Math.max(1, Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : DEFAULT_LIMIT),
+	);
+	const data = items.slice(offset, offset + effectiveLimit);
+	const nextOffset = offset + data.length;
+	return { data, nextCursor: nextOffset < items.length ? String(nextOffset) : null };
 }
 
 /** Shared with bookingsOperations.ts and rulesOperations.ts, which both need the same demo site. */
 export const DEMO_SITE_ID = '0193f4c2-8b4c-7d4f-9f3b-2a0c7d6e5f4b';
 /**
- * This site's real timezone offset — the single source every seed timestamp
- * below is written in, and what `getSiteOp` returns to the frontend, so the
- * console and member apps always agree on how to read/write a time instead
- * of each guessing (or hardcoding) a timezone of their own. Changing this to
- * e.g. "-05:00" is all a US-based deployment of this same demo would need.
+ * This site's IANA timezone — what `getSiteOp` returns to the frontend
+ * (`Site.timezone`), so the console and member apps always agree on how to
+ * read/write a time instead of each guessing (or hardcoding) one of their
+ * own, and daylight saving resolves correctly for zones that observe it.
  */
-export const DEMO_SITE_TIMEZONE_OFFSET = '+07:00';
+export const DEMO_SITE_TIMEZONE = 'Asia/Ho_Chi_Minh';
+/**
+ * This site's current UTC offset, derived from `DEMO_SITE_TIMEZONE` — the
+ * single source every seed timestamp below is written in. Vietnam has no
+ * daylight saving, so this is also always equal to `Site.currentOffset`;
+ * changing `DEMO_SITE_TIMEZONE` to a DST-observing zone is all a deployment
+ * elsewhere would need, though seed timestamps here would then need to vary
+ * by season too.
+ */
+export const DEMO_SITE_TIMEZONE_OFFSET = currentOffsetFor(DEMO_SITE_TIMEZONE);
 /** Exported (like TABLE_TYPE_ID/TABLE_A_ID above) so bookingsOperations.ts's dynamic-time seeded booking can reference Phone Booth 1 without a circular import. */
 export const PHONE_BOOTH_TYPE_ID = '0193f4c2-7a3b-7c3e-8e2a-1f9b6c5d4e3a';
 export const PHONE_BOOTH_1_ID = '0193f4c2-9c5d-7e5a-af4c-3b1d8e7f6a5c';
@@ -132,12 +174,10 @@ function seedResourceTypes(): ResourceType[] {
 				checkIn: { required: true, opensMinutesBefore: 15, noShowAfterMinutes: 15 },
 				cancellation: { allowedUntilMinutesBefore: 60 },
 			},
-			// Closed for the holiday that falls right after this demo's fixed
-			// date — pick 2026-12-25 in the date picker to see it in action.
-			availabilityConfig: {
-				slotMinutes: 30,
-				blackoutDates: [{ label: 'Christmas Day', startDate: '2026-12-25', endDate: '2026-12-25' }],
-			},
+			// The Dec 25 closure this demo's fixed date falls right after is now
+			// an AvailabilityException scoped to Meeting Room A, not a row here
+			// — see availabilityExceptionsOperations.ts's seed.
+			availabilityConfig: { slotMinutes: 30 },
 			createdAt: `2026-10-30T09:00:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 			updatedAt: `2026-10-30T09:00:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 		},
@@ -165,6 +205,24 @@ function seedResourceTypes(): ResourceType[] {
 				// A longer cancellation notice than the other types — a court
 				// held and dropped last-minute is harder to re-let than a desk.
 				cancellation: { allowedUntilMinutesBefore: 120 },
+				// The one seeded resource type with a payment policy (contracts/
+				// openapi.yaml's new payments module) — docs/demo-plan.md doesn't
+				// describe any seeded type as paid, so this picks the sports
+				// court: a pay-to-play court booking is the most natural "you pay
+				// upfront to hold the slot" story of the three seeded businesses,
+				// and (checked against bookingsOperations.test.ts) no existing
+				// test creates a booking against this type via createBookingOp, so
+				// this doesn't change any existing test's expectations.
+				payment: {
+					mode: 'upfront',
+					amountMinor: 50000,
+					per: 'booking',
+					holdMinutes: 15,
+					refundRules: [
+						{ minutesBefore: 1440, percent: 100 },
+						{ minutesBefore: 0, percent: 50 },
+					],
+				},
 			},
 			// Hour-long sessions with a turnaround gap to reset the court,
 			// exactly the AvailabilityConfig contract's own example.
@@ -182,6 +240,7 @@ function seedResources(): Resource[] {
 			resourceTypeId: PHONE_BOOTH_TYPE_ID,
 			siteId: DEMO_SITE_ID,
 			label: 'Phone Booth 1',
+			status: 'active',
 			customFieldValues: { has_phone_charger: true },
 			createdAt: `2026-10-28T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 			updatedAt: `2026-10-28T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
@@ -191,6 +250,7 @@ function seedResources(): Resource[] {
 			resourceTypeId: PHONE_BOOTH_TYPE_ID,
 			siteId: DEMO_SITE_ID,
 			label: 'Phone Booth 2',
+			status: 'active',
 			customFieldValues: { has_phone_charger: false },
 			createdAt: `2026-10-28T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 			updatedAt: `2026-10-28T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
@@ -200,6 +260,7 @@ function seedResources(): Resource[] {
 			resourceTypeId: PHONE_BOOTH_TYPE_ID,
 			siteId: DEMO_SITE_ID,
 			label: 'Phone Booth 3',
+			status: 'active',
 			customFieldValues: { has_phone_charger: true },
 			createdAt: `2026-10-28T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 			updatedAt: `2026-10-28T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
@@ -209,6 +270,7 @@ function seedResources(): Resource[] {
 			resourceTypeId: TABLE_TYPE_ID,
 			siteId: DEMO_SITE_ID,
 			label: 'Table A',
+			status: 'active',
 			customFieldValues: {},
 			createdAt: `2026-10-30T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 			updatedAt: `2026-10-30T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
@@ -218,6 +280,7 @@ function seedResources(): Resource[] {
 			resourceTypeId: TABLE_TYPE_ID,
 			siteId: DEMO_SITE_ID,
 			label: 'Table B',
+			status: 'active',
 			customFieldValues: {},
 			createdAt: `2026-10-30T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 			updatedAt: `2026-10-30T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
@@ -227,6 +290,7 @@ function seedResources(): Resource[] {
 			resourceTypeId: CONFERENCE_ROOM_TYPE_ID,
 			siteId: DEMO_SITE_ID,
 			label: 'Conference Room 1',
+			status: 'active',
 			customFieldValues: { primary_table: TABLE_A_ID },
 			createdAt: `2026-10-30T09:10:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 			updatedAt: `2026-10-30T09:10:00${DEMO_SITE_TIMEZONE_OFFSET}`,
@@ -236,6 +300,7 @@ function seedResources(): Resource[] {
 			resourceTypeId: CONFERENCE_ROOM_TYPE_ID,
 			siteId: DEMO_SITE_ID,
 			label: 'Conference Room 2',
+			status: 'active',
 			customFieldValues: { primary_table: TABLE_B_ID },
 			createdAt: `2026-10-30T09:10:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 			updatedAt: `2026-10-30T09:10:00${DEMO_SITE_TIMEZONE_OFFSET}`,
@@ -245,6 +310,7 @@ function seedResources(): Resource[] {
 			resourceTypeId: MEETING_ROOM_TYPE_ID,
 			siteId: DEMO_SITE_ID,
 			label: 'Meeting Room A',
+			status: 'active',
 			customFieldValues: {},
 			createdAt: `2026-10-30T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 			updatedAt: `2026-10-30T09:05:00${DEMO_SITE_TIMEZONE_OFFSET}`,
@@ -254,6 +320,7 @@ function seedResources(): Resource[] {
 			resourceTypeId: SPORTS_COURT_TYPE_ID,
 			siteId: DEMO_SITE_ID,
 			label: 'Court 1',
+			status: 'active',
 			customFieldValues: { surface: 'hard' },
 			createdAt: `2026-10-30T09:10:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 			updatedAt: `2026-10-30T09:10:00${DEMO_SITE_TIMEZONE_OFFSET}`,
@@ -263,6 +330,7 @@ function seedResources(): Resource[] {
 			resourceTypeId: SPORTS_COURT_TYPE_ID,
 			siteId: DEMO_SITE_ID,
 			label: 'Court 2',
+			status: 'active',
 			customFieldValues: { surface: 'clay' },
 			createdAt: `2026-10-30T09:10:00${DEMO_SITE_TIMEZONE_OFFSET}`,
 			updatedAt: `2026-10-30T09:10:00${DEMO_SITE_TIMEZONE_OFFSET}`,
@@ -271,7 +339,14 @@ function seedResources(): Resource[] {
 }
 
 function seedSites(): Site[] {
-	return [{ id: DEMO_SITE_ID, label: 'Demo site', timezoneOffset: DEMO_SITE_TIMEZONE_OFFSET }];
+	return [
+		{
+			id: DEMO_SITE_ID,
+			label: 'Demo site',
+			timezone: DEMO_SITE_TIMEZONE,
+			currentOffset: currentOffsetFor(DEMO_SITE_TIMEZONE),
+		},
+	];
 }
 
 let resourceTypes = seedResourceTypes();
@@ -323,8 +398,10 @@ function staleVersion(detail: string): OperationResult<unknown> {
 	};
 }
 
-export function listResourceTypesOp(): OperationResult<{ data: ResourceType[]; nextCursor: null }> {
-	return { status: 200, body: { data: resourceTypes, nextCursor: null } };
+export function listResourceTypesOp(
+	query: { limit?: string | null; cursor?: string | null } = {},
+): OperationResult<{ data: ResourceType[]; nextCursor: string | null }> {
+	return { status: 200, body: paginate(resourceTypes, query.limit, query.cursor) };
 }
 
 export function createResourceTypeOp(body: CreateResourceTypeRequest): OperationResult<unknown> {
@@ -334,9 +411,9 @@ export function createResourceTypeOp(body: CreateResourceTypeRequest): Operation
 		]);
 	}
 
-	const now = new Date().toISOString();
+	const now = nowInSiteOffset(DEMO_SITE_TIMEZONE_OFFSET);
 	const created: ResourceType = {
-		id: crypto.randomUUID(),
+		id: uuidv7(),
 		key: body.key,
 		label: body.label,
 		version: 1,
@@ -365,7 +442,7 @@ export function updateResourceTypeOp(
 		return staleVersion('Someone else changed this resource type since you loaded it.');
 	}
 
-	const now = new Date().toISOString();
+	const now = nowInSiteOffset(DEMO_SITE_TIMEZONE_OFFSET);
 	const updated: ResourceType = {
 		...found,
 		version: found.version + 1,
@@ -380,13 +457,15 @@ export function updateResourceTypeOp(
 export function listResourcesOp(query: {
 	resourceTypeId?: string | null;
 	siteId?: string | null;
-}): OperationResult<{ data: Resource[]; nextCursor: null }> {
+	limit?: string | null;
+	cursor?: string | null;
+}): OperationResult<{ data: Resource[]; nextCursor: string | null }> {
 	const filtered = resources.filter(
 		(resource) =>
 			(!query.resourceTypeId || resource.resourceTypeId === query.resourceTypeId) &&
 			(!query.siteId || resource.siteId === query.siteId),
 	);
-	return { status: 200, body: { data: filtered, nextCursor: null } };
+	return { status: 200, body: paginate(filtered, query.limit, query.cursor) };
 }
 
 export function createResourceOp(body: CreateResourceRequest): OperationResult<unknown> {
@@ -394,12 +473,13 @@ export function createResourceOp(body: CreateResourceRequest): OperationResult<u
 		return notFound('No resource type with that id.');
 	}
 
-	const now = new Date().toISOString();
+	const now = nowInSiteOffset(DEMO_SITE_TIMEZONE_OFFSET);
 	const created: Resource = {
-		id: crypto.randomUUID(),
+		id: uuidv7(),
 		resourceTypeId: body.resourceTypeId,
 		siteId: body.siteId,
 		label: body.label,
+		status: 'active',
 		customFieldValues: body.customFieldValues ?? {},
 		createdAt: now,
 		updatedAt: now,
@@ -411,6 +491,68 @@ export function createResourceOp(body: CreateResourceRequest): OperationResult<u
 export function getResourceOp(resourceId: string): OperationResult<unknown> {
 	const found = resources.find((resource) => resource.id === resourceId);
 	return found ? { status: 200, body: found } : notFound('No resource with that id.');
+}
+
+export function updateResourceOp(
+	resourceId: string,
+	body: UpdateResourceRequest,
+): OperationResult<unknown> {
+	const found = resources.find((resource) => resource.id === resourceId);
+	if (!found) return notFound('No resource with that id.');
+
+	const updated: Resource = {
+		...found,
+		label: body.label ?? found.label,
+		customFieldValues: body.customFieldValues ?? found.customFieldValues,
+		updatedAt: nowInSiteOffset(DEMO_SITE_TIMEZONE_OFFSET),
+	};
+	resources = resources.map((resource) => (resource.id === updated.id ? updated : resource));
+	return { status: 200, body: updated };
+}
+
+function invalidTransition(detail: string): OperationResult<unknown> {
+	return {
+		status: 409,
+		body: {
+			type: 'about:blank',
+			title: 'Invalid transition',
+			status: 409,
+			code: 'INVALID_TRANSITION',
+			detail,
+		},
+	};
+}
+
+function moveResourceStatus(resourceId: string, to: Resource['status']): OperationResult<unknown> {
+	const found = resources.find((resource) => resource.id === resourceId);
+	if (!found) return notFound('No resource with that id.');
+	if (found.status === to) {
+		return invalidTransition(`Resource is already ${to}.`);
+	}
+
+	const updated: Resource = {
+		...found,
+		status: to,
+		updatedAt: nowInSiteOffset(DEMO_SITE_TIMEZONE_OFFSET),
+	};
+	resources = resources.map((resource) => (resource.id === updated.id ? updated : resource));
+	return { status: 200, body: updated };
+}
+
+/** `SetResourceMaintenanceRequest`'s `reason` isn't stored on `Resource` — no field exists for it yet (see docs/drift-report.html D12/D16, which notes the BE schema has no maintenance-reason column either). */
+export function setResourceMaintenanceOp(
+	resourceId: string,
+	_body: SetResourceMaintenanceRequest,
+): OperationResult<unknown> {
+	return moveResourceStatus(resourceId, 'maintenance');
+}
+
+export function activateResourceOp(resourceId: string): OperationResult<unknown> {
+	return moveResourceStatus(resourceId, 'active');
+}
+
+export function deactivateResourceOp(resourceId: string): OperationResult<unknown> {
+	return moveResourceStatus(resourceId, 'inactive');
 }
 
 /** Plain lookup (not wrapped in an OperationResult) for other operations that need a resource's own type/site, e.g. when creating a booking. */

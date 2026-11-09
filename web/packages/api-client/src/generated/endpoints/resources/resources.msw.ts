@@ -11,6 +11,7 @@ import { faker } from "@faker-js/faker";
 import { HttpResponse, delay, http } from "msw";
 import type { RequestHandlerOptions } from "msw";
 
+import { ResourceStatus } from "../../models";
 import type { Resource, ResourceList } from "../../models";
 
 export const getListResourcesResponseMock = (
@@ -24,6 +25,7 @@ export const getListResourcesResponseMock = (
     resourceTypeId: faker.string.uuid(),
     siteId: faker.string.uuid(),
     label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    status: faker.helpers.arrayElement(Object.values(ResourceStatus)),
     customFieldValues: {},
     createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
     updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
@@ -40,6 +42,7 @@ export const getCreateResourceResponseMock = (): Resource => ({
   resourceTypeId: "0193f4c2-7a3b-7c3e-8e2a-1f9b6c5d4e3a",
   siteId: "0193f4c2-8b4c-7d4f-9f3b-2a0c7d6e5f4b",
   label: "Phone Booth 1",
+  status: "active",
   customFieldValues: { has_phone_charger: true },
   createdAt: "2026-10-28T09:05:00+07:00",
   updatedAt: "2026-10-28T09:05:00+07:00",
@@ -50,9 +53,66 @@ export const getGetResourceResponseMock = (): Resource => ({
   resourceTypeId: "0193f4c2-7a3b-7c3e-8e2a-1f9b6c5d4e3a",
   siteId: "0193f4c2-8b4c-7d4f-9f3b-2a0c7d6e5f4b",
   label: "Phone Booth 1",
+  status: "active",
   customFieldValues: { has_phone_charger: true },
   createdAt: "2026-10-28T09:05:00+07:00",
   updatedAt: "2026-10-28T09:05:00+07:00",
+});
+
+export const getUpdateResourceResponseMock = (
+  overrideResponse: Partial<Resource> = {},
+): Resource => ({
+  id: faker.string.uuid(),
+  resourceTypeId: faker.string.uuid(),
+  siteId: faker.string.uuid(),
+  label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  status: faker.helpers.arrayElement(Object.values(ResourceStatus)),
+  customFieldValues: {},
+  createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  ...overrideResponse,
+});
+
+export const getSetResourceMaintenanceResponseMock = (
+  overrideResponse: Partial<Resource> = {},
+): Resource => ({
+  id: faker.string.uuid(),
+  resourceTypeId: faker.string.uuid(),
+  siteId: faker.string.uuid(),
+  label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  status: faker.helpers.arrayElement(Object.values(ResourceStatus)),
+  customFieldValues: {},
+  createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  ...overrideResponse,
+});
+
+export const getActivateResourceResponseMock = (
+  overrideResponse: Partial<Resource> = {},
+): Resource => ({
+  id: faker.string.uuid(),
+  resourceTypeId: faker.string.uuid(),
+  siteId: faker.string.uuid(),
+  label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  status: faker.helpers.arrayElement(Object.values(ResourceStatus)),
+  customFieldValues: {},
+  createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  ...overrideResponse,
+});
+
+export const getDeactivateResourceResponseMock = (
+  overrideResponse: Partial<Resource> = {},
+): Resource => ({
+  id: faker.string.uuid(),
+  resourceTypeId: faker.string.uuid(),
+  siteId: faker.string.uuid(),
+  label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  status: faker.helpers.arrayElement(Object.values(ResourceStatus)),
+  customFieldValues: {},
+  createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  ...overrideResponse,
 });
 
 export const getListResourcesMockHandler = (
@@ -138,8 +198,124 @@ export const getGetResourceMockHandler = (
     options,
   );
 };
+
+export const getUpdateResourceMockHandler = (
+  overrideResponse?:
+    | Resource
+    | ((
+        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+      ) => Promise<Resource> | Resource),
+  options?: RequestHandlerOptions,
+) => {
+  return http.patch(
+    "*/resources/:resourceId",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getUpdateResourceResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getSetResourceMaintenanceMockHandler = (
+  overrideResponse?:
+    | Resource
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<Resource> | Resource),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/resources/:resourceId/maintenance",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getSetResourceMaintenanceResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getActivateResourceMockHandler = (
+  overrideResponse?:
+    | Resource
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<Resource> | Resource),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/resources/:resourceId/activate",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getActivateResourceResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getDeactivateResourceMockHandler = (
+  overrideResponse?:
+    | Resource
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<Resource> | Resource),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/resources/:resourceId/deactivate",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getDeactivateResourceResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
 export const getResourcesMock = () => [
   getListResourcesMockHandler(),
   getCreateResourceMockHandler(),
   getGetResourceMockHandler(),
+  getUpdateResourceMockHandler(),
+  getSetResourceMaintenanceMockHandler(),
+  getActivateResourceMockHandler(),
+  getDeactivateResourceMockHandler(),
 ];

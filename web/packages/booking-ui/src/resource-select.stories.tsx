@@ -12,6 +12,7 @@ function makeResource(id: string, label: string): Resource {
 		resourceTypeId: RESOURCE_TYPE_ID,
 		siteId: SITE_ID,
 		label,
+		status: 'active',
 		customFieldValues: {},
 		createdAt: '2026-12-01T00:00:00+07:00',
 		updatedAt: '2026-12-01T00:00:00+07:00',

@@ -14,7 +14,8 @@ import type { Site } from "../../models";
 export const getGetSiteResponseMock = (): Site => ({
   id: "0193f4c2-8b4c-7d4f-9f3b-2a0c7d6e5f4b",
   label: "Demo site",
-  timezoneOffset: "+07:00",
+  timezone: "Asia/Ho_Chi_Minh",
+  currentOffset: "+07:00",
 });
 
 export const getGetSiteMockHandler = (

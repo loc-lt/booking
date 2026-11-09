@@ -7,6 +7,7 @@
  * OpenAPI spec version: 1
  */
 import type { Uuid } from "./uuid";
+import type { ResourceStatus } from "./resourceStatus";
 import type { ResourceCustomFieldValues } from "./resourceCustomFieldValues";
 
 export interface Resource {
@@ -14,6 +15,7 @@ export interface Resource {
   resourceTypeId: Uuid;
   siteId: Uuid;
   label: string;
+  status: ResourceStatus;
   /** Keyed by the resource type's field keys. */
   customFieldValues: ResourceCustomFieldValues;
   createdAt: string;

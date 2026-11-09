@@ -6,26 +6,34 @@
 
  * OpenAPI spec version: 1
  */
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
+  MutationFunction,
   QueryFunction,
   QueryKey,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult,
 } from "@tanstack/react-query";
 
 import type {
+  AvailabilityExceptionList,
   AvailabilityResponse,
+  CreateAvailabilityExceptionRequest,
+  CreateAvailabilityExceptionResponse,
   ForbiddenResponse,
+  ListAvailabilityExceptionsParams,
   NotFoundResponse,
   SearchAvailabilityParams,
   UnauthenticatedResponse,
+  ValidationFailedResponse,
 } from "../../models";
 
 import { apiFetch } from "../../../client";
 
 /**
- * Returns the day's slots for a resource type at a site, each with the resources still free for it. Applies hours, blackouts, slot size and buffers from the resource type's configuration.
+ * Returns the day's slots for a resource type at a site, each with the resources still free for it. Applies slot size and buffers from the resource type's configuration, and any `block`/`open` `AvailabilityException` covering the day.
 
  * @summary Search free slots
  */
@@ -111,3 +119,272 @@ export function useSearchAvailability<
 
   return query;
 }
+
+/**
+ * Lists availability exceptions, newest first, optionally filtered to one site or one resource.
+ * @summary List blocks and extra openings
+ */
+export const listAvailabilityExceptions = (
+  params?: ListAvailabilityExceptionsParams,
+  signal?: AbortSignal,
+) => {
+  return apiFetch<AvailabilityExceptionList>({
+    url: `/availability-exceptions`,
+    method: "GET",
+    params,
+    signal,
+  });
+};
+
+export const getListAvailabilityExceptionsQueryKey = (
+  params?: ListAvailabilityExceptionsParams,
+) => {
+  return [`/availability-exceptions`, ...(params ? [params] : [])] as const;
+};
+
+export const getListAvailabilityExceptionsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listAvailabilityExceptions>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse,
+>(
+  params?: ListAvailabilityExceptionsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listAvailabilityExceptions>>,
+      TError,
+      TData
+    >;
+  },
+) => {
+  const { query: queryOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListAvailabilityExceptionsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listAvailabilityExceptions>>
+  > = ({ signal }) => listAvailabilityExceptions(params, signal);
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listAvailabilityExceptions>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListAvailabilityExceptionsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listAvailabilityExceptions>>
+>;
+export type ListAvailabilityExceptionsQueryError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse;
+
+/**
+ * @summary List blocks and extra openings
+ */
+
+export function useListAvailabilityExceptions<
+  TData = Awaited<ReturnType<typeof listAvailabilityExceptions>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse,
+>(
+  params?: ListAvailabilityExceptionsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listAvailabilityExceptions>>,
+      TError,
+      TData
+    >;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListAvailabilityExceptionsQueryOptions(
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  query.queryKey = queryOptions.queryKey;
+
+  return query;
+}
+
+/**
+ * Creates a block or extra-opening exception for a site or a single resource. A `block` reports every booking it overlaps, so an admin decides what to do with each — creating the exception never cancels a booking on its own.
+
+ * @summary Block time or open extra time
+ */
+export const createAvailabilityException = (
+  createAvailabilityExceptionRequest: CreateAvailabilityExceptionRequest,
+  signal?: AbortSignal,
+) => {
+  return apiFetch<CreateAvailabilityExceptionResponse>({
+    url: `/availability-exceptions`,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    data: createAvailabilityExceptionRequest,
+    signal,
+  });
+};
+
+export const getCreateAvailabilityExceptionMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createAvailabilityException>>,
+    TError,
+    { data: CreateAvailabilityExceptionRequest },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createAvailabilityException>>,
+  TError,
+  { data: CreateAvailabilityExceptionRequest },
+  TContext
+> => {
+  const mutationKey = ["createAvailabilityException"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createAvailabilityException>>,
+    { data: CreateAvailabilityExceptionRequest }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createAvailabilityException(data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateAvailabilityExceptionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createAvailabilityException>>
+>;
+export type CreateAvailabilityExceptionMutationBody =
+  CreateAvailabilityExceptionRequest;
+export type CreateAvailabilityExceptionMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary Block time or open extra time
+ */
+export const useCreateAvailabilityException = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createAvailabilityException>>,
+    TError,
+    { data: CreateAvailabilityExceptionRequest },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createAvailabilityException>>,
+  TError,
+  { data: CreateAvailabilityExceptionRequest },
+  TContext
+> => {
+  const mutationOptions =
+    getCreateAvailabilityExceptionMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * Removes a block or extra opening. Never retroactively changes a booking made (or denied) while it was in effect.
+ * @summary Remove one
+ */
+export const deleteAvailabilityException = (exceptionId: string) => {
+  return apiFetch<void>({
+    url: `/availability-exceptions/${exceptionId}`,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteAvailabilityExceptionMutationOptions = <
+  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteAvailabilityException>>,
+    TError,
+    { exceptionId: string },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteAvailabilityException>>,
+  TError,
+  { exceptionId: string },
+  TContext
+> => {
+  const mutationKey = ["deleteAvailabilityException"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteAvailabilityException>>,
+    { exceptionId: string }
+  > = (props) => {
+    const { exceptionId } = props ?? {};
+
+    return deleteAvailabilityException(exceptionId);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteAvailabilityExceptionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteAvailabilityException>>
+>;
+
+export type DeleteAvailabilityExceptionMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse;
+
+/**
+ * @summary Remove one
+ */
+export const useDeleteAvailabilityException = <
+  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteAvailabilityException>>,
+    TError,
+    { exceptionId: string },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteAvailabilityException>>,
+  TError,
+  { exceptionId: string },
+  TContext
+> => {
+  const mutationOptions =
+    getDeleteAvailabilityExceptionMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
