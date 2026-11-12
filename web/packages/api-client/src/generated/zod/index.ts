@@ -213,11 +213,11 @@ export const listResourceTypesResponse = zod.object({
             })
             .optional()
             .describe(
-              "Absent means free (no payment hook runs) — the December demo default. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (card saved at submit, charged on completion).\n",
+              "Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (card saved at submit, charged on completion).\n",
             ),
         })
         .describe(
-          "The resource type's booking policies. Example: docs\/examples\/flow-config.json. `payment` is absent for a free resource type (the December demo default) — see docs\/domain\/booking.md.\n",
+          "The resource type's booking policies. Example: docs\/examples\/flow-config.json. `payment` is absent for a free resource type (today's default) — see docs\/domain\/booking.md.\n",
         ),
       availabilityConfig: zod
         .object({
@@ -428,11 +428,11 @@ export const createResourceTypeBody = zod.object({
         })
         .optional()
         .describe(
-          "Absent means free (no payment hook runs) — the December demo default. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (card saved at submit, charged on completion).\n",
+          "Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (card saved at submit, charged on completion).\n",
         ),
     })
     .describe(
-      "The resource type's booking policies. Example: docs\/examples\/flow-config.json. `payment` is absent for a free resource type (the December demo default) — see docs\/domain\/booking.md.\n",
+      "The resource type's booking policies. Example: docs\/examples\/flow-config.json. `payment` is absent for a free resource type (today's default) — see docs\/domain\/booking.md.\n",
     ),
   availabilityConfig: zod
     .object({
@@ -641,11 +641,11 @@ export const getResourceTypeResponse = zod.object({
         })
         .optional()
         .describe(
-          "Absent means free (no payment hook runs) — the December demo default. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (card saved at submit, charged on completion).\n",
+          "Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (card saved at submit, charged on completion).\n",
         ),
     })
     .describe(
-      "The resource type's booking policies. Example: docs\/examples\/flow-config.json. `payment` is absent for a free resource type (the December demo default) — see docs\/domain\/booking.md.\n",
+      "The resource type's booking policies. Example: docs\/examples\/flow-config.json. `payment` is absent for a free resource type (today's default) — see docs\/domain\/booking.md.\n",
     ),
   availabilityConfig: zod
     .object({
@@ -775,11 +775,11 @@ export const updateResourceTypeBody = zod.object({
         })
         .optional()
         .describe(
-          "Absent means free (no payment hook runs) — the December demo default. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (card saved at submit, charged on completion).\n",
+          "Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (card saved at submit, charged on completion).\n",
         ),
     })
     .describe(
-      "The resource type's booking policies. Example: docs\/examples\/flow-config.json. `payment` is absent for a free resource type (the December demo default) — see docs\/domain\/booking.md.\n",
+      "The resource type's booking policies. Example: docs\/examples\/flow-config.json. `payment` is absent for a free resource type (today's default) — see docs\/domain\/booking.md.\n",
     ),
   availabilityConfig: zod
     .object({
@@ -971,11 +971,11 @@ export const updateResourceTypeResponse = zod.object({
         })
         .optional()
         .describe(
-          "Absent means free (no payment hook runs) — the December demo default. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (card saved at submit, charged on completion).\n",
+          "Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (card saved at submit, charged on completion).\n",
         ),
     })
     .describe(
-      "The resource type's booking policies. Example: docs\/examples\/flow-config.json. `payment` is absent for a free resource type (the December demo default) — see docs\/domain\/booking.md.\n",
+      "The resource type's booking policies. Example: docs\/examples\/flow-config.json. `payment` is absent for a free resource type (today's default) — see docs\/domain\/booking.md.\n",
     ),
   availabilityConfig: zod
     .object({

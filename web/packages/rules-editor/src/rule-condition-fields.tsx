@@ -309,8 +309,8 @@ function ClauseRow({
 /**
  * Builds a rule's condition as an AND of clauses over the fixed evaluation
  * context (docs/domain/rules.md). Not the general visual rule builder
- * planned for after December — a small, fixed set of clause types this
- * console both authors and can read back.
+ * planned for later — a small, fixed set of clause types this console
+ * both authors and can read back.
  */
 export function RuleConditionFields({
 	value,

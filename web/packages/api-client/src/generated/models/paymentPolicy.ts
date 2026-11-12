@@ -11,7 +11,7 @@ import type { PaymentPolicyPer } from "./paymentPolicyPer";
 import type { RefundRule } from "./refundRule";
 
 /**
- * Absent means free (no payment hook runs) — the December demo default. Four timings (docs/domain/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (card saved at submit, charged on completion).
+ * Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs/domain/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (card saved at submit, charged on completion).
 
  */
 export interface PaymentPolicy {

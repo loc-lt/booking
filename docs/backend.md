@@ -95,13 +95,13 @@ No hard deletes of business rows — status changes instead (e.g. `ARCHIVED`, `D
 - **Roles per tenant:** `owner`, `admin`, `staff`, `member`, `guest`; optionally scoped to a site.
 - **Guest (no-account) booking:** `POST /auth/guest` issues a short-lived JWT (minimal claims, no password) for a person who books without registering, the same way login does for a registered sign-in. The core maps it to a core user on first sight exactly as any other token, tagged with the `guest` role. The core never has an unauthenticated path; "no account" gets its own token-issuing endpoint, not a relaxed auth requirement. `/auth/*` endpoints themselves don't need `X-Tenant-Id` — there's no tenant to check membership against yet.
 - **Behind an adapter:** token issuance and verification sit behind one `AuthAdapter` class, so this stays swappable rather than becoming the architecture — see docs/decisions.md if that's ever revisited.
-- **Service tokens** for product backends (after December) are JWTs with a `scope` claim.
+- **Service tokens** for product backends are JWTs with a `scope` claim.
 
 ## Engine
 
 ### `transition()`
 
-Looks up the move in the lifecycle table ([domain/booking.md](domain/booking.md)) and raises `INVALID_TRANSITION` if it's not allowed. Then it runs the hooks for the target status (rules, payment, check-in window), which may deny with reasons. Finally it updates the status, writes a `booking_events` row and adds the event to the outbox, all in the request's transaction. The payment hook has one implementation for December: `NoPayment`.
+Looks up the move in the lifecycle table ([domain/booking.md](domain/booking.md)) and raises `INVALID_TRANSITION` if it's not allowed. Then it runs the hooks for the target status (rules, payment, check-in window), which may deny with reasons. Finally it updates the status, writes a `booking_events` row and adds the event to the outbox, all in the request's transaction. The payment hook currently has one implementation, `NoPayment`; the rest ([domain/booking.md](domain/booking.md)) are still to be built.
 
 ### Rules
 

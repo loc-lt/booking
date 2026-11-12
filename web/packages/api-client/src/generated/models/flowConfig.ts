@@ -12,7 +12,7 @@ import type { CancellationPolicy } from "./cancellationPolicy";
 import type { PaymentPolicy } from "./paymentPolicy";
 
 /**
- * The resource type's booking policies. Example: docs/examples/flow-config.json. `payment` is absent for a free resource type (the December demo default) — see docs/domain/booking.md.
+ * The resource type's booking policies. Example: docs/examples/flow-config.json. `payment` is absent for a free resource type (today's default) — see docs/domain/booking.md.
 
  */
 export interface FlowConfig {

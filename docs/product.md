@@ -7,7 +7,7 @@ We build one **booking core** and sell **products** on top of it as subscription
 | Product | Buyer | When |
 | --- | --- | --- |
 | Booking core | Our own product teams; partners via API later | First, in this repo |
-| Co-working booking | Co-working operators | First product, after the December demo, in its own repo |
+| Co-working booking | Co-working operators | First product, once the core is proven, in its own repo |
 | Workplace / building management | Facilities and HR teams, building owners | Second product |
 | Other verticals (clinics, sports courts, venues, equipment) | Various | Only after two products work |
 
