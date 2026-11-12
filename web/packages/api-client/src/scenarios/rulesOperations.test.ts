@@ -263,8 +263,8 @@ describe('rule CRUD', () => {
 	it('lists rules filtered by consequence and scope', () => {
 		// Seeded rules already include: "No early bookings" (deny, scoped to
 		// MEETING_ROOM_TYPE_ID), one tenant-wide require_approval preset, and
-		// two more tenant/sports-court-scoped deny presets (docs/demo-plan.md
-		// step 4's rule-preset work) — three deny, one require_approval.
+		// two more tenant/sports-court-scoped deny presets — three deny, one
+		// require_approval.
 		addRule({ consequence: 'deny', scope: { resourceTypeId: MEETING_ROOM_TYPE_ID } });
 		addRule({ consequence: 'require_approval', scope: {} });
 		expect(listRulesOp({ consequence: 'deny' }).body.data).toHaveLength(4);

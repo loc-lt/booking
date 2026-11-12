@@ -42,13 +42,12 @@ jsonLogic.add_operation('activeBookingsCountInWindow', (starts: unknown, windowD
 
 const NO_EARLY_BOOKINGS_RULE_ID = '0193f4c8-6bb2-7dbe-9e80-8a6c3d2e1f0a';
 /**
- * Demo preset (docs/demo-plan.md step 4's "over 4h needs approval" half) —
- * seeded disabled so that step is "enable this rule" instead of building it
- * from the form live. Tenant-wide scope (no resourceTypeId) so it applies no
- * matter which resource type step 1's live "create a space" moment produces
- * that day. Deliberately doesn't also preset "guests max 2h" — that half is
- * step 6's AI-moment content (typed as one plain-language sentence); seeding
- * it here would create a duplicate once the AI assistant publishes it live.
+ * Seeded "bookings over 4h need approval" preset, disabled by default so an
+ * admin enables it rather than building it from the form. Tenant-wide scope
+ * (no resourceTypeId) so it applies no matter which resource type exists.
+ * Deliberately doesn't also preset "guests max 2h" — that one is generated
+ * through the AI rule assistant instead; seeding it here would create a
+ * duplicate once the assistant publishes it.
  */
 const OVER_4H_NEEDS_APPROVAL_RULE_ID = '0193f4c8-8dd4-7fda-ba02-ac8e5f4a3b2c';
 /**
@@ -225,9 +224,8 @@ export function listAllRules(): Rule[] {
  *
  * `resource` and `time` are documented as part of this context but have no
  * agreed shape yet — no clause type in condition.ts targets either one, so
- * there's nothing to implement against without guessing (see
- * docs/drift-report.html I11). Flagged for discussion rather than invented
- * here.
+ * there's nothing to implement against without guessing. Flagged for
+ * discussion rather than invented here.
  */
 export interface RuleEvalInput {
 	booking: {

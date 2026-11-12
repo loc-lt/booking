@@ -13,7 +13,7 @@ Every request runs through the same seven steps, in this order:
 | 3. Eligibility rules | May this person book this resource? | Who may book what | No |
 | 4. Limit rules | Duration, advance window, quotas | Limits | No |
 | 5. Approval rules | Instant or needs approval? | Approval conditions | No |
-| 6. Price | What it costs (after December) | Price plans, credits | No |
+| 6. Price | What it costs | Price plans, credits | No |
 | 7. Save and start the lifecycle | Create the booking, run the submit transition, emit the event | — | **Yes** |
 
 - **The order is how the engine evaluates, not how admins configure.** Admins edit each section independently, in any order.
@@ -44,7 +44,7 @@ Nine fixed statuses. Tenants never add statuses; their policies switch optional 
 
 | From | Move | To | Triggered by | What runs |
 | --- | --- | --- | --- | --- |
-| submitted | `require_payment` | awaiting_payment | Payment policy | Payment hold or charge |
+| submitted | `require_payment` | awaiting_payment | Payment policy, or a matching `require_payment` rule | Payment hold or charge |
 | submitted, awaiting_payment | `require_approval`, `paid` | pending_approval | Approval rules | Approver notified |
 | submitted, awaiting_payment, pending_approval | `confirm`, `paid`, `approve` | confirmed | System or approver | Confirmation, calendar update |
 | awaiting_payment | `payment_failed`, timeout | expired | Payment provider or timer | Slot released |
@@ -75,6 +75,8 @@ The payment policy says **which transition takes the money** — `flowConfig.pay
 | Pay after approval | `confirm` | Approved → awaiting payment → confirmed once paid |
 | Pay after use | `complete` | Card saved at submit, charged for actual usage on completion |
 | Monthly invoice | `none` + invoice | Each completed booking adds a line to the month's invoice |
-| Free (December demo) | `none` | The payment hook does nothing |
+| Free | `none` | The payment hook does nothing |
 
-A new payment timing is a new `mode` option, never a change to the pipeline or the lifecycle. `upfront`'s own capture-on-approve/release-on-reject isn't wired in the mock yet — `confirm`'s awaiting-payment gate and `complete`'s charge-on-completion are.
+A new payment timing is a new `mode` option, never a change to the pipeline or the lifecycle.
+
+A `require_payment` rule ([rules.md](rules.md)) sits alongside the policy, not instead of it: it can push a booking that the policy wouldn't otherwise gate into `awaiting_payment`, the same way a `require_approval` rule can add approval on top of a policy that doesn't ask for it. It never skips a payment the policy already takes earlier (e.g. `upfront`'s hold at submit).

@@ -22,12 +22,12 @@ const TEST_PROMPTS = [
 ];
 
 /**
- * The demo's "AI moment" (docs/demo-plan.md step 6): plain language → a
- * structured rule draft. This is a mocked heuristic, not a real model call —
- * deterministic and offline, same as the rest of this app's mocks. Either
- * way, the result is only ever a draft: nothing is created until the admin
- * reviews it, optionally checks its impact, and presses Create rule
- * themselves (docs/domain/rules.md: "The model never publishes").
+ * Plain language → a structured rule draft. This is a mocked heuristic, not
+ * a real model call — deterministic and offline, same as the rest of this
+ * app's mocks. Either way, the result is only ever a draft: nothing is
+ * created until the admin reviews it, optionally checks its impact, and
+ * presses Create rule themselves (docs/domain/rules.md: "The model never
+ * publishes").
  */
 export function AiRuleAssistant({ onGenerate }: { onGenerate: (draft: ParsedRuleDraft) => void }) {
 	const [text, setText] = useState('');

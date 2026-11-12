@@ -1,9 +1,9 @@
 /**
  * Computes a site's current UTC offset from its IANA timezone. Used for
- * `Site.currentOffset` (see docs/domain/configuration.md's Time row and the
- * drift-report D7 fix: a fixed offset can't survive daylight saving, so the
- * contract stores a zone, not an offset, and this recomputes the display
- * value on every read instead of storing it alongside the zone.
+ * `Site.currentOffset` (see docs/api.md's Time row): a fixed offset can't
+ * survive daylight saving, so the contract stores a zone, not an offset, and
+ * this recomputes the display value on every read instead of storing it
+ * alongside the zone.
  */
 export function currentOffsetFor(timezone: string, at: Date = new Date()): string {
 	const part = new Intl.DateTimeFormat('en-US', {

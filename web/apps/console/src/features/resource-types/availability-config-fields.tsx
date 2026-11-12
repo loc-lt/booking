@@ -16,8 +16,7 @@ export const DEFAULT_AVAILABILITY_CONFIG: AvailabilityConfig = {
  * they're now `AvailabilityException`s, scoped to a site or a single
  * resource rather than a whole resource type, with their own CRUD endpoints
  * (`/availability-exceptions`). There's no console screen for managing them
- * yet — see docs/drift-report.html's D8 finding; it needs its own screen,
- * not a corner of this form.
+ * yet; it needs its own screen, not a corner of this form.
  */
 export function AvailabilityConfigFields({
 	value,

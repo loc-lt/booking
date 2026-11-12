@@ -1,6 +1,6 @@
 # Analytics and tracking
 
-We build product and UX analytics first, to answer the boss's questions: how many people use our products, how long they stay, whether they like it, and what blocks them. Customer-facing space analytics (utilisation, occupancy, no-shows) comes later, from the same events.
+We build product and UX analytics first, to answer: how many people use our products, how long they stay, whether they like it, and what blocks them. Customer-facing space analytics (utilisation, occupancy, no-shows) comes later, from the same events.
 
 ## What we measure
 

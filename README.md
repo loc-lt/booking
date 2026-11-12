@@ -6,7 +6,6 @@ One merged, read-top-to-bottom copy of everything under [`docs/`](docs/), for an
 
 - **Concept & business**
   - [Product](#product)
-  - [December demo plan](#december-demo-plan)
   - [Glossary](#glossary)
 - **Architecture**
   - [Architecture](#architecture)
@@ -78,75 +77,6 @@ A request outside these axes is a new option on an existing axis or an extension
 
 ---
 
-<!-- source: docs/demo-plan.md -->
-
-## December demo plan
-
-On **Tuesday, Dec 15, 2026**, we show the boss one thing: **a customer reshapes the booking system without us touching code.** Every task proves that or supports it; anything else waits until after December.
-
-The demo runs on the reference apps. Its strongest moment: three seeded businesses (a co-working space, a company office and a sports court) running on the same core with configuration alone.
-
-### Demo story (about six minutes)
-
-| # | Step | What the boss sees | Time |
-| --- | --- | --- | --- |
-| 1 | Set up a space | Admin creates a "Phone booth" type with a custom field and three booths, no deploy | 1 min |
-| 2 | Book it | Member searches, books, gets a confirmation | 1 min |
-| 3 | Walk the lifecycle | Check in, complete; cancel another; a third becomes a no-show; the booking timeline | 1.5 min |
-| 4 | Change rules live | "Guests max 2 h; over 4 h needs approval" blocks the next booking, with the reason | 1.5 min |
-| 5 | Change the flow live | Meeting rooms switch from instant to approval; admin approves | 30 s |
-| 6 | AI moment | Plain-language rule → structured rule → impact check → publish | 30 s |
-| 7 | Proof it holds | Two browsers book the same desk at the same second; one wins | 30 s |
-
-### Scope
-
-| In the demo | After December |
-| --- | --- |
-| Two seeded tenants; admin and member roles | Self-signup, plans, entitlements |
-| Sites, resource types with custom fields, resources | Floor plans, deeper hierarchies |
-| Availability: hours, blackouts, slot size, buffers | Recurring bookings, country holidays |
-| Full lifecycle; the payment hook does nothing | Payments |
-| 5–6 rule types with "explain why" | Visual rule builder |
-| Flow config per resource type | — |
-| Email notifications | SMS, push, editable templates |
-| Plain-language → rule | Booking assistant chat |
-| Product tracking in every screen | Customer space-analytics dashboard |
-
-### Team
-
-| Role | People | Owns |
-| --- | --- | --- |
-| Lead | 1 | Reviews and decisions only, no product code: approves doc and decision-log changes; reviews `core/`, `web/packages/` and `contracts/`; sets sprint priorities and cuts; owns the demo script and communication with the boss |
-| Frontend | 1 | Shared packages, `web/apps/console` and `web/apps/member`, the API contract, mocks, the tracking plan; DevOps with Backend |
-| Backend | 3 | Core modules, worker, database and migrations, seeds; DevOps with Frontend |
-| AI | 1 | Rule engine with "explain why"; plain-language → rule |
-
-Frontend and Backend engineers split work by feature each sprint rather than owning fixed areas.
-
-### Timeline
-
-| Sprint | Dates | Build | Done when |
-| --- | --- | --- | --- |
-| Setup | Oct 21–23 | Decisions, repo, pipeline skeleton | Docs agreed |
-| 1 · Foundations | Oct 26–Nov 6 | Apps on mocks, schema, tenancy, resource types | A new resource type shows up for members |
-| 2 · Lifecycle | Nov 9–20 | Lifecycle, booking screens, timeline, approvals; first mocks swapped for real | Full lifecycle works; checkpoint demo Nov 20 |
-| 3 · Rules + AI | Nov 23–Dec 4 | Rules, flow config, emails, plain-language rules | All seven steps run end to end |
-| 4 · Polish | Dec 7–11 | Bugs, concurrency demo, rehearsals | Freeze Dec 10; backup video recorded |
-| Demo | Dec 15 | Live on the demo server | — |
-
-### Cut order if we slip
-
-1. Email notifications → show the booking timeline instead.
-2. AI plain-language rules → rules edited as a form.
-3. Quota rule → keep duration, window, approval.
-4. Approval timeout → manual approve and reject only.
-5. Custom fields → fixed fields only.
-
-**Never cut:** the lifecycle, rules with "explain why", the flow config switch, double-booking protection.
-
-
----
-
 <!-- source: docs/glossary.md -->
 
 ## Glossary
@@ -213,7 +143,7 @@ Each module owns its data and talks to others only through its public service.
 | Availability | Hours, blackouts, slot size, buffers, free/busy search |
 | Booking | Bookings, the lifecycle, booking history |
 | Rules | Rule definitions, evaluation, decision traces |
-| Pricing | Price plans, rates, credits (stub until after December) |
+| Pricing | Price plans, rates, credits |
 | Configuration | Versioned settings, field definitions, presets |
 | Notifications | Templates per event and channel (email first) |
 | Events | Outbox, delivery; later webhooks and automations |
@@ -271,7 +201,7 @@ On the frontend, a product installs the `@booking-core/*` packages from our GitL
 
 Packages follow semantic versioning with a changelog. Breaking changes only come in a major version; each `api-client` version states which core API version it needs.
 
-**Before the first product starts** (after December), the core needs: webhook delivery to outside subscribers with signatures and retries, service tokens with scopes, a stable `/api/v1`, and published packages and images.
+**Before the first product starts**, the core needs: webhook delivery to outside subscribers with signatures and retries, service tokens with scopes, a stable `/api/v1`, and published packages and images.
 
 
 ---
@@ -329,7 +259,7 @@ Every request runs through the same seven steps, in this order:
 | 3. Eligibility rules | May this person book this resource? | Who may book what | No |
 | 4. Limit rules | Duration, advance window, quotas | Limits | No |
 | 5. Approval rules | Instant or needs approval? | Approval conditions | No |
-| 6. Price | What it costs (after December) | Price plans, credits | No |
+| 6. Price | What it costs | Price plans, credits | No |
 | 7. Save and start the lifecycle | Create the booking, run the submit transition, emit the event | — | **Yes** |
 
 - **The order is how the engine evaluates, not how admins configure.** Admins edit each section independently, in any order.
@@ -360,7 +290,7 @@ Nine fixed statuses. Tenants never add statuses; their policies switch optional 
 
 | From | Move | To | Triggered by | What runs |
 | --- | --- | --- | --- | --- |
-| submitted | `require_payment` | awaiting_payment | Payment policy | Payment hold or charge |
+| submitted | `require_payment` | awaiting_payment | Payment policy, or a matching `require_payment` rule | Payment hold or charge |
 | submitted, awaiting_payment | `require_approval`, `paid` | pending_approval | Approval rules | Approver notified |
 | submitted, awaiting_payment, pending_approval | `confirm`, `paid`, `approve` | confirmed | System or approver | Confirmation, calendar update |
 | awaiting_payment | `payment_failed`, timeout | expired | Payment provider or timer | Slot released |
@@ -391,9 +321,11 @@ The payment policy says **which transition takes the money** — `flowConfig.pay
 | Pay after approval | `confirm` | Approved → awaiting payment → confirmed once paid |
 | Pay after use | `complete` | Card saved at submit, charged for actual usage on completion |
 | Monthly invoice | `none` + invoice | Each completed booking adds a line to the month's invoice |
-| Free (December demo) | `none` | The payment hook does nothing |
+| Free | `none` | The payment hook does nothing |
 
-A new payment timing is a new `mode` option, never a change to the pipeline or the lifecycle. `upfront`'s own capture-on-approve/release-on-reject isn't wired in the mock yet — `confirm`'s awaiting-payment gate and `complete`'s charge-on-completion are.
+A new payment timing is a new `mode` option, never a change to the pipeline or the lifecycle.
+
+A `require_payment` rule ([rules.md](#rules)) sits alongside the policy, not instead of it: it can push a booking that the policy wouldn't otherwise gate into `awaiting_payment`, the same way a `require_approval` rule can add approval on top of a policy that doesn't ask for it. It never skips a payment the policy already takes earlier (e.g. `upfront`'s hold at submit).
 
 
 ---
@@ -408,18 +340,18 @@ A rule is **scope + condition + consequence + priority**: what the condition com
 | --- | --- |
 | Scope | Tenant, site, resource type or resource |
 | Condition (`when`) | JSONLogic over a fixed context: `booking`, `resource`, `user`, `user.roles`, `time`, `usage` |
-| Consequence | `deny` or `require_approval` — what happens when the condition matches (`pricing` may be added later) |
+| Consequence | `deny`, `require_approval` or `require_payment` — what happens when the condition matches (`pricing` may be added later) |
 | Priority | Higher runs first |
-
-An earlier version of this model had a 3-value `stage` (`eligibility`/`limits`/`approval`) with a separate `effect` field. Both are gone: `eligibility` and `limits` were never functionally different (both denied), so collapsing them into one `deny` consequence loses nothing and removes a confusing choice that looked meaningful but wasn't.
 
 ### How rules are evaluated
 
 1. Load the published rules for the booking's scope, most general first: tenant → site → resource type → resource.
 2. Build the context from the fixed keys above.
-3. Evaluate every enabled rule's condition, highest priority first, and collect the consequences: `deny` matches become reasons the booking is blocked; any `require_approval` match sets the approval flag.
+3. Evaluate every enabled rule's condition, highest priority first, and collect the consequences: `deny` matches become reasons the booking is blocked; any `require_approval` match sets the approval flag; any `require_payment` match sets the payment flag.
 4. Resolve conflicts: deny beats allow; ties go to the more specific scope.
 5. Return a decision and a **trace** naming every rule that matched and what it did.
+
+`require_payment` sits alongside the resource type's payment policy ([booking.md](#booking-pipeline-lifecycle-policies)), not instead of it: it can push a booking the policy wouldn't otherwise gate into `awaiting_payment`, the same way `require_approval` can add approval on top of a policy that doesn't ask for it. It never skips a payment the policy already takes earlier (e.g. `upfront`'s hold at submit).
 
 The same rules run in Python (the server's decision) and in the browser (admin impact checks). A shared file of example rules and expected results runs against both evaluators in the pipeline, so they can never disagree silently.
 
@@ -437,10 +369,6 @@ The console's condition builder composes a rule's `when` as an AND of clauses ov
 
 A rule wanting both a minimum and a maximum notice period (e.g. "at least 1 hour, at most 30 days ahead") adds two separate rules, one per bound — a single AND-combined condition can't express an either/or.
 
-There's no real member/role data model yet — every real booking evaluates with `user.roles` hardcoded to `['guest']` (`bookingsOperations.ts`, demo has one seeded member and no membership/role management screen). The group clause's value picker is constrained to that one real role rather than free text, since any other value can never match — revisit once a real membership/role system exists.
-
-`user.roles` holds the member's role codes at the site (not a separate "groups" concept — there is no groups table anywhere in the data model, past or planned; see drift-report.html D14).
-
 ### Limits
 
 - No loops, no external calls inside conditions, and a cap on rules per consequence. Anything beyond that is an extension.
@@ -448,7 +376,7 @@ There's no real member/role data model yet — every real booking evaluates with
 
 ### Impact analysis before publishing
 
-Before publishing a rule (new or edited), an admin can check its impact: pick a time range, and the candidate rule's condition runs against the tenant's real bookings that overlap that range and fall within the rule's scope, reporting how many of them it matches and what would happen to them (`deny` → rejected, `require_approval` → newly needs approval).
+Before publishing a rule (new or edited), an admin can check its impact: pick a time range, and the candidate rule's condition runs against the tenant's real bookings that overlap that range and fall within the rule's scope, reporting how many of them it matches and what would happen to them (`deny` → rejected, `require_approval` → newly needs approval, `require_payment` → newly needs payment).
 
 This is purely informational: it's a dry run over steps 3–5 of the pipeline ([booking.md](#booking-pipeline-lifecycle-policies)), reporting what the rule *would* do if those same booking patterns were attempted again. Publishing a rule never retroactively re-evaluates or changes a booking already made, same as resource-type config changes (see [configuration.md](#configuration-and-custom-fields)).
 
@@ -534,8 +462,6 @@ A type change is a **data migration**, never a settings edit.
 
 The admin changes the type → a dry run converts every affected record without saving → the console shows the impact ("1,243 converted, 0 failures") → the admin confirms → a background migration runs in batches, saving old values to history → the new definition goes live only when the migration finishes.
 
-**Minimum for December:** never rewrite data on save, the converter registry with dry run, and attribute history.
-
 
 ---
 
@@ -608,7 +534,7 @@ Frontend writes the contract while building screens, Backend implements it. `con
 | Base path | Versioned | `/api/v1/...` |
 | Naming | Plural nouns, kebab-case paths, camelCase JSON | `GET /api/v1/resource-types`, `resourceTypeId` |
 | IDs | UUIDv7 strings | `0193f4c2-...` |
-| Time | ISO 8601 with offset; stored in UTC; sites return their timezone | `2026-12-15T14:00:00+07:00` |
+| Time | ISO 8601 with offset, stored in UTC. A site's `timezone` is its IANA zone name, the only stored value; `currentOffset` is always computed from it for the current instant, never stored or used to key scheduling, so it survives DST | `timezone: "Asia/Ho_Chi_Minh"`, `currentOffset: "+07:00"`, `2026-12-15T14:00:00+07:00` |
 | Lists | Cursor pagination | `?limit=50&cursor=...` → `data`, `nextCursor` |
 | Lifecycle moves | Action endpoints; `status` is never writable | `POST /bookings/{id}/check-in`, `/cancel`, `/approve` |
 | Auth | `Authorization: Bearer <JWT>` | — |
@@ -618,6 +544,10 @@ Frontend writes the contract while building screens, Backend implements it. `con
 | Breaking changes | Additive changes are free; removals and renames need a new version | — |
 
 Spectral checks these rules on every merge request.
+
+Frontend and backend must compute `currentOffset` from `timezone` the same way — a DST transition computed differently on each side is exactly the kind of drift this field exists to avoid. Frontend does it with `Intl.DateTimeFormat` (`currentOffsetFor` in `web/packages/api-client/src/timezone.ts`); backend uses the equivalent in Python's `zoneinfo`.
+
+**"Local" always means the site's local time, never the viewer's.** A booking's time is tied to where the resource is, not to whoever's looking at it: an admin in New York reading a Vietnam site's 2pm booking must still see "2pm", not a time auto-converted to New York. That's why offsets are computed from the site's own `timezone`, not from the viewer's device — never use a browser default like `Date.toLocaleString()` with no explicit zone, which silently converts to the viewer's zone instead.
 
 ### Errors
 
@@ -819,7 +749,7 @@ Each module has:
 - Double bookings are impossible: an exclusion constraint on resource and time range rejects the second of two racing requests, and the API returns `SLOT_TAKEN`. Example: [examples/sql/no-double-booking.sql](docs/examples/sql/no-double-booking.sql). Shared-capacity spaces use a row-locked counter instead.
 - IDs are UUIDv7. Timestamps are `timestamptz`.
 
-28 tables, grouped by what they're for (see docs/drift-report.html D16 — this replaces an earlier, smaller placeholder list that didn't match what got designed):
+28 tables, grouped by what they're for:
 
 | Table | Holds |
 | --- | --- |
@@ -907,7 +837,7 @@ Tests are written together with the code, in the same merge request. Backend fun
 
 ## Analytics and tracking
 
-We build product and UX analytics first, to answer the boss's questions: how many people use our products, how long they stay, whether they like it, and what blocks them. Customer-facing space analytics (utilisation, occupancy, no-shows) comes later, from the same events.
+We build product and UX analytics first, to answer: how many people use our products, how long they stay, whether they like it, and what blocks them. Customer-facing space analytics (utilisation, occupancy, no-shows) comes later, from the same events.
 
 ### What we measure
 

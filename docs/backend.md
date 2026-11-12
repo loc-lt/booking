@@ -48,7 +48,7 @@ Each module has:
 - Double bookings are impossible: an exclusion constraint on resource and time range rejects the second of two racing requests, and the API returns `SLOT_TAKEN`. Example: [examples/sql/no-double-booking.sql](examples/sql/no-double-booking.sql). Shared-capacity spaces use a row-locked counter instead.
 - IDs are UUIDv7. Timestamps are `timestamptz`.
 
-28 tables, grouped by what they're for (see docs/drift-report.html D16 — this replaces an earlier, smaller placeholder list that didn't match what got designed):
+28 tables, grouped by what they're for:
 
 | Table | Holds |
 | --- | --- |

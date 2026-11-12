@@ -31,7 +31,7 @@ Each module owns its data and talks to others only through its public service.
 | Availability | Hours, blackouts, slot size, buffers, free/busy search |
 | Booking | Bookings, the lifecycle, booking history |
 | Rules | Rule definitions, evaluation, decision traces |
-| Pricing | Price plans, rates, credits (stub until after December) |
+| Pricing | Price plans, rates, credits |
 | Configuration | Versioned settings, field definitions, presets |
 | Notifications | Templates per event and channel (email first) |
 | Events | Outbox, delivery; later webhooks and automations |
@@ -89,4 +89,4 @@ On the frontend, a product installs the `@booking-core/*` packages from our GitL
 
 Packages follow semantic versioning with a changelog. Breaking changes only come in a major version; each `api-client` version states which core API version it needs.
 
-**Before the first product starts** (after December), the core needs: webhook delivery to outside subscribers with signatures and retries, service tokens with scopes, a stable `/api/v1`, and published packages and images.
+**Before the first product starts**, the core needs: webhook delivery to outside subscribers with signatures and retries, service tokens with scopes, a stable `/api/v1`, and published packages and images.

@@ -23,13 +23,13 @@ import {
  * module, built before any backend exists for it) — no seed data, since no
  * existing seeded resource type carried a payment policy until this pass
  * added one to the sports court's (see resourceTypesOperations.ts's
- * SPORTS_COURT_TYPE_ID seed and docs/demo-plan.md). Every payment/refund
- * that exists in this mock is created either by `createPaymentForBooking`
- * (wired into bookingsOperations.ts's createBookingOp) or, for refunds, by
+ * SPORTS_COURT_TYPE_ID seed). Every payment/refund that exists in this mock
+ * is created either by `createPaymentForBooking` (wired into
+ * bookingsOperations.ts's createBookingOp) or, for refunds, by
  * `createRefundForPayment` below.
  */
 
-/** This demo's one tenant is seeded in Vietnam (resourceTypesOperations.ts's DEMO_SITE_TIMEZONE) — VND is the natural currency for amounts quoted in minor units here. */
+/** This tenant's seeded site is in Vietnam (resourceTypesOperations.ts's DEMO_SITE_TIMEZONE) — VND is the natural currency for amounts quoted in minor units here. */
 const DEMO_CURRENCY = 'VND';
 
 let payments: Payment[] = [];

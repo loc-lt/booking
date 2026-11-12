@@ -85,12 +85,11 @@ export const MEETING_ROOM_TYPE_ID = '0193f4c4-2d6e-7f6b-ba5d-4c2e9f8a7b6c';
 export const MEETING_ROOM_A_ID = '0193f4c4-3e7f-7a7c-ab6e-5d3f0a9b8c7d';
 
 /**
- * The "sports court" of docs/demo-plan.md's intro ("a co-working space, a
- * company office and a sports court running on the same core") — phone
- * booth/table cover co-working, conference/meeting room cover the company
- * office, this covers the third. Exported (like MEETING_ROOM_* above) so
- * bookingsOperations.ts's dynamic-time seeded booking can reference Court 1
- * without a circular import.
+ * A seeded "sports court" resource type, alongside the phone booth/table
+ * (co-working) and conference/meeting room (company office) seeds, so all
+ * three run on the same core via configuration alone. Exported (like
+ * MEETING_ROOM_* above) so bookingsOperations.ts's dynamic-time seeded
+ * booking can reference Court 1 without a circular import.
  */
 export const SPORTS_COURT_TYPE_ID = 'cc495f34-379b-41ff-92c7-c555a590ea31';
 export const COURT_1_ID = 'e46c3bab-42e4-4297-9dc0-a30a3971af1f';
@@ -206,13 +205,12 @@ function seedResourceTypes(): ResourceType[] {
 				// held and dropped last-minute is harder to re-let than a desk.
 				cancellation: { allowedUntilMinutesBefore: 120 },
 				// The one seeded resource type with a payment policy (contracts/
-				// openapi.yaml's new payments module) — docs/demo-plan.md doesn't
-				// describe any seeded type as paid, so this picks the sports
-				// court: a pay-to-play court booking is the most natural "you pay
-				// upfront to hold the slot" story of the three seeded businesses,
-				// and (checked against bookingsOperations.test.ts) no existing
-				// test creates a booking against this type via createBookingOp, so
-				// this doesn't change any existing test's expectations.
+				// openapi.yaml's payments module): a pay-to-play court booking is
+				// the most natural "you pay upfront to hold the slot" story of the
+				// three seeded resource types, and (checked against
+				// bookingsOperations.test.ts) no existing test creates a booking
+				// against this type via createBookingOp, so this doesn't change any
+				// existing test's expectations.
 				payment: {
 					mode: 'upfront',
 					amountMinor: 50000,
@@ -539,7 +537,7 @@ function moveResourceStatus(resourceId: string, to: Resource['status']): Operati
 	return { status: 200, body: updated };
 }
 
-/** `SetResourceMaintenanceRequest`'s `reason` isn't stored on `Resource` — no field exists for it yet (see docs/drift-report.html D12/D16, which notes the BE schema has no maintenance-reason column either). */
+/** `SetResourceMaintenanceRequest`'s `reason` isn't stored on `Resource` — no field exists for it yet, and the BE schema has no maintenance-reason column either. */
 export function setResourceMaintenanceOp(
 	resourceId: string,
 	_body: SetResourceMaintenanceRequest,

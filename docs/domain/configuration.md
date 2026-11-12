@@ -74,5 +74,3 @@ A type change is a **data migration**, never a settings edit.
 | Anything else | Not allowed | Create a new field instead |
 
 The admin changes the type → a dry run converts every affected record without saving → the console shows the impact ("1,243 converted, 0 failures") → the admin confirms → a background migration runs in batches, saving old values to history → the new definition goes live only when the migration finishes.
-
-**Minimum for December:** never rewrite data on save, the converter registry with dry run, and attribute history.
