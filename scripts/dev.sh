@@ -48,7 +48,7 @@ BLUE=$'\033[0;34m'
 
 run "packages"    "$MAGENTA" "$WEB_DIR" pnpm exec tsc --build --watch --preserveWatchOutput
 run "mock-server" "$YELLOW"  "$WEB_DIR" pnpm --filter mock-server dev
-run "console"     "$GREEN"   "$WEB_DIR" pnpm --filter console dev
-run "member"      "$BLUE"    "$WEB_DIR" pnpm --filter member dev
+run "console"     "$GREEN"   "$WEB_DIR" pnpm --filter console dev -- --port 5173 --strictPort
+run "member"      "$BLUE"    "$WEB_DIR" pnpm --filter member dev -- --port 5174 --strictPort
 
 wait
