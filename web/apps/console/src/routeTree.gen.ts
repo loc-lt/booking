@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApprovalsRouteImport } from './routes/approvals'
+import { Route as BlackoutsRouteImport } from './routes/blackouts'
 import { Route as BookingCalendarRouteImport } from './routes/booking-calendar'
 import { Route as BookingsRouteImport } from './routes/bookings'
 import { Route as ResourceTypesRouteImport } from './routes/resource-types'
@@ -24,6 +25,11 @@ const IndexRoute = IndexRouteImport.update({
 const ApprovalsRoute = ApprovalsRouteImport.update({
   id: '/approvals',
   path: '/approvals',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BlackoutsRoute = BlackoutsRouteImport.update({
+  id: '/blackouts',
+  path: '/blackouts',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BookingCalendarRoute = BookingCalendarRouteImport.update({
@@ -50,6 +56,7 @@ const RulesRoute = RulesRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/approvals': typeof ApprovalsRoute
+  '/blackouts': typeof BlackoutsRoute
   '/booking-calendar': typeof BookingCalendarRoute
   '/bookings': typeof BookingsRoute
   '/resource-types': typeof ResourceTypesRoute
@@ -58,6 +65,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/approvals': typeof ApprovalsRoute
+  '/blackouts': typeof BlackoutsRoute
   '/booking-calendar': typeof BookingCalendarRoute
   '/bookings': typeof BookingsRoute
   '/resource-types': typeof ResourceTypesRoute
@@ -67,6 +75,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/approvals': typeof ApprovalsRoute
+  '/blackouts': typeof BlackoutsRoute
   '/booking-calendar': typeof BookingCalendarRoute
   '/bookings': typeof BookingsRoute
   '/resource-types': typeof ResourceTypesRoute
@@ -77,6 +86,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/approvals'
+    | '/blackouts'
     | '/booking-calendar'
     | '/bookings'
     | '/resource-types'
@@ -85,6 +95,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/approvals'
+    | '/blackouts'
     | '/booking-calendar'
     | '/bookings'
     | '/resource-types'
@@ -93,6 +104,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/approvals'
+    | '/blackouts'
     | '/booking-calendar'
     | '/bookings'
     | '/resource-types'
@@ -102,6 +114,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ApprovalsRoute: typeof ApprovalsRoute
+  BlackoutsRoute: typeof BlackoutsRoute
   BookingCalendarRoute: typeof BookingCalendarRoute
   BookingsRoute: typeof BookingsRoute
   ResourceTypesRoute: typeof ResourceTypesRoute
@@ -122,6 +135,13 @@ declare module '@tanstack/react-router' {
       path: '/approvals'
       fullPath: '/approvals'
       preLoaderRoute: typeof ApprovalsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/blackouts': {
+      id: '/blackouts'
+      path: '/blackouts'
+      fullPath: '/blackouts'
+      preLoaderRoute: typeof BlackoutsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/booking-calendar': {
@@ -158,6 +178,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApprovalsRoute: ApprovalsRoute,
+  BlackoutsRoute: BlackoutsRoute,
   BookingCalendarRoute: BookingCalendarRoute,
   BookingsRoute: BookingsRoute,
   ResourceTypesRoute: ResourceTypesRoute,
