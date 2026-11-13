@@ -161,104 +161,113 @@ export function DateTimePicker({
 	};
 
 	return (
-		<Popover
-			onOpenChange={(nextOpen) => {
-				if (nextOpen) {
-					syncDraftFromValue();
-				}
+		// While open, Base UI renders bare portal-anchor spans as siblings of the
+		// trigger. This wrapper keeps them out of the consumer's layout container,
+		// where utilities like `space-y-*` would margin them and shift the page.
+		<div>
+			<Popover
+				onOpenChange={(nextOpen) => {
+					if (nextOpen) {
+						syncDraftFromValue();
+					}
 
-				setOpen(nextOpen);
-			}}
-			open={open}
-		>
-			<CalendarPickerTrigger
-				className={className}
-				clearLabel={clearLabel}
-				disabled={disabled}
-				id={id}
-				onClear={handleClear}
-				placeholder={placeholder}
-				value={value}
-			/>
-			{/* `w-auto` (not the popover default `w-72`) so the popover sizes to
-			 * its widest child instead of leaving empty space to the calendar's
-			 * right — the three time selects are usually that widest child, so
-			 * `Calendar`'s `fullWidth` stretches its day columns to match rather
-			 * than staying at its own `w-fit` content width. `collisionAvoidance={{
-			 * side: 'none' }}` keeps it below the trigger always — like
-			 * `DatePicker` — instead of flipping to a side when there isn't room
-			 * below; this popup is taller (calendar + time row), so it hit that
-			 * flip more easily. */}
-			<PopoverContent className='w-auto p-3' collisionAvoidance={{ side: 'none' }}>
-				<Calendar
-					fullWidth
-					locale={locale}
-					mode='single'
-					month={month}
-					onMonthChange={setMonth}
-					onSelect={handleDateSelect}
-					selected={draftDate}
+					setOpen(nextOpen);
+				}}
+				open={open}
+			>
+				<CalendarPickerTrigger
+					className={className}
+					clearLabel={clearLabel}
+					disabled={disabled}
+					id={id}
+					onClear={handleClear}
+					placeholder={placeholder}
+					value={value}
 				/>
+				{/* `w-auto` (not the popover default `w-72`) so the popover sizes to
+				 * its widest child instead of leaving empty space to the calendar's
+				 * right — the three time selects are usually that widest child, so
+				 * `Calendar`'s `fullWidth` stretches its day columns to match rather
+				 * than staying at its own `w-fit` content width. `collisionAvoidance={{
+				 * side: 'none' }}` keeps it below the trigger always — like
+				 * `DatePicker` — instead of flipping to a side when there isn't room
+				 * below; this popup is taller (calendar + time row), so it hit that
+				 * flip more easily. */}
+				<PopoverContent className='w-auto p-3' collisionAvoidance={{ side: 'none' }}>
+					<Calendar
+						fullWidth
+						locale={locale}
+						mode='single'
+						month={month}
+						onMonthChange={setMonth}
+						onSelect={handleDateSelect}
+						selected={draftDate}
+					/>
 
-				<div className='mt-3 grid gap-1.5 border-t pt-3'>
-					<div className='text-xs/relaxed font-medium'>{timeLabel}</div>
-					<div className='flex items-center justify-center gap-1.5'>
-						<Select
-							onValueChange={(nextValue) => nextValue && handleTimePartChange('hour', nextValue)}
-							value={draftTime.hour}
-						>
-							<SelectTrigger aria-label={hourLabel} className='w-18'>
-								<SelectValue placeholder='HH' />
-							</SelectTrigger>
-							<SelectContent>
-								{HOURS.map((hour) => (
-									<SelectItem key={hour} value={hour}>
-										{hour}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-						<span className='text-muted-foreground text-center'>:</span>
-						<Select
-							onValueChange={(nextValue) => nextValue && handleTimePartChange('minute', nextValue)}
-							value={draftTime.minute}
-						>
-							<SelectTrigger aria-label={minuteLabel} className='w-18'>
-								<SelectValue placeholder='MM' />
-							</SelectTrigger>
-							<SelectContent>
-								{MINUTES.map((minute) => (
-									<SelectItem key={minute} value={minute}>
-										{minute}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-						<Select
-							onValueChange={(nextValue) => nextValue && handleTimePartChange('period', nextValue)}
-							value={draftTime.period}
-						>
-							<SelectTrigger aria-label={periodLabel} className='w-18'>
-								<SelectValue placeholder='AM' />
-							</SelectTrigger>
-							<SelectContent>
-								{PERIODS.map((period) => (
-									<SelectItem key={period} value={period}>
-										{period}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
+					<div className='mt-3 grid gap-1.5 border-t pt-3'>
+						<div className='text-xs/relaxed font-medium'>{timeLabel}</div>
+						<div className='flex items-center justify-center gap-1.5'>
+							<Select
+								onValueChange={(nextValue) => nextValue && handleTimePartChange('hour', nextValue)}
+								value={draftTime.hour}
+							>
+								<SelectTrigger aria-label={hourLabel} className='w-18'>
+									<SelectValue placeholder='HH' />
+								</SelectTrigger>
+								<SelectContent>
+									{HOURS.map((hour) => (
+										<SelectItem key={hour} value={hour}>
+											{hour}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+							<span className='text-muted-foreground text-center'>:</span>
+							<Select
+								onValueChange={(nextValue) =>
+									nextValue && handleTimePartChange('minute', nextValue)
+								}
+								value={draftTime.minute}
+							>
+								<SelectTrigger aria-label={minuteLabel} className='w-18'>
+									<SelectValue placeholder='MM' />
+								</SelectTrigger>
+								<SelectContent>
+									{MINUTES.map((minute) => (
+										<SelectItem key={minute} value={minute}>
+											{minute}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+							<Select
+								onValueChange={(nextValue) =>
+									nextValue && handleTimePartChange('period', nextValue)
+								}
+								value={draftTime.period}
+							>
+								<SelectTrigger aria-label={periodLabel} className='w-18'>
+									<SelectValue placeholder='AM' />
+								</SelectTrigger>
+								<SelectContent>
+									{PERIODS.map((period) => (
+										<SelectItem key={period} value={period}>
+											{period}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</div>
 					</div>
-				</div>
 
-				<div className='mt-3 flex justify-end gap-2'>
-					<Button disabled={!draftDate} onClick={handleApply} type='button'>
-						<Icon name='Check' />
-						{submitLabel}
-					</Button>
-				</div>
-			</PopoverContent>
-		</Popover>
+					<div className='mt-3 flex justify-end gap-2'>
+						<Button disabled={!draftDate} onClick={handleApply} type='button'>
+							<Icon name='Check' />
+							{submitLabel}
+						</Button>
+					</div>
+				</PopoverContent>
+			</Popover>
+		</div>
 	);
 }

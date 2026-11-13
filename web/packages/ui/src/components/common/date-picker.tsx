@@ -75,53 +75,58 @@ export function DatePicker({
 	};
 
 	return (
-		<Popover
-			onOpenChange={(nextOpen) => {
-				if (nextOpen) {
-					setDraftDate(selectedDate);
+		// While open, Base UI renders bare portal-anchor spans as siblings of the
+		// trigger. This wrapper keeps them out of the consumer's layout container,
+		// where utilities like `space-y-*` would margin them and shift the page.
+		<div>
+			<Popover
+				onOpenChange={(nextOpen) => {
+					if (nextOpen) {
+						setDraftDate(selectedDate);
 
-					if (selectedDate) {
-						setMonth(selectedDate);
+						if (selectedDate) {
+							setMonth(selectedDate);
+						}
 					}
-				}
 
-				setOpen(nextOpen);
-			}}
-			open={open}
-		>
-			<CalendarPickerTrigger
-				className={className}
-				clearLabel={clearLabel}
-				disabled={disabled}
-				id={id}
-				onClear={handleClear}
-				placeholder={placeholder}
-				value={value}
-			/>
-			{/* `w-auto` (not the popover default `w-72`) so the popover sizes to
-			 * its content instead of leaving empty space to the calendar's
-			 * right. `fullWidth` stretches the day columns to match that content
-			 * width (currently just the `Apply` row) rather than the calendar's
-			 * own `w-fit` size, for consistency with `DateTimePicker`. */}
-			<PopoverContent className='w-auto p-3'>
-				<Calendar
-					disabled={isDateDisabled}
-					fullWidth
-					locale={locale}
-					mode='single'
-					month={month}
-					onMonthChange={setMonth}
-					onSelect={handleDateSelect}
-					selected={draftDate}
+					setOpen(nextOpen);
+				}}
+				open={open}
+			>
+				<CalendarPickerTrigger
+					className={className}
+					clearLabel={clearLabel}
+					disabled={disabled}
+					id={id}
+					onClear={handleClear}
+					placeholder={placeholder}
+					value={value}
 				/>
+				{/* `w-auto` (not the popover default `w-72`) so the popover sizes to
+				 * its content instead of leaving empty space to the calendar's
+				 * right. `fullWidth` stretches the day columns to match that content
+				 * width (currently just the `Apply` row) rather than the calendar's
+				 * own `w-fit` size, for consistency with `DateTimePicker`. */}
+				<PopoverContent className='w-auto p-3'>
+					<Calendar
+						disabled={isDateDisabled}
+						fullWidth
+						locale={locale}
+						mode='single'
+						month={month}
+						onMonthChange={setMonth}
+						onSelect={handleDateSelect}
+						selected={draftDate}
+					/>
 
-				<div className='mt-3 flex justify-end gap-2'>
-					<Button disabled={!draftDate} onClick={handleApply} type='button'>
-						<Icon name='Check' />
-						{submitLabel}
-					</Button>
-				</div>
-			</PopoverContent>
-		</Popover>
+					<div className='mt-3 flex justify-end gap-2'>
+						<Button disabled={!draftDate} onClick={handleApply} type='button'>
+							<Icon name='Check' />
+							{submitLabel}
+						</Button>
+					</div>
+				</PopoverContent>
+			</Popover>
+		</div>
 	);
 }
