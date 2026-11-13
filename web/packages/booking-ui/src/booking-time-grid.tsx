@@ -114,6 +114,30 @@ function bufferedWindow(booking: Booking, bufferMinutes: number): { end: number;
 }
 
 /**
+ * A snapped pointer-down can land inside a booking's buffered window even when
+ * the click itself was in the free space beside it (snap 60, buffer 15: a click
+ * at 10:20 snaps to 10:00, inside the 10:00–10:15 buffer) — which would collapse
+ * the drag to zero width. Nudge such an anchor to the window's nearest edge.
+ */
+export function nudgeOutsideBufferedWindows(
+	bookings: Booking[],
+	minutes: number,
+	isBlocking: (booking: Booking) => boolean,
+	bufferMinutes: number,
+): number {
+	for (const booking of bookings) {
+		if (!isBlocking(booking)) continue;
+
+		const { start, end } = bufferedWindow(booking, bufferMinutes);
+		if (minutes > start && minutes < end) {
+			return minutes - start < end - minutes ? start : end;
+		}
+	}
+
+	return minutes;
+}
+
+/**
  * The widest [lower, upper] minute range a drag anchored at `anchorMinutes` is
  * allowed to grow into on this day — bounded by the nearest blocking booking
  * (plus its buffer) on either side, so a drag can't be extended across one
@@ -285,17 +309,33 @@ function DayColumn({
 	// of the same restriction.
 	const interactionDisabled = readOnly || disabled;
 
-	const minutesFromPointer = (clientY: number): number => {
+	// `snapAnchor` shifts the snap grid onto a fixed edge (a drag's anchor, a
+	// resize's opposite edge) so a block starting off-grid at a buffer edge
+	// still grows in whole slot-size steps.
+	const minutesFromPointer = (clientY: number, snapAnchor = 0): number => {
 		const rect = containerRef.current?.getBoundingClientRect();
 		if (!rect) return 0;
 
 		const rawMinutes = ((clientY - rect.top) / hourHeightPx) * 60;
-		return clamp(snapToStep(rawMinutes, snapMinutes), pastFloorMinutes, MINUTES_PER_DAY);
+		return clamp(
+			snapAnchor + snapToStep(rawMinutes - snapAnchor, snapMinutes),
+			pastFloorMinutes,
+			MINUTES_PER_DAY,
+		);
 	};
 
 	const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
 		event.currentTarget.setPointerCapture(event.pointerId);
-		const minutes = minutesFromPointer(event.clientY);
+		const minutes = clamp(
+			nudgeOutsideBufferedWindows(
+				bookings,
+				minutesFromPointer(event.clientY),
+				isBlocking,
+				bufferMinutes,
+			),
+			pastFloorMinutes,
+			MINUTES_PER_DAY,
+		);
 		setDrag({ endMinutes: minutes, startMinutes: minutes });
 	};
 
@@ -303,7 +343,11 @@ function DayColumn({
 		if (!drag) return;
 
 		const bounds = getDragBounds(bookings, drag.startMinutes, isBlocking, bufferMinutes);
-		const minutes = clamp(minutesFromPointer(event.clientY), bounds.lower, bounds.upper);
+		const minutes = clamp(
+			minutesFromPointer(event.clientY, drag.startMinutes),
+			bounds.lower,
+			bounds.upper,
+		);
 		setDrag((current) => current && { ...current, endMinutes: minutes });
 	};
 
@@ -378,12 +422,11 @@ function DayColumn({
 		if (!resizeDrag || !highlight) return;
 
 		event.stopPropagation();
-		const pointerMinutes = minutesFromPointer(event.clientY);
 
 		if (resizeDrag.edge === 'start') {
 			const bounds = getDragBounds(bookings, highlight.endMinutes, isBlocking, bufferMinutes);
 			const minutes = clamp(
-				pointerMinutes,
+				minutesFromPointer(event.clientY, highlight.endMinutes),
 				bounds.lower,
 				highlight.endMinutes - minSelectionMinutes,
 			);
@@ -391,7 +434,7 @@ function DayColumn({
 		} else {
 			const bounds = getDragBounds(bookings, highlight.startMinutes, isBlocking, bufferMinutes);
 			const minutes = clamp(
-				pointerMinutes,
+				minutesFromPointer(event.clientY, highlight.startMinutes),
 				highlight.startMinutes + minSelectionMinutes,
 				bounds.upper,
 			);

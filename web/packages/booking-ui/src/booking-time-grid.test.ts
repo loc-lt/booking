@@ -1,7 +1,12 @@
 import type { Booking } from '@booking-core/api-client';
 import { describe, expect, it } from 'vitest';
 import { isBlockingBooking } from './booking-occupancy';
-import { getDragBounds, getMoveBounds, getMoveMaxEnd } from './booking-time-grid';
+import {
+	getDragBounds,
+	getMoveBounds,
+	getMoveMaxEnd,
+	nudgeOutsideBufferedWindows,
+} from './booking-time-grid';
 
 const MINUTES_PER_DAY = 24 * 60;
 
@@ -29,6 +34,30 @@ function booking(overrides: Partial<Booking> = {}): Booking {
 		...overrides,
 	};
 }
+
+describe('nudgeOutsideBufferedWindows', () => {
+	// booking() is 09:00–10:00 (540–600); with a 15m buffer its window is 525–615.
+	it('leaves an anchor in free space alone', () => {
+		expect(nudgeOutsideBufferedWindows([booking()], 660, isBlockingBooking, 15)).toBe(660);
+	});
+
+	it('leaves an anchor exactly on a window edge alone', () => {
+		expect(nudgeOutsideBufferedWindows([booking()], 615, isBlockingBooking, 15)).toBe(615);
+	});
+
+	it('nudges an anchor snapped into the trailing buffer out to the buffer end', () => {
+		expect(nudgeOutsideBufferedWindows([booking()], 600, isBlockingBooking, 15)).toBe(615);
+	});
+
+	it('nudges an anchor snapped into the leading buffer out to the buffer start', () => {
+		expect(nudgeOutsideBufferedWindows([booking()], 540, isBlockingBooking, 15)).toBe(525);
+	});
+
+	it('ignores a non-blocking booking', () => {
+		const cancelled = booking({ status: 'cancelled' });
+		expect(nudgeOutsideBufferedWindows([cancelled], 600, isBlockingBooking, 15)).toBe(600);
+	});
+});
 
 describe('getDragBounds', () => {
 	it('is unbounded for an empty day', () => {
