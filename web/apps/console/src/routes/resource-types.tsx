@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { ResourceTypesPage } from '@/features/resource-types';
+import { ScopeWorkspacePage } from '@/features/scope-workspace';
 
 export const Route = createFileRoute('/resource-types')({
-	component: ResourceTypesPage,
+	component: ScopeWorkspacePage,
 });

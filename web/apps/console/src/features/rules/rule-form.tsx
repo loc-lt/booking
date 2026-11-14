@@ -52,10 +52,14 @@ type FormOutput = z.output<typeof formSchema>;
 /** `CreateRuleRequest` with `enabled` guaranteed present — the zod schema defaults it, so a submitted form always has one. */
 export type RuleFormValues = CreateRuleRequest & { enabled: boolean };
 
-export function defaultValuesFor(rule?: Rule, initialDraft?: ParsedRuleDraft): FormInput {
+export function defaultValuesFor(
+	rule?: Rule,
+	initialDraft?: ParsedRuleDraft,
+	lockedScope?: RuleScope,
+): FormInput {
 	return {
 		label: initialDraft?.label ?? rule?.label ?? '',
-		scope: rule?.scope ?? {},
+		scope: rule?.scope ?? lockedScope ?? {},
 		consequence: initialDraft?.consequence ?? rule?.consequence ?? 'deny',
 		priority: rule?.priority ?? 0,
 		enabled: rule?.enabled ?? true,
@@ -72,6 +76,7 @@ export function defaultValuesFor(rule?: Rule, initialDraft?: ParsedRuleDraft): F
 export function RuleForm({
 	rule,
 	initialDraft,
+	lockedScope,
 	resourceTypeOptions,
 	resourceOptions = [],
 	siteOptions = [],
@@ -83,6 +88,12 @@ export function RuleForm({
 	rule?: Rule;
 	/** Pre-fills a new rule from the AI assistant's parsed draft (create mode only — ignored when editing an existing rule). */
 	initialDraft?: ParsedRuleDraft;
+	/**
+	 * Locks the new rule to this scope: the picker is hidden and this value is
+	 * submitted regardless of form state. Ignored when `rule` is set — an
+	 * existing rule's scope is already fixed.
+	 */
+	lockedScope?: RuleScope;
 	resourceTypeOptions: ResourceTypeOption[];
 	resourceOptions?: ResourceOption[];
 	siteOptions?: SiteOption[];
@@ -93,6 +104,7 @@ export function RuleForm({
 }) {
 	const mode = rule ? 'edit' : 'create';
 	const idPrefix = rule ? `edit-rule-${rule.id}` : 'create-rule';
+	const fixedScope = rule?.scope ?? lockedScope;
 	const [conditionClauses, setConditionClauses] = useState<RuleConditionClause[]>(
 		() => initialDraft?.conditionClauses ?? parseCondition(rule?.when),
 	);
@@ -106,12 +118,17 @@ export function RuleForm({
 		formState: { errors },
 	} = useForm<FormInput, unknown, FormOutput>({
 		resolver: zodResolver(formSchema),
-		defaultValues: defaultValuesFor(rule, initialDraft),
+		defaultValues: defaultValuesFor(rule, initialDraft, lockedScope),
 	});
 	const label = watch('label');
 
 	const submit = handleSubmit((values) => {
-		onSubmit({ ...values, when: compileCondition(conditionClauses) });
+		// A locked scope can't be defeated by stale form state.
+		onSubmit({
+			...values,
+			scope: fixedScope ?? values.scope,
+			when: compileCondition(conditionClauses),
+		});
 	});
 
 	return (
@@ -129,7 +146,21 @@ export function RuleForm({
 				{errors.label && <p className='text-destructive text-sm'>{errors.label.message}</p>}
 			</div>
 
-			{mode === 'create' ? (
+			{fixedScope ? (
+				<div className='space-y-1'>
+					<p className='text-sm font-medium'>Applies to</p>
+					<p className='text-muted-foreground text-sm'>
+						{formatRuleScope(fixedScope, {
+							resourceTypeLabel: resourceTypeOptions.find(
+								(o) => o.value === fixedScope.resourceTypeId,
+							)?.label,
+							resourceLabel: resourceOptions.find((o) => o.value === fixedScope.resourceId)?.label,
+							siteLabel: siteOptions.find((o) => o.value === fixedScope.siteId)?.label,
+						})}{' '}
+						{rule ? '— fixed when the rule was created.' : '— set by the current selection.'}
+					</p>
+				</div>
+			) : (
 				<Controller
 					control={control}
 					name='scope'
@@ -144,20 +175,6 @@ export function RuleForm({
 						/>
 					)}
 				/>
-			) : (
-				<div className='space-y-1'>
-					<p className='text-sm font-medium'>Applies to</p>
-					<p className='text-muted-foreground text-sm'>
-						{formatRuleScope(rule?.scope ?? {}, {
-							resourceTypeLabel: resourceTypeOptions.find(
-								(o) => o.value === rule?.scope.resourceTypeId,
-							)?.label,
-							resourceLabel: resourceOptions.find((o) => o.value === rule?.scope.resourceId)?.label,
-							siteLabel: siteOptions.find((o) => o.value === rule?.scope.siteId)?.label,
-						})}{' '}
-						— fixed when the rule was created.
-					</p>
-				</div>
 			)}
 
 			<RuleConditionFields
@@ -230,7 +247,7 @@ export function RuleForm({
 
 			<RuleImpactPanel
 				draft={{
-					scope: (rule?.scope ?? watch('scope')) as RuleScope,
+					scope: (fixedScope ?? watch('scope')) as RuleScope,
 					consequence: watch('consequence'),
 					when: compileCondition(conditionClauses),
 				}}

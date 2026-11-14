@@ -40,7 +40,9 @@ We build product and UX analytics first, to answer: how many people use our prod
 | `resource_type_created` | Admin saves a type | fieldCount | Tenant setup |
 | `resource_created` | Admin adds a resource to a type | resourceTypeId | Tenant setup |
 | `resource_type_flow_config_updated` | Admin saves a type's flow config | resourceTypeId, confirmation | Tenant setup |
+| `scope_node_selected` | Admin selects a node in the resource workspace | kind (site, type or resource), ruleCount | Tenant setup |
 | `rule_published` | Admin publishes a rule | consequence | Rule change |
+| `rule_enabled_changed` | Admin enables or disables a rule | consequence, enabled, scope | Rule change |
 | `rule_ai_draft_generated` | Admin generates a rule draft from plain language | consequence | Rule change |
 | `survey_answered` | Member answers the post-booking survey | score | Do they like it |
 | `my_bookings_viewed` | Member opens "My bookings" | resultsCount | — |

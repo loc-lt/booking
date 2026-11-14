@@ -15,6 +15,8 @@ For anyone working in `web/apps/` or `web/packages/`. Shared rules live in the r
 | Unit and component tests | Vitest, React Testing Library |
 | Component preview | Storybook (`web/storybook`), one instance for every package and app |
 
+Cursor paging may also drive TanStack Query with the Orval-generated query-options factories via `useQueries` (one query per page), which keeps keys and fetchers generated so prefix invalidation still matches.
+
 ### Two validators, two jobs
 
 | Form | Fields known | Validator |
