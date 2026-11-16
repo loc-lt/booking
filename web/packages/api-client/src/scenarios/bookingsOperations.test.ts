@@ -9,6 +9,7 @@ import {
 	rejectOp,
 	resetBookingsState,
 	ruleImpactOp,
+	upcomingBookingSummaryOp,
 } from './bookingsOperations';
 import {
 	DEMO_SITE_TIMEZONE_OFFSET,
@@ -85,6 +86,21 @@ describe('ruleImpactOp', () => {
 	it("decision mirrors the candidate rule's own consequence", () => {
 		expect(impact({ consequence: 'deny' }).decision).toBe('deny');
 		expect(impact({ consequence: 'require_approval' }).decision).toBe('require_approval');
+	});
+});
+
+describe('upcomingBookingSummaryOp', () => {
+	it('counts future active bookings and exposes the closest start per resource', () => {
+		const result = upcomingBookingSummaryOp(new Date('2026-12-15T08:30:00+07:00').getTime());
+		const meetingRoom = result.body.resources.find(
+			(summary) => summary.resourceId === '0193f4c4-3e7f-7a7c-ab6e-5d3f0a9b8c7d',
+		);
+
+		expect(meetingRoom).toEqual({
+			nextBookingStart: '2026-12-15T09:00:00+07:00',
+			resourceId: '0193f4c4-3e7f-7a7c-ab6e-5d3f0a9b8c7d',
+			upcomingBookingCount: 2,
+		});
 	});
 });
 

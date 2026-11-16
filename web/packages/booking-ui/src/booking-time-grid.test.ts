@@ -6,6 +6,7 @@ import {
 	getMoveBounds,
 	getMoveMaxEnd,
 	nudgeOutsideBufferedWindows,
+	scrollTopForTime,
 } from './booking-time-grid';
 
 const MINUTES_PER_DAY = 24 * 60;
@@ -34,6 +35,16 @@ function booking(overrides: Partial<Booking> = {}): Booking {
 		...overrides,
 	};
 }
+
+describe('scrollTopForTime', () => {
+	it('aligns a booking start with the top of the timeline', () => {
+		expect(scrollTopForTime(9 * 60, 100, 2400, 600)).toBe(900);
+	});
+
+	it('clamps late bookings to the bottom of the scrollable timeline', () => {
+		expect(scrollTopForTime(23 * 60, 100, 2400, 600)).toBe(1800);
+	});
+});
 
 describe('nudgeOutsideBufferedWindows', () => {
 	// booking() is 09:00–10:00 (540–600); with a 15m buffer its window is 525–615.

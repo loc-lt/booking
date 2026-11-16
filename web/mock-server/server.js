@@ -42,6 +42,7 @@ import {
 	updateResourceOp,
 	updateResourceTypeOp,
 	updateRuleOp,
+	upcomingBookingSummaryOp,
 } from '@booking-core/api-client';
 
 // Runs the same demo "backend" logic as each app's in-browser MSW mocks
@@ -139,6 +140,11 @@ const ROUTES = [
 		method: 'DELETE',
 		pattern: /^\/availability-exceptions\/([^/]+)$/,
 		handler: (_ctx, [id]) => deleteAvailabilityExceptionOp(id),
+	},
+	{
+		method: 'GET',
+		pattern: /^\/bookings\/upcoming-summary$/,
+		handler: () => upcomingBookingSummaryOp(),
 	},
 	{
 		method: 'GET',

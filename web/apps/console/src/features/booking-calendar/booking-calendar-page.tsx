@@ -1,11 +1,13 @@
 import {
 	type Booking,
 	getListBookingsQueryKey,
+	UPCOMING_BOOKING_SUMMARY_QUERY_KEY,
 	useApproveBooking,
 	useCancelBooking,
 	useCheckInBooking,
 	useListResourceTypes,
 	useRejectBooking,
+	useUpcomingBookingSummary,
 } from '@booking-core/api-client';
 import {
 	BookingDetailsPanel,
@@ -13,51 +15,47 @@ import {
 	BookingTimeGrid,
 	CalendarToolbar,
 	getErrorCode,
-	ResourceCardList,
-	ResourceTypeCardList,
 	toDateKey,
 	toLocalDate,
 	useBookingCalendarNavigation,
 } from '@booking-core/booking-ui';
-import { isResourceScoped } from '@booking-core/custom-fields';
 import {
 	Calendar,
 	Card,
 	CardContent,
 	CardHeader,
-	CardTitle,
 	Icon,
 	Skeleton,
 	useIsMobile,
 } from '@booking-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ResourceTreeSidebar } from '@/components/resources/resource-tree-sidebar';
+import {
+	buildUpcomingBookingBadges,
+	closestUpcomingBookingSelection,
+} from './upcoming-booking-selection';
 
 /** Matches the page's `lg:` breakpoint, so the stacked layout and the Day-only
  * view restriction always switch together. */
 const MOBILE_BREAKPOINT = 1024;
+const NO_BADGES = new Map<string, number>();
 
 /** Operator calendar — pick a resource type, then a resource, and browse its bookings by Day/Week/Month; view-only, with cancel, check-in, approve and reject from a booking's details. */
 export function BookingCalendarPage() {
 	const [selectedBooking, setSelectedBooking] = useState<Booking>();
+	const [initialScrollStart, setInitialScrollStart] = useState<string>();
 
 	const resourceTypesQuery = useListResourceTypes();
 	const resourceTypes = resourceTypesQuery.data?.data ?? [];
-	const [selectedResourceTypeId, setSelectedResourceTypeId] = useState<string>();
-
-	// Pick the first resource type once the list loads, if nothing's selected yet —
-	// same reasoning as the resource auto-select in useBookingCalendarNavigation.
-	useEffect(() => {
-		if (!selectedResourceTypeId && resourceTypes.length > 0) {
-			setSelectedResourceTypeId(resourceTypes[0]?.id);
-		}
-	}, [resourceTypes, selectedResourceTypeId]);
+	const upcomingSummaryQuery = useUpcomingBookingSummary();
 
 	const {
 		bookingsByDay,
 		fields,
 		isLoading,
 		resources,
+		resourcesQuery,
 		selectedResource,
 		selectedResourceId,
 		siteOffset,
@@ -72,8 +70,9 @@ export function BookingCalendarPage() {
 		handleNavigate,
 		handleToday,
 	} = useBookingCalendarNavigation({
+		audience: 'console',
+		autoSelectFirstResource: false,
 		onNavigate: () => setSelectedBooking(undefined),
-		resourceTypeId: selectedResourceTypeId,
 	});
 
 	const isMobile = useIsMobile(MOBILE_BREAKPOINT);
@@ -86,19 +85,44 @@ export function BookingCalendarPage() {
 		}
 	}, [isMobile, viewMode, handleViewModeChange]);
 
-	const resourcesOfSelectedType = resources.filter(
-		(resource) => resource.resourceTypeId === selectedResourceTypeId,
+	const resourcesByTypeId = useMemo(() => {
+		const groups = new Map<string, typeof resources>();
+		for (const resourceType of resourceTypes) groups.set(resourceType.id, []);
+		for (const resource of resources) {
+			const group = groups.get(resource.resourceTypeId);
+			if (group) group.push(resource);
+		}
+		return groups;
+	}, [resourceTypes, resources]);
+	const upcomingBadges = useMemo(
+		() => buildUpcomingBookingBadges(resourceTypes, resources, upcomingSummaryQuery.data),
+		[resourceTypes, resources, upcomingSummaryQuery.data],
 	);
-	const selectedResourceType = resourceTypes.find((type) => type.id === selectedResourceTypeId);
-	const resourceScopedFields = selectedResourceType?.fields.filter(isResourceScoped) ?? [];
-
-	// Resolves `reference`-type custom field values regardless of which type is selected.
-	const referenceOptions: Record<string, { value: string; label: string }[]> = {};
-	for (const resource of resources) {
-		const existing = referenceOptions[resource.resourceTypeId] ?? [];
-		existing.push({ value: resource.id, label: resource.label });
-		referenceOptions[resource.resourceTypeId] = existing;
-	}
+	const didChooseInitialResource = useRef(false);
+	useEffect(() => {
+		if (
+			didChooseInitialResource.current ||
+			upcomingSummaryQuery.isPending ||
+			upcomingSummaryQuery.isError ||
+			resources.length === 0
+		) {
+			return;
+		}
+		didChooseInitialResource.current = true;
+		const selection = closestUpcomingBookingSelection(resources, upcomingSummaryQuery.data);
+		if (selection) {
+			handleResourceChange(selection.resourceId);
+			setReferenceDate(selection.referenceDate);
+			setInitialScrollStart(selection.bookingStart);
+		}
+	}, [
+		handleResourceChange,
+		resources,
+		setReferenceDate,
+		upcomingSummaryQuery.data,
+		upcomingSummaryQuery.isError,
+		upcomingSummaryQuery.isPending,
+	]);
 
 	const queryClient = useQueryClient();
 	const cancelBooking = useCancelBooking();
@@ -113,6 +137,7 @@ export function BookingCalendarPage() {
 	// (app-kit's queryClient.ts) elapses or the page is reloaded.
 	const invalidateBookings = useCallback(() => {
 		queryClient.invalidateQueries({ queryKey: getListBookingsQueryKey() });
+		queryClient.invalidateQueries({ queryKey: UPCOMING_BOOKING_SUMMARY_QUERY_KEY });
 	}, [queryClient]);
 
 	const handleSelectBooking = (booking: Booking) => {
@@ -192,45 +217,31 @@ export function BookingCalendarPage() {
 
 	return (
 		<div className='flex w-full flex-col gap-4 lg:h-[calc(100svh-6rem)] lg:flex-row lg:overflow-hidden'>
-			<div className='flex w-full shrink-0 flex-col gap-4 lg:h-full lg:min-h-0 lg:w-72 lg:overflow-y-auto'>
-				<Card className='shrink-0 lg:h-[30%]'>
-					<CardHeader className='shrink-0'>
-						<CardTitle>Resource type</CardTitle>
-					</CardHeader>
-					<CardContent className='lg:min-h-0 lg:flex-1 lg:overflow-y-auto'>
-						{resourceTypesQuery.isPending ? (
-							<Skeleton className='h-24 w-full' />
-						) : resourceTypesQuery.error ? (
-							<p className='text-destructive text-sm'>
-								Couldn't load resource types ({getErrorCode(resourceTypesQuery.error)}).
-							</p>
-						) : (
-							<ResourceTypeCardList
-								onValueChange={setSelectedResourceTypeId}
-								resourceTypes={resourceTypes}
-								resources={resources}
-								value={selectedResourceTypeId}
-							/>
-						)}
-					</CardContent>
-				</Card>
-
-				<Card className='shrink-0 lg:min-h-0 lg:flex-1'>
-					<CardHeader className='shrink-0'>
-						<CardTitle>Resource</CardTitle>
-					</CardHeader>
-					<CardContent className='lg:min-h-0 lg:flex-1 lg:overflow-y-auto'>
-						<ResourceCardList
-							disabled={resourcesOfSelectedType.length === 0}
-							fields={resourceScopedFields}
-							onValueChange={handleResourceChange}
-							referenceOptions={referenceOptions}
-							resources={resourcesOfSelectedType}
-							value={selectedResourceId}
-						/>
-					</CardContent>
-				</Card>
-			</div>
+			<ResourceTreeSidebar
+				badgeLabel={(count) => `${count} upcoming ${count === 1 ? 'booking' : 'bookings'}`}
+				className='shrink-0 lg:h-full lg:w-80'
+				errorMessage={
+					resourceTypesQuery.error
+						? `Couldn't load resource types (${getErrorCode(resourceTypesQuery.error)}).`
+						: resourcesQuery.error
+							? `Couldn't load resources (${getErrorCode(resourcesQuery.error)}).`
+							: undefined
+				}
+				isLoading={
+					resourceTypesQuery.isPending || resourcesQuery.isPending || upcomingSummaryQuery.isPending
+				}
+				onSelectResource={(_resourceTypeId, resourceId) => handleResourceChange(resourceId)}
+				resourceBadges={upcomingSummaryQuery.isError ? NO_BADGES : upcomingBadges.resources}
+				resourceTypeBadges={upcomingSummaryQuery.isError ? NO_BADGES : upcomingBadges.resourceTypes}
+				resourceTypes={resourceTypes}
+				resourcesByTypeId={resourcesByTypeId}
+				selectedResourceId={selectedResourceId}
+				warningMessage={
+					upcomingSummaryQuery.error
+						? `Couldn't load upcoming booking totals (${getErrorCode(upcomingSummaryQuery.error)}).`
+						: undefined
+				}
+			/>
 
 			<div className='order-3 flex min-h-0 min-w-0 flex-1 flex-col lg:order-none'>
 				<Card className='min-h-0 flex-1'>
@@ -246,7 +257,7 @@ export function BookingCalendarPage() {
 						/>
 					</CardHeader>
 					<CardContent className='flex min-h-0 flex-1 flex-col'>
-						{isLoading ? (
+						{isLoading || (upcomingSummaryQuery.isPending && !selectedResource) ? (
 							<Skeleton className='h-full w-full' />
 						) : resources.length === 0 ? (
 							<div className='flex h-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed text-center'>
@@ -254,6 +265,14 @@ export function BookingCalendarPage() {
 								<p className='font-medium'>No resources yet</p>
 								<p className='text-muted-foreground text-sm'>
 									Add a resource under Resource types to start booking it.
+								</p>
+							</div>
+						) : !selectedResource ? (
+							<div className='flex h-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed text-center'>
+								<Icon className='text-muted-foreground size-8' name='CalendarSearch' />
+								<p className='font-medium'>Select a resource</p>
+								<p className='text-muted-foreground text-sm'>
+									Choose a resource from the hierarchy to view its bookings.
 								</p>
 							</div>
 						) : viewMode === 'month' ? (
@@ -269,9 +288,12 @@ export function BookingCalendarPage() {
 							<BookingTimeGrid
 								bookingsByDay={bookingsByDay}
 								days={visibleDays}
+								onScrollToTime={() => setInitialScrollStart(undefined)}
 								onSelectBooking={handleSelectBooking}
 								onSelectRange={() => {}}
 								readOnly
+								scrollToTime={initialScrollStart}
+								scrollToTimeOffsetMinutes={60}
 								selectedBookingId={selectedBooking?.id}
 								siteOffset={siteOffset}
 							/>

@@ -11,6 +11,7 @@ import type {
 	RuleReason,
 } from '../generated/models';
 import { isoStringAtOffset, nowInSiteOffset } from '../timezone';
+import type { UpcomingBookingSummary } from '../upcoming-bookings';
 import { uuidv7 } from '../uuid';
 import { exceptionsCovering } from './availabilityExceptionsOperations';
 import { capturePaymentOnCompletion, createPaymentForBooking } from './paymentsOperations';
@@ -202,6 +203,38 @@ export function resetBookingsState(): void {
 /** Plain lookup (not wrapped in an `OperationResult`) for other operations that need the live bookings list, e.g. availabilityExceptionsOperations.ts's `createAvailabilityExceptionOp` reporting which bookings a new block overlaps. */
 export function listAllBookings(): Booking[] {
 	return bookings;
+}
+
+/** Temporary mock implementation for the planned upcoming-booking summary API. */
+export function upcomingBookingSummaryOp(
+	nowMs = Date.now(),
+): OperationResult<UpcomingBookingSummary> {
+	const summaries = new Map<string, { upcomingBookingCount: number; nextBookingStart: string }>();
+	for (const booking of bookings) {
+		if (!ACTIVE_STATUSES.has(booking.status) || new Date(booking.start).getTime() <= nowMs)
+			continue;
+		const existing = summaries.get(booking.resourceId);
+		if (!existing) {
+			summaries.set(booking.resourceId, {
+				upcomingBookingCount: 1,
+				nextBookingStart: booking.start,
+			});
+			continue;
+		}
+		existing.upcomingBookingCount += 1;
+		if (new Date(booking.start).getTime() < new Date(existing.nextBookingStart).getTime()) {
+			existing.nextBookingStart = booking.start;
+		}
+	}
+
+	return {
+		status: 200,
+		body: {
+			resources: [...summaries]
+				.map(([resourceId, summary]) => ({ resourceId, ...summary }))
+				.sort((a, b) => a.nextBookingStart.localeCompare(b.nextBookingStart)),
+		},
+	};
 }
 
 function validationFailed(errors: FieldError[]): OperationResult<unknown> {

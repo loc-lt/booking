@@ -11,10 +11,13 @@ import { useBookingCalendarData } from './use-booking-calendar-data';
 export interface UseBookingCalendarNavigationOptions {
 	/** Fired on every resource change, view-mode change, or Month-grid day drill-in — clear any open selection/panel here. */
 	onNavigate?: () => void;
+	/** Calendar screens with an explicit hierarchy can wait for a deliberate or summary-driven selection. */
+	autoSelectFirstResource?: boolean;
+	/** Applies the status-visibility policy for the consuming calendar. */
+	audience?: 'console' | 'member';
 	/**
 	 * The currently selected resource type, for screens with a type picker
-	 * above their resource picker (both console's and member's calendars have
-	 * one). Scopes resource auto-selection to this type, so picking a type
+	 * above their resource picker. Scopes resource auto-selection to this type, so picking a type
 	 * always lands on one of *its* resources (or none, if it has none)
 	 * instead of leaving a resource from the previously selected type still
 	 * selected — see the bug this fixes below.
@@ -58,22 +61,30 @@ export function resolveSelectedResourceId(
  * selected booking or range, not in how you get to one.
  */
 export function useBookingCalendarNavigation(options: UseBookingCalendarNavigationOptions = {}) {
-	const { onNavigate, resourceTypeId } = options;
+	const {
+		onNavigate,
+		resourceTypeId,
+		autoSelectFirstResource = true,
+		audience = 'member',
+	} = options;
 	const [selectedResourceId, setSelectedResourceId] = useState<string>();
 	const [viewMode, setViewMode] = useState<CalendarViewMode>('week');
 	const [referenceDate, setReferenceDate] = useState(() => toDateKey(new Date()));
 
-	const data = useBookingCalendarData(selectedResourceId, referenceDate, viewMode);
+	const data = useBookingCalendarData(selectedResourceId, referenceDate, viewMode, {
+		audience,
+	});
 	const { resources } = data;
 
 	useEffect(() => {
+		if (!autoSelectFirstResource && selectedResourceId === undefined) return;
 		const next = resolveSelectedResourceId(resources, selectedResourceId, resourceTypeId);
 		if (next === selectedResourceId) return;
 		setSelectedResourceId(next);
 		// Not fired on the very first auto-select (nothing to clear yet) —
 		// only when a type change actually swaps out the selected resource.
 		if (selectedResourceId !== undefined) onNavigate?.();
-	}, [resourceTypeId, resources, selectedResourceId, onNavigate]);
+	}, [autoSelectFirstResource, resourceTypeId, resources, selectedResourceId, onNavigate]);
 
 	const visibleDays = getVisibleDays(referenceDate, viewMode);
 	const toolbarTitle = toLocalDate(referenceDate).toLocaleDateString(undefined, {

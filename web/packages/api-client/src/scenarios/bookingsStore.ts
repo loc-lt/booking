@@ -12,6 +12,7 @@ import {
 	rejectOp,
 	resetBookingsState,
 	searchAvailabilityOp,
+	upcomingBookingSummaryOp,
 } from './bookingsOperations';
 
 /**
@@ -33,6 +34,11 @@ function json(result: { status: number; body: unknown; headers?: Record<string, 
 }
 
 export const bookingsScenarioHandlers = [
+	http.get('*/bookings/upcoming-summary', async () => {
+		await delay(300);
+		return json(upcomingBookingSummaryOp());
+	}),
+
 	http.get('*/availability', async ({ request }) => {
 		await delay(300);
 		const url = new URL(request.url);

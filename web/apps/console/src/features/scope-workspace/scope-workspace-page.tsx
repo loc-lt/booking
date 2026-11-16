@@ -1,17 +1,11 @@
 import type { AvailabilityException, Rule } from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
-import { Card, CardContent, Search, Skeleton } from '@booking-core/ui';
-import { useMemo, useState } from 'react';
+import { Card, CardContent, Skeleton } from '@booking-core/ui';
+import { useState } from 'react';
+import { ResourceTreeSidebar } from '@/components/resources/resource-tree-sidebar';
 import { groupRulesByOrigin } from './group-rules-by-origin';
 import { ScopeDetail } from './scope-detail';
-import {
-	filterScopeTree,
-	resolveScopeNode,
-	type ScopeIndex,
-	type ScopeNodeRef,
-	SITE_NODE,
-} from './scope-model';
-import { ScopeTree } from './scope-tree';
+import { resolveScopeNode, type ScopeIndex, type ScopeNodeRef, SITE_NODE } from './scope-model';
 import { type DrawerState, ScopeWorkspaceDrawer } from './scope-workspace-drawer';
 import type { Feed } from './use-all-pages';
 import { useScopeWorkspaceData } from './use-scope-workspace-data';
@@ -24,6 +18,7 @@ export function ScopeWorkspacePage() {
 			<Layout
 				left={
 					<>
+						<h1 className='px-1 text-xl font-semibold'>Resources</h1>
 						<Skeleton className='h-9 w-full' />
 						<Skeleton className='min-h-0 w-full flex-1' />
 					</>
@@ -52,10 +47,8 @@ function ReadyWorkspace({
 	blackouts: Feed<AvailabilityException>;
 }) {
 	const [selected, setSelected] = useState<ScopeNodeRef>(SITE_NODE);
-	const [query, setQuery] = useState('');
 	const [drawer, setDrawer] = useState<DrawerState>();
 
-	const groups = useMemo(() => filterScopeTree(index, query), [index, query]);
 	const node = resolveScopeNode(selected, index);
 
 	/** User selection only — the initial site selection at mount is not tracked. */
@@ -75,21 +68,23 @@ function ReadyWorkspace({
 	return (
 		<Layout
 			left={
-				<>
-					<Search onValueChange={setQuery} placeholder='Search resources and types' />
-					<Card className='min-h-0 flex-1 overflow-y-auto'>
-						<CardContent>
-							<ScopeTree
-								groups={groups}
-								index={index}
-								isSearching={query.length > 0}
-								onCreateResourceType={() => setDrawer({ kind: 'create-resource-type' })}
-								onSelect={select}
-								selected={selected}
-							/>
-						</CardContent>
-					</Card>
-				</>
+				<ResourceTreeSidebar
+					onCreateResourceType={() => setDrawer({ kind: 'create-resource-type' })}
+					onSelectResource={(resourceTypeId, resourceId) =>
+						select({ kind: 'resource', resourceId, resourceTypeId })
+					}
+					onSelectResourceType={(resourceTypeId) => select({ kind: 'type', resourceTypeId })}
+					onSelectSite={() => select(SITE_NODE)}
+					resourceTypes={index.resourceTypes}
+					resourcesByTypeId={index.resourcesByTypeId}
+					selectedResourceId={selected.kind === 'resource' ? selected.resourceId : undefined}
+					selectedResourceTypeId={selected.kind === 'type' ? selected.resourceTypeId : undefined}
+					site={{
+						isSelected: selected.kind === 'site',
+						label: index.site.label,
+						totalResourceCount: index.totalResourceCount,
+					}}
+				/>
 			}
 			right={
 				<Card className='h-full'>
@@ -127,10 +122,7 @@ function Layout({
 }) {
 	return (
 		<div className='flex flex-col gap-4 lg:h-[calc(100svh-6rem)] lg:flex-row'>
-			<div className='flex w-full shrink-0 flex-col gap-3 lg:w-80'>
-				<h1 className='px-1 text-xl font-semibold'>Resources</h1>
-				{left}
-			</div>
+			<div className='flex w-full shrink-0 flex-col gap-3 lg:w-80'>{left}</div>
 			<div className='min-h-0 min-w-0 flex-1'>{right}</div>
 			{children}
 		</div>

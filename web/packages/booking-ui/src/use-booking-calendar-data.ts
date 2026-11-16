@@ -10,16 +10,24 @@ import {
 import { keepPreviousData } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { getQueryRange, groupBookingsByDay } from './booking-calendar-range';
-import { isBlockingBooking } from './booking-occupancy';
+import { isConsoleCalendarBooking, isMemberCalendarBooking } from './booking-calendar-visibility';
 import type { CalendarViewMode } from './calendar-navigation';
 
 const DEFAULT_SITE_OFFSET = '+00:00';
+
+export interface UseBookingCalendarDataOptions {
+	/** Controls both retrieval of terminal outcomes and the statuses visible in the grid. */
+	audience?: 'console' | 'member';
+}
 
 export function useBookingCalendarData(
 	resourceId: string | undefined,
 	referenceDate: string,
 	viewMode: CalendarViewMode,
+	options: UseBookingCalendarDataOptions = {},
 ) {
+	const { audience = 'member' } = options;
+	const isConsole = audience === 'console';
 	const resourcesQuery = useListResources();
 	const resources = resourcesQuery.data?.data ?? [];
 	const selectedResource = resources.find((resource) => resource.id === resourceId);
@@ -52,22 +60,71 @@ export function useBookingCalendarData(
 			queryKey: getListBookingsQueryKey(bookingsParams),
 		},
 	});
-	// Cancelled/rejected/expired/no-show bookings left their slot free — a new
-	// booking can occupy the same range, so showing both would overlap on the
-	// grid. Only bookings still holding their slot are worth rendering here.
+	// The operator calendar needs historical usage as well as the default
+	// upcoming/in-progress feed. Query completed records explicitly so this
+	// remains reliable even when the backend omits terminal statuses by default.
+	const completedBookingsParams = { ...bookingsParams, status: 'completed' as const };
+	const completedBookingsQuery = useListBookings(completedBookingsParams, {
+		query: {
+			enabled: isConsole && !!resourceId,
+			placeholderData: keepPreviousData,
+			queryKey: getListBookingsQueryKey(completedBookingsParams),
+		},
+	});
+	const noShowBookingsParams = { ...bookingsParams, status: 'no_show' as const };
+	const noShowBookingsQuery = useListBookings(noShowBookingsParams, {
+		query: {
+			enabled: isConsole && !!resourceId,
+			placeholderData: keepPreviousData,
+			queryKey: getListBookingsQueryKey(noShowBookingsParams),
+		},
+	});
+	const isVisible = isConsole ? isConsoleCalendarBooking : isMemberCalendarBooking;
 	const bookingsByDay = useMemo(
-		() => groupBookingsByDay((bookingsQuery.data?.data ?? []).filter(isBlockingBooking)),
-		[bookingsQuery.data],
+		() =>
+			groupBookingsByDay(
+				mergeCalendarBookings(
+					bookingsQuery.data?.data ?? [],
+					isConsole ? (completedBookingsQuery.data?.data ?? []) : [],
+					isConsole ? (noShowBookingsQuery.data?.data ?? []) : [],
+				).filter(isVisible),
+			),
+		[
+			bookingsQuery.data,
+			completedBookingsQuery.data,
+			isConsole,
+			isVisible,
+			noShowBookingsQuery.data,
+		],
 	);
 
 	return {
 		bookingsByDay,
 		bookingsQuery,
+		completedBookingsQuery,
+		noShowBookingsQuery,
 		fields,
-		isLoading: resourcesQuery.isPending || (!!resourceId && bookingsQuery.isPending),
+		isLoading:
+			resourcesQuery.isPending ||
+			(!!resourceId && bookingsQuery.isPending) ||
+			(isConsole && !!resourceId && completedBookingsQuery.isPending) ||
+			(isConsole && !!resourceId && noShowBookingsQuery.isPending),
 		resources,
 		resourcesQuery,
 		selectedResource,
 		siteOffset,
 	};
+}
+
+/** Keeps the normal feed authoritative while adding records returned by the completed-only feed. */
+export function mergeCalendarBookings<T extends { id: string }>(
+	...feeds: readonly (readonly T[])[]
+): T[] {
+	const byId = new Map<string, T>();
+	for (const feed of feeds) {
+		for (const booking of feed) {
+			if (!byId.has(booking.id)) byId.set(booking.id, booking);
+		}
+	}
+	return [...byId.values()];
 }

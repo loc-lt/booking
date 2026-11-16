@@ -12,4 +12,5 @@ export * as schemas from './generated/zod';
 export * from './mocks';
 export * from './scenarios';
 export * from './timezone';
+export * from './upcoming-bookings';
 export * from './uuid';

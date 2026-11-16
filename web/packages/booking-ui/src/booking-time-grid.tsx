@@ -60,6 +60,12 @@ export interface BookingTimeGridProps {
 	moveSelectionLabel?: string;
 	resizeStartLabel?: string;
 	resizeEndLabel?: string;
+	/** ISO timestamp whose time should be aligned with the top of the internal timeline. */
+	scrollToTime?: string;
+	/** Minutes of timeline context to leave visible before `scrollToTime`. */
+	scrollToTimeOffsetMinutes?: number;
+	/** Fired after `scrollToTime` has been applied to a visible day. */
+	onScrollToTime?: () => void;
 	/** The site's real timezone offset (e.g. "+07:00") — every range this grid produces is written in it, and "today"/"now" are computed from it, not the viewer's browser timezone. See site-time.ts. */
 	siteOffset?: string;
 }
@@ -95,6 +101,15 @@ function formatDuration(totalMinutes: number): string {
 
 function clamp(value: number, min: number, max: number): number {
 	return Math.min(Math.max(value, min), max);
+}
+
+export function scrollTopForTime(
+	minutes: number,
+	hourHeightPx: number,
+	scrollHeight: number,
+	clientHeight: number,
+): number {
+	return clamp((minutes / 60) * hourHeightPx, 0, Math.max(scrollHeight - clientHeight, 0));
 }
 
 function snapToStep(minutes: number, step: number): number {
@@ -679,6 +694,9 @@ export function BookingTimeGrid({
 	moveSelectionLabel = 'Move selection',
 	resizeStartLabel = 'Resize start',
 	resizeEndLabel = 'Resize end',
+	scrollToTime,
+	scrollToTimeOffsetMinutes = 0,
+	onScrollToTime,
 	siteOffset = '+00:00',
 }: BookingTimeGridProps) {
 	// Only used to trigger a periodic rerender — "today"/"now" themselves are
@@ -709,17 +727,51 @@ export function BookingTimeGrid({
 	const showNowIndicator = days.includes(today);
 	const nowTopPx = (nowMinutes / 60) * hourHeightPx;
 
-	// Land on "now" instead of the top of the day — center the current-time
-	// line in the scrollable viewport on first render. Deliberately mount-only
-	// (empty deps): should scroll into view once, not every time `now` ticks.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: see comment above
+	const appliedScrollToTimeRef = useRef<string | undefined>(undefined);
+	const didSetInitialScrollRef = useRef(false);
 	useLayoutEffect(() => {
 		const container = scrollContainerRef.current;
-		if (!showNowIndicator || !container) return;
+		if (!container) return;
+
+		// A requested booking always wins over the ordinary "land on now"
+		// position. Keeping both paths in one effect also makes this stable under
+		// React Strict Mode's development-only second effect setup.
+		if (scrollToTime) {
+			const scrollTargetKey = `${scrollToTime}:${scrollToTimeOffsetMinutes}`;
+			if (
+				appliedScrollToTimeRef.current === scrollTargetKey ||
+				!days.includes(siteDateKey(scrollToTime))
+			) {
+				return;
+			}
+
+			container.scrollTop = scrollTopForTime(
+				siteMinutesFromMidnight(scrollToTime) - scrollToTimeOffsetMinutes,
+				hourHeightPx,
+				container.scrollHeight,
+				container.clientHeight,
+			);
+			appliedScrollToTimeRef.current = scrollTargetKey;
+			didSetInitialScrollRef.current = true;
+			onScrollToTime?.();
+			return;
+		}
+
+		if (didSetInitialScrollRef.current) return;
+		didSetInitialScrollRef.current = true;
+		if (!showNowIndicator) return;
 
 		const maxScrollTop = container.scrollHeight - container.clientHeight;
 		container.scrollTop = clamp(nowTopPx - container.clientHeight / 2, 0, maxScrollTop);
-	}, []);
+	}, [
+		days,
+		hourHeightPx,
+		nowTopPx,
+		onScrollToTime,
+		scrollToTime,
+		scrollToTimeOffsetMinutes,
+		showNowIndicator,
+	]);
 
 	const minutesFromClientY = (clientY: number, floorMinutes = 0): number => {
 		const rect = columnsRef.current?.getBoundingClientRect();

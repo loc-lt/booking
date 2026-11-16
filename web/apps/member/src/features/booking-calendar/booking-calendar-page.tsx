@@ -103,6 +103,7 @@ export function BookingCalendarPage() {
 		handleNavigate,
 		handleToday,
 	} = useBookingCalendarNavigation({
+		audience: 'member',
 		onNavigate: clearSelection,
 		resourceTypeId: selectedResourceTypeId,
 	});

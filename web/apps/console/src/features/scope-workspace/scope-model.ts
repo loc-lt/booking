@@ -76,41 +76,6 @@ export function resolveScopeNode(ref: ScopeNodeRef, index: ScopeIndex): ScopeNod
 	}
 }
 
-export function sameNodeRef(a: ScopeNodeRef, b: ScopeNodeRef): boolean {
-	if (a.kind !== b.kind) return false;
-	if (a.kind === 'type' && b.kind === 'type') return a.resourceTypeId === b.resourceTypeId;
-	if (a.kind === 'resource' && b.kind === 'resource') return a.resourceId === b.resourceId;
-	return true;
-}
-
-export interface ScopeTreeGroup {
-	resourceType: ResourceType;
-	resources: readonly Resource[];
-	/** Ignores the search query, so the badge never shrinks while searching. */
-	totalCount: number;
-}
-
-export function filterScopeTree(index: ScopeIndex, query: string): ScopeTreeGroup[] {
-	const needle = query.trim().toLowerCase();
-	const groups: ScopeTreeGroup[] = [];
-	for (const resourceType of index.resourceTypes) {
-		const resources = index.resourcesByTypeId.get(resourceType.id) ?? [];
-		if (
-			needle === '' ||
-			resourceType.label.toLowerCase().includes(needle) ||
-			resourceType.key.toLowerCase().includes(needle)
-		) {
-			groups.push({ resourceType, resources, totalCount: resources.length });
-			continue;
-		}
-		const matches = resources.filter((resource) => resource.label.toLowerCase().includes(needle));
-		if (matches.length > 0) {
-			groups.push({ resourceType, resources: matches, totalCount: resources.length });
-		}
-	}
-	return groups;
-}
-
 export function scopeOf(node: ScopeNode): RuleScope {
 	switch (node.kind) {
 		case 'site':
