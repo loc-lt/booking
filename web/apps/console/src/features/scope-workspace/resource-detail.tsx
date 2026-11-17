@@ -63,8 +63,6 @@ export function ResourceDetail({
 				</CardContent>
 			</Card>
 
-			<ResourceHoursCard resource={resource} />
-
 			<Card>
 				<CardHeader>
 					<CardTitle className='flex items-center gap-2'>
@@ -98,6 +96,8 @@ export function ResourceDetail({
 				resourceLabel={(resourceId) => index.resourcesById.get(resourceId)?.label}
 				resourceTypeLabel={(resourceTypeId) => index.resourceTypesById.get(resourceTypeId)?.label}
 			/>
+
+			<ResourceHoursCard key={resource.id} resource={resource} />
 		</div>
 	);
 }
