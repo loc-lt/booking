@@ -5,15 +5,11 @@ import { Button, ClearableInput, ConfirmationModal, Icon, Label } from '@booking
 import { useState } from 'react';
 import { canMarkPaymentPaid, formatPaymentAmount } from './payment-utils';
 
-export type PaymentActionSource = 'booking_details' | 'reconciliation';
-
 export function MarkPaymentPaidAction({
 	payment,
-	source,
 	onMarkedPaid,
 }: {
 	payment: Payment;
-	source: PaymentActionSource;
 	onMarkedPaid: (payment: Payment) => void;
 }) {
 	const [open, setOpen] = useState(false);
@@ -39,7 +35,7 @@ export function MarkPaymentPaidAction({
 			},
 			{
 				onSuccess: (updatedPayment) => {
-					trackEvent('payment_marked_paid', { source });
+					trackEvent('payment_marked_paid', { source: 'booking_details' });
 					setOpen(false);
 					setNote('');
 					onMarkedPaid(updatedPayment);

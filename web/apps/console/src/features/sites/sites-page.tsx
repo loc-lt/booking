@@ -23,7 +23,11 @@ import {
 	CardTitle,
 	ConfirmationModal,
 	Icon,
-	Modal,
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetHeader,
+	SheetTitle,
 	Skeleton,
 } from '@booking-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
@@ -88,7 +92,12 @@ export function SitesPage() {
 						Manage site identity, address, timezone, and weekly opening hours.
 					</p>
 				</div>
-				<Button onClick={() => setCreating(true)}>
+				<Button
+					onClick={() => {
+						createSite.reset();
+						setCreating(true);
+					}}
+				>
 					<Icon name='Plus' /> Add site
 				</Button>
 			</div>
@@ -105,7 +114,12 @@ export function SitesPage() {
 						<CardDescription>Create a site before adding resources.</CardDescription>
 					</CardHeader>
 					<CardContent>
-						<Button onClick={() => setCreating(true)}>
+						<Button
+							onClick={() => {
+								createSite.reset();
+								setCreating(true);
+							}}
+						>
 							<Icon name='Plus' /> Create the first site
 						</Button>
 					</CardContent>
@@ -144,18 +158,29 @@ export function SitesPage() {
 				</div>
 			)}
 
-			<Modal
-				description='New sites stay unavailable for bookings until you configure weekly opening hours.'
-				onOpenChange={setCreating}
+			<Sheet
+				onOpenChange={(open) => {
+					setCreating(open);
+					if (open) createSite.reset();
+				}}
 				open={creating}
-				title='Create site'
 			>
-				<CreateSiteForm
-					isSubmitting={createSite.isPending}
-					onSubmit={(data) => createSite.mutate({ data }, { onSuccess: handleCreated })}
-					submitError={errorLabel(createSite.error, "Couldn't create the site")}
-				/>
-			</Modal>
+				<SheetContent className='data-[side=right]:sm:max-w-xl' side='right'>
+					<SheetHeader>
+						<SheetTitle>Create site</SheetTitle>
+						<SheetDescription>
+							New sites stay unavailable for bookings until you configure weekly opening hours.
+						</SheetDescription>
+					</SheetHeader>
+					<div className='min-h-0 flex-1 overflow-y-auto px-4 pb-4'>
+						<CreateSiteForm
+							isSubmitting={createSite.isPending}
+							onSubmit={(data) => createSite.mutate({ data }, { onSuccess: handleCreated })}
+							submitError={errorLabel(createSite.error, "Couldn't create the site")}
+						/>
+					</div>
+				</SheetContent>
+			</Sheet>
 		</div>
 	);
 }

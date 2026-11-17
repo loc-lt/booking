@@ -1,7 +1,6 @@
 import {
 	getGetPaymentQueryKey,
 	getListBookingsQueryKey,
-	getListPaymentsNeedingReconciliationQueryKey,
 	useGetPayment,
 } from '@booking-core/api-client';
 import { getErrorCode } from '@booking-core/booking-ui';
@@ -23,9 +22,6 @@ export function BookingPaymentSummary({
 
 	function handleMarkedPaid() {
 		queryClient.invalidateQueries({ queryKey: getGetPaymentQueryKey(paymentId) });
-		queryClient.invalidateQueries({
-			queryKey: getListPaymentsNeedingReconciliationQueryKey(),
-		});
 		queryClient.invalidateQueries({ queryKey: getListBookingsQueryKey() });
 		onBookingChanged();
 	}
@@ -71,11 +67,7 @@ export function BookingPaymentSummary({
 						</div>
 					</dl>
 
-					<MarkPaymentPaidAction
-						onMarkedPaid={handleMarkedPaid}
-						payment={paymentQuery.data}
-						source='booking_details'
-					/>
+					<MarkPaymentPaidAction onMarkedPaid={handleMarkedPaid} payment={paymentQuery.data} />
 				</>
 			) : null}
 		</section>

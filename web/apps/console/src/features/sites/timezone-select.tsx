@@ -40,7 +40,7 @@ export function TimezoneSelect({
 			onValueChange={(nextValue) => nextValue && onValueChange(nextValue)}
 			value={value}
 		>
-			<SelectTrigger id={id}>
+			<SelectTrigger className='w-full' id={id}>
 				<SelectValue placeholder='Select a timezone' />
 			</SelectTrigger>
 			<SelectContent align='start' alignItemWithTrigger={false} className='max-h-72' side='bottom'>
