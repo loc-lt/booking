@@ -88,7 +88,7 @@ export function ResourceTreeSidebar({
 
 	return (
 		<div className={`flex min-h-0 w-full flex-col gap-3 ${className}`}>
-			<h1 className='px-1 text-xl font-semibold'>Resources</h1>
+			<h1 className='text-xl font-semibold'>Resources</h1>
 			{siteSelector}
 			<Search onValueChange={setQuery} placeholder='Search resources and types' />
 			<Card className='min-h-0 flex-1 overflow-y-auto'>
