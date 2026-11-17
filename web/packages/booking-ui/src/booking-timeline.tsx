@@ -1,6 +1,6 @@
 import type { Actor, BookingHistoryEntry, BookingStatus } from '@booking-core/api-client';
 import type { ReactNode } from 'react';
-import { BookingStatusBadge } from './booking-status-badge';
+import { BOOKING_STATUS_LABELS } from './booking-status-badge';
 import { formatDateTime } from './format-date-time';
 
 function defaultRenderActor(actor: Actor): ReactNode {
@@ -44,27 +44,27 @@ export function BookingTimeline({
 	}
 
 	return (
-		<ol className='flex flex-col gap-4'>
+		<ol className='flex flex-col gap-2'>
 			{history.map((entry, index) => {
 				const reason = getReason ? getReason(entry, index) : entry.reason;
 				return (
 					<li
 						key={`${entry.fromStatus ?? 'start'}-${entry.toStatus}-${entry.occurredAt}`}
-						className='border-border flex flex-col gap-1 border-l-2 pl-4'
+						className='relative flex flex-col gap-0.5 pl-4'
 					>
-						<div className='flex flex-wrap items-center gap-2'>
-							{entry.fromStatus && (
-								<>
-									<BookingStatusBadge status={entry.fromStatus} labels={labels} />
-									<span className='text-muted-foreground text-sm'>→</span>
-								</>
-							)}
-							<BookingStatusBadge status={entry.toStatus} labels={labels} />
+						<span
+							aria-hidden
+							className='bg-muted-foreground/50 absolute top-[7px] left-0 size-1.5 rounded-full'
+						/>
+						<div className='flex flex-wrap items-baseline gap-x-2'>
+							<span className='text-sm font-medium'>
+								{labels?.[entry.toStatus] ?? BOOKING_STATUS_LABELS[entry.toStatus]}
+							</span>
+							<span className='text-muted-foreground text-xs'>
+								{formatDateTime(entry.occurredAt)} · {renderActor(entry.actor)}
+							</span>
 						</div>
-						<p className='text-muted-foreground text-sm'>
-							{formatDateTime(entry.occurredAt)} · {renderActor(entry.actor)}
-						</p>
-						{reason && <p className='text-sm'>{reason}</p>}
+						{reason && <p className='text-muted-foreground text-sm'>{reason}</p>}
 					</li>
 				);
 			})}

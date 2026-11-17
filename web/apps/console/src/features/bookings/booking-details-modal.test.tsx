@@ -1,17 +1,22 @@
 // Renders the real BookingDetailsPanel (rather than just unit-testing
 // canCancelFromConsole in isolation) to prove the modal actually wires the
 // console cancel-eligibility rule through as a prop, not just that the rule
-// itself is correct. The api-client mutation hooks are mocked so this only
-// exercises this component's own wiring, not the network layer.
+// itself is correct. The api-client hooks are mocked so this only exercises
+// this component's own wiring, not the network layer.
 import {
 	type Booking,
 	useApproveBooking,
 	useCancelBooking,
 	useCheckInBooking,
+	useGetBooking,
+	useListBookings,
+	useListResources,
+	useListResourceTypes,
 	useRejectBooking,
 } from '@booking-core/api-client';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderWithQueryClient } from '../../test-utils';
 import { BookingDetailsModal } from './booking-details-modal';
 import '@testing-library/jest-dom/vitest';
 
@@ -23,6 +28,10 @@ vi.mock('@booking-core/api-client', async (importOriginal) => {
 		useRejectBooking: vi.fn(),
 		useCheckInBooking: vi.fn(),
 		useCancelBooking: vi.fn(),
+		useGetBooking: vi.fn(),
+		useListBookings: vi.fn(),
+		useListResources: vi.fn(),
+		useListResourceTypes: vi.fn(),
 	};
 });
 
@@ -53,6 +62,18 @@ function makeBooking(overrides: Partial<Booking> = {}): Booking {
 
 const idleMutation = { mutate: vi.fn(), isPending: false, error: null };
 
+function renderModal(booking: Booking) {
+	vi.mocked(useGetBooking).mockReturnValue({
+		data: booking,
+		isPending: false,
+		error: null,
+	} as unknown as ReturnType<typeof useGetBooking>);
+
+	return renderWithQueryClient(
+		<BookingDetailsModal bookingId={booking.id} onChanged={vi.fn()} onOpenChange={vi.fn()} open />,
+	);
+}
+
 beforeEach(() => {
 	vi.mocked(useApproveBooking).mockReturnValue(
 		idleMutation as unknown as ReturnType<typeof useApproveBooking>,
@@ -66,35 +87,26 @@ beforeEach(() => {
 	vi.mocked(useCancelBooking).mockReturnValue(
 		idleMutation as unknown as ReturnType<typeof useCancelBooking>,
 	);
+	vi.mocked(useListResources).mockReturnValue({
+		data: { data: [{ id: 'resource-1', label: 'Meeting Room A' }] },
+	} as unknown as ReturnType<typeof useListResources>);
+	vi.mocked(useListResourceTypes).mockReturnValue({
+		data: { data: [] },
+	} as unknown as ReturnType<typeof useListResourceTypes>);
+	vi.mocked(useListBookings).mockReturnValue({
+		data: { data: [] },
+	} as unknown as ReturnType<typeof useListBookings>);
 });
 
 describe('BookingDetailsModal cancel availability', () => {
 	it('does not offer cancel for a booking still pending approval', () => {
-		render(
-			<BookingDetailsModal
-				booking={makeBooking({ status: 'pending_approval' })}
-				fields={[]}
-				onChanged={vi.fn()}
-				onOpenChange={vi.fn()}
-				open
-				resourceLabel='Meeting Room A'
-			/>,
-		);
+		renderModal(makeBooking({ status: 'pending_approval' }));
 
 		expect(screen.queryByRole('button', { name: /Cancel booking/ })).not.toBeInTheDocument();
 	});
 
 	it('offers cancel once the booking is confirmed', () => {
-		render(
-			<BookingDetailsModal
-				booking={makeBooking({ status: 'confirmed' })}
-				fields={[]}
-				onChanged={vi.fn()}
-				onOpenChange={vi.fn()}
-				open
-				resourceLabel='Meeting Room A'
-			/>,
-		);
+		renderModal(makeBooking({ status: 'confirmed' }));
 
 		expect(screen.getByRole('button', { name: /Cancel booking/ })).toBeInTheDocument();
 	});

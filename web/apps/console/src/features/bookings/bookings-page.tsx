@@ -27,9 +27,6 @@ export function BookingsPage() {
 	const resourceTypesById = new Map<string, ResourceType>(
 		(resourceTypesQuery.data?.data ?? []).map((type) => [type.id, type]),
 	);
-	const viewingBooking = bookingsQuery.data?.data.find(
-		(booking) => booking.id === viewingBookingId,
-	);
 
 	function handleChanged() {
 		queryClient.invalidateQueries({ queryKey: getListBookingsQueryKey() });
@@ -100,14 +97,12 @@ export function BookingsPage() {
 				rowHeight={52}
 			/>
 
-			{viewingBooking && (
+			{viewingBookingId && (
 				<BookingDetailsModal
-					booking={viewingBooking}
-					fields={resourceTypesById.get(viewingBooking.resourceTypeId)?.fields ?? []}
+					bookingId={viewingBookingId}
 					onChanged={handleChanged}
 					onOpenChange={(open) => !open && setViewingBookingId(undefined)}
 					open
-					resourceLabel={resourceLabelsById.get(viewingBooking.resourceId) ?? 'Resource'}
 				/>
 			)}
 		</div>

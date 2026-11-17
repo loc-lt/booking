@@ -146,15 +146,6 @@ export function BookingActionsCell({
 				{needsApproval && (
 					<>
 						<Button
-							disabled={approveBooking.isPending}
-							onClick={() => setApproving(true)}
-							size='sm'
-							type='button'
-						>
-							<Icon name='Check' />
-							Approve
-						</Button>
-						<Button
 							disabled={rejectBooking.isPending}
 							onClick={() => setRejecting(true)}
 							size='sm'
@@ -163,6 +154,15 @@ export function BookingActionsCell({
 						>
 							<Icon name='X' />
 							Reject
+						</Button>
+						<Button
+							disabled={approveBooking.isPending}
+							onClick={() => setApproving(true)}
+							size='sm'
+							type='button'
+						>
+							<Icon name='Check' />
+							Approve
 						</Button>
 					</>
 				)}

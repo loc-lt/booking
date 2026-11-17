@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { formatDateTime, formatTime, formatTimeRange } from './format-date-time';
+import { formatDate, formatDateTime, formatTime, formatTimeRange } from './format-date-time';
 
 // No 'Z' suffix: these are local-time ISO strings, so the asserted output
 // doesn't depend on the test runner's timezone.
+
+describe('formatDate', () => {
+	it('formats date only, no time', () => {
+		expect(formatDate('2026-12-15T14:00:00')).toMatch(/Tue, Dec 15, 2026/);
+	});
+});
 
 describe('formatTime', () => {
 	it('formats time only', () => {

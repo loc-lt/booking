@@ -3,8 +3,13 @@ import { FieldValueView, type ReferenceOption } from '@booking-core/custom-field
 import { Button, ClearableInput, ConfirmationModal, Icon } from '@booking-core/ui';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
+import {
+	canApproveBooking,
+	canCancelBooking,
+	canCheckInBooking,
+	canRejectBooking,
+} from './booking-actions-available';
 import { BookingStatusBadge } from './booking-status-badge';
-import { isCheckInOpen } from './check-in-window';
 import { formatTimeRange } from './format-date-time';
 
 export interface BookingDetailsPanelProps {
@@ -29,12 +34,17 @@ export interface BookingDetailsPanelProps {
 	now?: Date;
 	/** A denial or error banner from the caller's own mutation. */
 	error?: ReactNode;
+	/** Skip the title/time/status header when the caller renders its own booking summary. */
+	hideHeader?: boolean;
+	/** Skip the custom fields when the caller renders them itself, e.g. in its own section. */
+	hideFields?: boolean;
 	checkInLabel?: string;
 	cancelLabel?: string;
 	approveLabel?: string;
 	rejectLabel?: string;
 	rejectReasonPlaceholder?: string;
 	approveConfirmDescription?: ReactNode;
+	cancelConfirmDescription?: ReactNode;
 }
 
 /** Read-only view of a booking, clicked from the grid or month overview — with status-appropriate actions. */
@@ -55,15 +65,19 @@ export function BookingDetailsPanel({
 	isRejecting = false,
 	now = new Date(),
 	error,
+	hideHeader = false,
+	hideFields = false,
 	checkInLabel = 'Check in',
 	cancelLabel = 'Cancel booking',
 	approveLabel = 'Approve',
 	rejectLabel = 'Reject',
 	rejectReasonPlaceholder = 'Reason shown to the member',
 	approveConfirmDescription = 'The member will be notified that their booking is confirmed.',
+	cancelConfirmDescription = 'The member will need to book again if they still need the resource.',
 }: BookingDetailsPanelProps) {
 	const [isApproveOpen, setIsApproveOpen] = useState(false);
 	const [isRejectOpen, setIsRejectOpen] = useState(false);
+	const [isCancelOpen, setIsCancelOpen] = useState(false);
 	const [reason, setReason] = useState('');
 
 	// Reset when switching bookings or when a successful action updates the
@@ -72,17 +86,14 @@ export function BookingDetailsPanel({
 	useEffect(() => {
 		setIsApproveOpen(false);
 		setIsRejectOpen(false);
+		setIsCancelOpen(false);
 		setReason('');
 	}, [booking.id, booking.status]);
 
-	const canCheckIn = !!onCheckIn && isCheckInOpen(booking, now);
-	const canCancel =
-		!!onCancel &&
-		(booking.status === 'awaiting_payment' ||
-			booking.status === 'pending_approval' ||
-			booking.status === 'confirmed');
-	const canApprove = !!onApprove && booking.status === 'pending_approval';
-	const canReject = !!onReject && booking.status === 'pending_approval';
+	const canCheckIn = canCheckInBooking(booking, onCheckIn, now);
+	const canCancel = canCancelBooking(booking, onCancel);
+	const canApprove = canApproveBooking(booking, onApprove);
+	const canReject = canRejectBooking(booking, onReject);
 
 	const handleApprove = () => {
 		onApprove?.();
@@ -92,22 +103,30 @@ export function BookingDetailsPanel({
 		onReject?.(reason);
 	};
 
+	const handleCancel = () => {
+		onCancel?.();
+	};
+
 	return (
 		<div className='flex flex-col gap-4'>
-			<div>
-				<h3 className='text-lg font-medium'>
-					{renderResource ? renderResource(booking) : (resourceLabel ?? 'Resource')}
-				</h3>
-				<p className='text-muted-foreground text-sm'>
-					{formatTimeRange(booking.start, booking.end)}
-				</p>
-			</div>
+			{!hideHeader && (
+				<>
+					<div>
+						<h3 className='text-lg font-medium'>
+							{renderResource ? renderResource(booking) : (resourceLabel ?? 'Resource')}
+						</h3>
+						<p className='text-muted-foreground text-sm'>
+							{formatTimeRange(booking.start, booking.end)}
+						</p>
+					</div>
 
-			<div>
-				<BookingStatusBadge labels={statusLabels} status={booking.status} />
-			</div>
+					<div>
+						<BookingStatusBadge labels={statusLabels} status={booking.status} />
+					</div>
+				</>
+			)}
 
-			{fields.length > 0 ? (
+			{!hideFields && fields.length > 0 ? (
 				<div className='flex flex-col gap-1.5'>
 					{fields.map((field) => (
 						<FieldValueView
@@ -125,17 +144,6 @@ export function BookingDetailsPanel({
 			<div className='flex flex-col gap-2'>
 				{canApprove || canReject ? (
 					<div className='flex gap-2'>
-						{canApprove ? (
-							<Button
-								className='flex-1'
-								disabled={isApproving}
-								onClick={() => setIsApproveOpen(true)}
-								type='button'
-							>
-								<Icon name='Check' />
-								{approveLabel}
-							</Button>
-						) : null}
 						{canReject ? (
 							<Button
 								className='flex-1'
@@ -148,6 +156,17 @@ export function BookingDetailsPanel({
 								{rejectLabel}
 							</Button>
 						) : null}
+						{canApprove ? (
+							<Button
+								className='flex-1'
+								disabled={isApproving}
+								onClick={() => setIsApproveOpen(true)}
+								type='button'
+							>
+								<Icon name='Check' />
+								{approveLabel}
+							</Button>
+						) : null}
 					</div>
 				) : null}
 				{canCheckIn ? (
@@ -157,7 +176,12 @@ export function BookingDetailsPanel({
 					</Button>
 				) : null}
 				{canCancel ? (
-					<Button disabled={isCancelling} onClick={onCancel} type='button' variant='destructive'>
+					<Button
+						disabled={isCancelling}
+						onClick={() => setIsCancelOpen(true)}
+						type='button'
+						variant='destructive'
+					>
 						<Icon name='Ban' />
 						{cancelLabel}
 					</Button>
@@ -194,6 +218,18 @@ export function BookingDetailsPanel({
 					value={reason}
 				/>
 			</ConfirmationModal>
+
+			<ConfirmationModal
+				cancelLabel='Keep booking'
+				confirmLabel={cancelLabel}
+				dangerous
+				description={cancelConfirmDescription}
+				isConfirming={isCancelling}
+				onConfirm={handleCancel}
+				onOpenChange={setIsCancelOpen}
+				open={isCancelOpen}
+				title='Cancel booking?'
+			/>
 		</div>
 	);
 }

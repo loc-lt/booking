@@ -15,13 +15,23 @@ type Props = {
 	description?: ReactNode;
 	trigger?: ReactElement;
 	children: ReactNode;
+	/** Extra classes for the dialog box itself, e.g. a wider `sm:max-w-4xl`. */
+	contentClassName?: string;
 };
 
-export function Modal({ open, onOpenChange, title, description, trigger, children }: Props) {
+export function Modal({
+	open,
+	onOpenChange,
+	title,
+	description,
+	trigger,
+	children,
+	contentClassName,
+}: Props) {
 	return (
 		<Dialog onOpenChange={onOpenChange} open={open}>
 			{trigger && <DialogTrigger render={trigger} />}
-			<DialogContent>
+			<DialogContent className={contentClassName}>
 				{(title || description) && (
 					<DialogHeader>
 						{title && <DialogTitle className='text-2xl font-bold'>{title}</DialogTitle>}

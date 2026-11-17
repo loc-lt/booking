@@ -12,11 +12,11 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
+import { CollapsibleSection } from '../../components/collapsible-section';
 import {
 	AvailabilityConfigFields,
 	DEFAULT_AVAILABILITY_CONFIG,
 } from './availability-config-fields';
-import { CollapsibleSection } from './collapsible-section';
 import { availabilitySummary, fieldsSummary, flowSummary } from './config-summaries';
 import { DEFAULT_FLOW_CONFIG, FlowConfigFields } from './flow-config-fields';
 

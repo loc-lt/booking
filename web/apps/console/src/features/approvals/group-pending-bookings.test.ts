@@ -1,10 +1,6 @@
 import type { Booking, ResourceType } from '@booking-core/api-client';
 import { describe, expect, it } from 'vitest';
-import {
-	groupBookingsByResourceType,
-	groupBookingsBySite,
-	resolveSelectedBooking,
-} from './group-pending-bookings';
+import { groupBookingsByResourceType, groupBookingsBySite } from './group-pending-bookings';
 
 function makeBooking(
 	overrides: Partial<Booking> & Pick<Booking, 'id' | 'resourceTypeId'>,
@@ -162,27 +158,5 @@ describe('groupBookingsBySite', () => {
 				resourceTypes: [{ resourceTypeId: 'type-unknown', label: 'Other', bookings: [booking] }],
 			},
 		]);
-	});
-});
-
-describe('resolveSelectedBooking', () => {
-	const first = makeBooking({ id: 'b1', resourceTypeId: 'type-1' });
-	const second = makeBooking({ id: 'b2', resourceTypeId: 'type-1' });
-
-	it('returns the booking matching the selected id', () => {
-		expect(resolveSelectedBooking([first, second], 'b2')).toBe(second);
-	});
-
-	it('falls back to the first booking when nothing is selected yet', () => {
-		expect(resolveSelectedBooking([first, second], undefined)).toBe(first);
-	});
-
-	it('falls back to the first remaining booking once the selected one is gone (e.g. approved)', () => {
-		// Simulates the list after `first` was approved and dropped out of the pending query.
-		expect(resolveSelectedBooking([second], 'b1')).toBe(second);
-	});
-
-	it('returns undefined when there is nothing left to show', () => {
-		expect(resolveSelectedBooking([], 'b1')).toBeUndefined();
 	});
 });

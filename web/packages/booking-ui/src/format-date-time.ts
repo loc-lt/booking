@@ -1,10 +1,21 @@
 const timeFormatter = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+const dateFormatter = new Intl.DateTimeFormat(undefined, {
+	weekday: 'short',
+	month: 'short',
+	day: 'numeric',
+	year: 'numeric',
+});
 const dateTimeFormatter = new Intl.DateTimeFormat(undefined, {
 	month: 'short',
 	day: 'numeric',
 	hour: 'numeric',
 	minute: '2-digit',
 });
+
+/** Date only, e.g. "Tue, Dec 15, 2026" — for contexts that show the time separately. */
+export function formatDate(iso: string): string {
+	return dateFormatter.format(new Date(iso));
+}
 
 /** Time only, e.g. "2:00 PM" — for same-day contexts like an availability slot. */
 export function formatTime(iso: string): string {

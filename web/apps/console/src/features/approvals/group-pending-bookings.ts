@@ -56,16 +56,3 @@ export function groupBookingsByResourceType(
 		}))
 		.sort((a, b) => a.label.localeCompare(b.label));
 }
-
-/**
- * The booking to show in the detail panel: the explicitly selected one if
- * it's still in the list, otherwise the first one — so approving or
- * rejecting the selected booking advances to the next without leaving the
- * panel stuck on a booking that's no longer pending.
- */
-export function resolveSelectedBooking(
-	bookings: readonly Booking[],
-	selectedBookingId: string | undefined,
-): Booking | undefined {
-	return bookings.find((booking) => booking.id === selectedBookingId) ?? bookings[0];
-}
