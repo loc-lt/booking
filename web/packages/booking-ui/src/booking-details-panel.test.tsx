@@ -116,6 +116,68 @@ describe('BookingDetailsPanel reject flow', () => {
 	});
 });
 
+describe.each([
+	{ action: 'Approve', status: 'confirmed' as const },
+	{ action: 'Reject', status: 'rejected' as const },
+])('BookingDetailsPanel $action confirmation lifecycle', ({ action, status }) => {
+	it('closes after the same booking is successfully updated', async () => {
+		const user = userEvent.setup();
+		const booking = makeBooking();
+		const props = { booking, onApprove: vi.fn(), onReject: vi.fn() };
+		const { rerender } = render(<BookingDetailsPanel {...props} />);
+
+		await user.click(screen.getByRole('button', { name: action }));
+		const dialog = screen.getByRole('dialog');
+		if (action === 'Reject') {
+			await user.type(within(dialog).getByRole('textbox'), 'Too short notice');
+		}
+		await user.click(within(dialog).getByRole('button', { name: action }));
+
+		rerender(
+			<BookingDetailsPanel
+				{...props}
+				isApproving={action === 'Approve'}
+				isRejecting={action === 'Reject'}
+			/>,
+		);
+		expect(screen.getByRole('dialog')).toBeInTheDocument();
+		expect(within(screen.getByRole('dialog')).getByRole('button', { name: action })).toBeDisabled();
+
+		rerender(<BookingDetailsPanel {...props} booking={{ ...booking, status }} />);
+
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+	});
+
+	it('keeps the confirmation and rejection reason available after a failed request', async () => {
+		const user = userEvent.setup();
+		const props = { booking: makeBooking(), onApprove: vi.fn(), onReject: vi.fn() };
+		const { rerender } = render(<BookingDetailsPanel {...props} />);
+
+		await user.click(screen.getByRole('button', { name: action }));
+		const dialog = screen.getByRole('dialog');
+		if (action === 'Reject') {
+			await user.type(within(dialog).getByRole('textbox'), 'Too short notice');
+		}
+		await user.click(within(dialog).getByRole('button', { name: action }));
+		rerender(
+			<BookingDetailsPanel
+				{...props}
+				isApproving={action === 'Approve'}
+				isRejecting={action === 'Reject'}
+			/>,
+		);
+		rerender(<BookingDetailsPanel {...props} error={<p>Couldn't update the booking.</p>} />);
+
+		expect(screen.getByRole('dialog')).toBeInTheDocument();
+		expect(within(screen.getByRole('dialog')).getByRole('button', { name: action })).toBeEnabled();
+		if (action === 'Reject') {
+			expect(within(screen.getByRole('dialog')).getByRole('textbox')).toHaveValue(
+				'Too short notice',
+			);
+		}
+	});
+});
+
 describe('BookingDetailsPanel action availability', () => {
 	it('offers approve/reject only while the booking is pending approval', () => {
 		render(

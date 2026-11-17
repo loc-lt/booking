@@ -66,18 +66,14 @@ export function BookingDetailsPanel({
 	const [isRejectOpen, setIsRejectOpen] = useState(false);
 	const [reason, setReason] = useState('');
 
-	// A caller showing a list of bookings (e.g. the approvals screen) reuses
-	// this same panel instance as the admin moves between them — including
-	// advancing automatically to the next pending booking right after this
-	// one is approved/rejected (see `resolveSelectedBooking`). Without this,
-	// an open confirmation modal carried over to the next booking still
-	// open, letting one modal approve/reject several bookings in a row.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: booking.id is deliberately the only dependency — it's the trigger to reset on, not a value the effect body reads.
+	// Reset when switching bookings or when a successful action updates the
+	// current booking's status. Pending/failed requests leave the modal open.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: booking.id and booking.status are reset triggers, not values read by the effect body.
 	useEffect(() => {
 		setIsApproveOpen(false);
 		setIsRejectOpen(false);
 		setReason('');
-	}, [booking.id]);
+	}, [booking.id, booking.status]);
 
 	const canCheckIn = !!onCheckIn && isCheckInOpen(booking, now);
 	const canCancel =
