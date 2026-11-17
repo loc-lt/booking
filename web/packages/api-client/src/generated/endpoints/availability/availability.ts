@@ -121,7 +121,7 @@ export function useSearchAvailability<
 }
 
 /**
- * Lists availability exceptions, newest first, optionally filtered to one site or one resource.
+ * Lists availability exceptions, newest first, optionally filtered by site, resource type, or resource.
  * @summary List blocks and extra openings
  */
 export const listAvailabilityExceptions = (
@@ -210,7 +210,7 @@ export function useListAvailabilityExceptions<
 }
 
 /**
- * Creates a block or extra-opening exception for a site or a single resource. A `block` reports every booking it overlaps, so an admin decides what to do with each — creating the exception never cancels a booking on its own.
+ * Creates a block or extra-opening exception for a site, a resource type within a site, or a single resource. A `block` reports every booking it overlaps, so an admin decides what to do with each — creating the exception never cancels a booking on its own.
 
  * @summary Block time or open extra time
  */

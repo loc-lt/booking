@@ -21,11 +21,39 @@ export interface BlackoutScopeOption {
 
 const formSchema = z
 	.object({
-		scopeKind: z.enum(['site', 'resource']),
-		targetId: z.string().min(1, 'Choose what this blackout applies to.'),
+		scopeKind: z.enum(['site', 'site_resource_type', 'resource']),
+		siteId: z.string(),
+		resourceTypeId: z.string(),
+		resourceId: z.string(),
 		start: z.string().min(1, 'Pick when the blackout starts.'),
 		end: z.string().min(1, 'Pick when the blackout ends.'),
 		note: z.string(),
+	})
+	.superRefine((values, context) => {
+		if (
+			(values.scopeKind === 'site' || values.scopeKind === 'site_resource_type') &&
+			!values.siteId
+		) {
+			context.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: 'Choose a site.',
+				path: ['siteId'],
+			});
+		}
+		if (values.scopeKind === 'site_resource_type' && !values.resourceTypeId) {
+			context.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: 'Choose a resource type.',
+				path: ['resourceTypeId'],
+			});
+		}
+		if (values.scopeKind === 'resource' && !values.resourceId) {
+			context.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: 'Choose a resource.',
+				path: ['resourceId'],
+			});
+		}
 	})
 	// Both pickers emit `YYYY-MM-DD HH:MM:SS`, so string order is time order.
 	.refine((values) => !values.start || !values.end || values.end > values.start, {
@@ -37,12 +65,13 @@ export type BlackoutFormValues = z.infer<typeof formSchema>;
 
 /**
  * Creates one `block` availability exception (docs/domain/booking.md): a
- * clock-time range during which the whole site or one resource can't be
- * booked. Start/end are the site's local wall-clock time; the page converts
- * them to the API's offset timestamps.
+ * clock-time range during which a whole site, one resource type at that site,
+ * or one resource can't be booked. Start/end are the site's local wall-clock
+ * time; the page converts them to the API's offset timestamps.
  */
 export function BlackoutForm({
 	siteOptions,
+	resourceTypeOptions,
 	resourceOptions,
 	defaultSiteId,
 	onSubmit,
@@ -50,6 +79,7 @@ export function BlackoutForm({
 	submitError,
 }: {
 	siteOptions: BlackoutScopeOption[];
+	resourceTypeOptions: BlackoutScopeOption[];
 	resourceOptions: BlackoutScopeOption[];
 	defaultSiteId: string;
 	onSubmit: (values: BlackoutFormValues) => void;
@@ -67,18 +97,21 @@ export function BlackoutForm({
 		resolver: zodResolver(formSchema),
 		defaultValues: {
 			scopeKind: 'site',
-			targetId: defaultSiteId,
+			siteId: defaultSiteId,
+			resourceTypeId: resourceTypeOptions[0]?.value ?? '',
+			resourceId: resourceOptions[0]?.value ?? '',
 			start: '',
 			end: '',
 			note: '',
 		},
 	});
 	const scopeKind = watch('scopeKind');
-	const targetOptions = scopeKind === 'site' ? siteOptions : resourceOptions;
 
 	return (
 		<form className='flex flex-col gap-4' onSubmit={handleSubmit(onSubmit)}>
-			<div className='grid grid-cols-2 gap-4'>
+			<div
+				className={`grid gap-4 ${scopeKind === 'site_resource_type' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}
+			>
 				<div className='min-w-0 space-y-1'>
 					<Label htmlFor='blackout-scope-kind'>Applies to</Label>
 					<Controller
@@ -87,13 +120,28 @@ export function BlackoutForm({
 						render={({ field }) => (
 							<Select
 								onValueChange={(next) => {
-									if (next !== 'site' && next !== 'resource') return;
+									if (next !== 'site' && next !== 'site_resource_type' && next !== 'resource')
+										return;
 									field.onChange(next);
-									const nextOptions = next === 'site' ? siteOptions : resourceOptions;
-									setValue('targetId', nextOptions[0]?.value ?? '', {
-										shouldDirty: true,
-										shouldValidate: true,
-									});
+									if (next === 'site' || next === 'site_resource_type') {
+										const firstSiteId = siteOptions[0]?.value ?? '';
+										setValue('siteId', firstSiteId, {
+											shouldDirty: true,
+											shouldValidate: true,
+										});
+										if (next === 'site_resource_type') {
+											setValue('resourceTypeId', resourceTypeOptions[0]?.value ?? '', {
+												shouldDirty: true,
+												shouldValidate: true,
+											});
+										}
+									}
+									if (next === 'resource') {
+										setValue('resourceId', resourceOptions[0]?.value ?? '', {
+											shouldDirty: true,
+											shouldValidate: true,
+										});
+									}
 								}}
 								value={field.value}
 							>
@@ -102,34 +150,89 @@ export function BlackoutForm({
 								</SelectTrigger>
 								<SelectContent>
 									<SelectItem value='site'>Site</SelectItem>
+									<SelectItem value='site_resource_type'>Resource type at a site</SelectItem>
 									<SelectItem value='resource'>Specific resource</SelectItem>
 								</SelectContent>
 							</Select>
 						)}
 					/>
 				</div>
-				<div className='min-w-0 space-y-1'>
-					<Label htmlFor='blackout-target'>{scopeKind === 'site' ? 'Site' : 'Resource'}</Label>
-					<Controller
-						control={control}
-						name='targetId'
-						render={({ field }) => (
-							<Select onValueChange={field.onChange} value={field.value}>
-								<SelectTrigger className='w-full' id='blackout-target'>
-									<SelectValue placeholder={`Select a ${scopeKind}`} />
-								</SelectTrigger>
-								<SelectContent>
-									{targetOptions.map((option) => (
-										<SelectItem key={option.value} value={option.value}>
-											{option.label}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
+				{(scopeKind === 'site' || scopeKind === 'site_resource_type') && (
+					<div className='min-w-0 space-y-1'>
+						<Label htmlFor='blackout-site'>Site</Label>
+						<Controller
+							control={control}
+							name='siteId'
+							render={({ field }) => (
+								<Select onValueChange={field.onChange} value={field.value}>
+									<SelectTrigger className='w-full' id='blackout-site'>
+										<SelectValue placeholder='Select a site' />
+									</SelectTrigger>
+									<SelectContent>
+										{siteOptions.map((option) => (
+											<SelectItem key={option.value} value={option.value}>
+												{option.label}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							)}
+						/>
+						{errors.siteId && <p className='text-destructive text-sm'>{errors.siteId.message}</p>}
+					</div>
+				)}
+				{scopeKind === 'site_resource_type' && (
+					<div className='min-w-0 space-y-1'>
+						<Label htmlFor='blackout-resource-type'>Resource type</Label>
+						<Controller
+							control={control}
+							name='resourceTypeId'
+							render={({ field }) => (
+								<Select onValueChange={field.onChange} value={field.value}>
+									<SelectTrigger className='w-full' id='blackout-resource-type'>
+										<SelectValue placeholder='Select a resource type' />
+									</SelectTrigger>
+									<SelectContent>
+										{resourceTypeOptions.map((option) => (
+											<SelectItem key={option.value} value={option.value}>
+												{option.label}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							)}
+						/>
+						{errors.resourceTypeId && (
+							<p className='text-destructive text-sm'>{errors.resourceTypeId.message}</p>
 						)}
-					/>
-					{errors.targetId && <p className='text-destructive text-sm'>{errors.targetId.message}</p>}
-				</div>
+					</div>
+				)}
+				{scopeKind === 'resource' && (
+					<div className='min-w-0 space-y-1'>
+						<Label htmlFor='blackout-resource'>Resource</Label>
+						<Controller
+							control={control}
+							name='resourceId'
+							render={({ field }) => (
+								<Select onValueChange={field.onChange} value={field.value}>
+									<SelectTrigger className='w-full' id='blackout-resource'>
+										<SelectValue placeholder='Select a resource' />
+									</SelectTrigger>
+									<SelectContent>
+										{resourceOptions.map((option) => (
+											<SelectItem key={option.value} value={option.value}>
+												{option.label}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							)}
+						/>
+						{errors.resourceId && (
+							<p className='text-destructive text-sm'>{errors.resourceId.message}</p>
+						)}
+					</div>
+				)}
 			</div>
 
 			<div className='grid grid-cols-2 gap-4'>

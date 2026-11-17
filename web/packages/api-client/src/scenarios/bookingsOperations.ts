@@ -345,7 +345,7 @@ function isResourceFree(resourceId: string, start: string, end: string): boolean
 	}
 	const resourceTypeId = resource?.resourceTypeId ?? MEETING_ROOM_TYPE_ID;
 	const siteId = resource?.siteId ?? DEMO_SITE_ID;
-	if (exceptionsCovering({ resourceId, siteId, start, end }).length > 0) {
+	if (exceptionsCovering({ resourceId, resourceTypeId, siteId, start, end }).length > 0) {
 		return false;
 	}
 	const bufferMinutes = findResourceType(resourceTypeId)?.availabilityConfig?.bufferMinutes ?? 0;
@@ -455,14 +455,22 @@ export function searchAvailabilityOp(query: {
 	// `closedReason`), not just individual slots the way a partial-day exception would.
 	const dayStart = `${date}T00:00:00${offset}`;
 	const dayEnd = `${date}T23:59:59${offset}`;
-	const siteException = exceptionsCovering({ siteId, start: dayStart, end: dayEnd })[0];
-	const resourceExceptions = resourceIds.map(
-		(resourceId) => exceptionsCovering({ resourceId, start: dayStart, end: dayEnd })[0],
+	const coversWholeDay = (exception: { start: string; end: string }) =>
+		new Date(exception.start).getTime() <= new Date(dayStart).getTime() &&
+		new Date(exception.end).getTime() >= new Date(dayEnd).getTime();
+	const siteOrTypeException = exceptionsCovering({
+		siteId,
+		resourceTypeId,
+		start: dayStart,
+		end: dayEnd,
+	}).find(coversWholeDay);
+	const resourceExceptions = resourceIds.map((resourceId) =>
+		exceptionsCovering({ resourceId, start: dayStart, end: dayEnd }).find(coversWholeDay),
 	);
-	// Site-wide closes the day on its own; otherwise every one of this search's
-	// resources needs its own covering exception before the whole day counts as closed.
+	// A site-wide or site-plus-type exception closes the day on its own;
+	// otherwise every resource in this search needs its own covering exception.
 	const blockingException =
-		siteException ??
+		siteOrTypeException ??
 		(resourceExceptions.length > 0 && resourceExceptions.every(Boolean)
 			? resourceExceptions[0]
 			: undefined);
@@ -599,6 +607,7 @@ export function createBookingOp(
 
 	const blockingException = exceptionsCovering({
 		resourceId: body.resourceId,
+		resourceTypeId,
 		siteId: resource?.siteId ?? DEMO_SITE_ID,
 		start: body.start,
 		end: body.end,

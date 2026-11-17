@@ -9,10 +9,12 @@ export function BlackoutsCard({
 	blackouts,
 	feed,
 	resourceLabel,
+	resourceTypeLabel,
 }: {
 	blackouts: readonly AvailabilityException[];
 	feed: Feed<AvailabilityException>;
 	resourceLabel: (resourceId: string) => string | undefined;
+	resourceTypeLabel: (resourceTypeId: string) => string | undefined;
 }) {
 	return (
 		<Card>
@@ -32,6 +34,9 @@ export function BlackoutsCard({
 							<Badge variant='outline'>{blackoutScopeLabel(blackout)}</Badge>
 							{blackout.resourceId && resourceLabel(blackout.resourceId) && (
 								<span className='font-medium'>{resourceLabel(blackout.resourceId)}</span>
+							)}
+							{blackout.resourceTypeId && resourceTypeLabel(blackout.resourceTypeId) && (
+								<span className='font-medium'>{resourceTypeLabel(blackout.resourceTypeId)}</span>
 							)}
 							<span>{formatTimeRange(blackout.start, blackout.end)}</span>
 							{blackout.note && (

@@ -182,6 +182,7 @@ const ROUTES = [
 		handler: (ctx) =>
 			listAvailabilityExceptionsOp({
 				siteId: ctx.query.get('siteId'),
+				resourceTypeId: ctx.query.get('resourceTypeId'),
 				resourceId: ctx.query.get('resourceId'),
 				limit: ctx.query.get('limit'),
 				cursor: ctx.query.get('cursor'),

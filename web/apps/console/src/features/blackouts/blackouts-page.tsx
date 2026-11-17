@@ -8,6 +8,7 @@ import {
 	useDeleteAvailabilityException,
 	useListAvailabilityExceptions,
 	useListResources,
+	useListResourceTypes,
 	useListSites,
 } from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
@@ -22,21 +23,24 @@ import {
 	type DataTableColumn,
 	IconButton,
 	Modal,
+	Skeleton,
 } from '@booking-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { BlackoutForm, type BlackoutFormValues } from './blackout-form';
 
 /**
- * Manages `block` availability exceptions — blackouts — site-wide or per
- * resource, over a clock-time range (docs/domain/booking.md). Creating one
- * never cancels bookings: the API reports the bookings it overlaps and this
- * page shows them so an admin resolves each from the Bookings page.
+ * Manages `block` availability exceptions — blackouts — for a site, one
+ * resource type within a site, or one resource, over a clock-time range
+ * (docs/domain/booking.md). Creating one never cancels bookings: the API
+ * reports the bookings it overlaps and this page shows them so an admin
+ * resolves each from the Bookings page.
  */
 export function BlackoutsPage() {
 	const queryClient = useQueryClient();
 	const sitesQuery = useListSites({ limit: 100 });
-	const resourcesQuery = useListResources();
+	const resourceTypesQuery = useListResourceTypes({ limit: 100 });
+	const resourcesQuery = useListResources({ limit: 100 });
 	const exceptionsQuery = useListAvailabilityExceptions();
 	const createException = useCreateAvailabilityException();
 	const deleteException = useDeleteAvailabilityException();
@@ -47,13 +51,21 @@ export function BlackoutsPage() {
 	const [deleting, setDeleting] = useState<AvailabilityException>();
 
 	const resources = resourcesQuery.data?.data ?? [];
+	const resourceTypes = resourceTypesQuery.data?.data ?? [];
 	const sites = sitesQuery.data?.data ?? [];
 	const activeSites = sites.filter((site) => site.status === 'active');
 	const activeSiteIds = new Set(activeSites.map((site) => site.id));
 	const sitesById = new Map(sites.map((site) => [site.id, site]));
 	const siteLabelsById = new Map(sites.map((site) => [site.id, site.name]));
 	const resourceLabelsById = new Map(resources.map((resource) => [resource.id, resource.label]));
+	const resourceTypeLabelsById = new Map(
+		resourceTypes.map((resourceType) => [resourceType.id, resourceType.label]),
+	);
 	const siteOptions = activeSites.map((site) => ({ value: site.id, label: site.name }));
+	const resourceTypeOptions = resourceTypes.map((resourceType) => ({
+		value: resourceType.id,
+		label: resourceType.label,
+	}));
 	const resourceOptions = resources
 		.filter((resource) => resource.status === 'active' && activeSiteIds.has(resource.siteId))
 		.map((resource) => ({
@@ -73,9 +85,9 @@ export function BlackoutsPage() {
 	function handleCreate(values: BlackoutFormValues) {
 		const resource =
 			values.scopeKind === 'resource'
-				? resources.find((candidate) => candidate.id === values.targetId)
+				? resources.find((candidate) => candidate.id === values.resourceId)
 				: undefined;
-		const siteId = values.scopeKind === 'site' ? values.targetId : resource?.siteId;
+		const siteId = values.scopeKind === 'resource' ? resource?.siteId : values.siteId;
 		const site = siteId ? sitesById.get(siteId) : undefined;
 		if (!site) return;
 		// shortcut: picks the site's UTC offset at roughly the chosen instant by
@@ -90,8 +102,10 @@ export function BlackoutsPage() {
 			{
 				data: {
 					...(values.scopeKind === 'site'
-						? { siteId: values.targetId }
-						: { resourceId: values.targetId }),
+						? { siteId: values.siteId }
+						: values.scopeKind === 'site_resource_type'
+							? { siteId: values.siteId, resourceTypeId: values.resourceTypeId }
+							: { resourceId: values.resourceId }),
 					kind: 'block',
 					start: toIso(values.start),
 					end: toIso(values.end),
@@ -120,7 +134,13 @@ export function BlackoutsPage() {
 			{ exceptionId: deleting.id },
 			{
 				onSuccess: () => {
-					trackEvent('blackout_deleted', { scope: deleting.siteId ? 'site' : 'resource' });
+					trackEvent('blackout_deleted', {
+						scope: deleting.resourceId
+							? 'resource'
+							: deleting.resourceTypeId
+								? 'site_resource_type'
+								: 'site',
+					});
 					setDeleting(undefined);
 					invalidate();
 				},
@@ -133,9 +153,11 @@ export function BlackoutsPage() {
 			id: 'scope',
 			header: 'Applies to',
 			cell: (exception) =>
-				exception.siteId
-					? `Whole site · ${siteLabelsById.get(exception.siteId) ?? 'Unknown site'}`
-					: (resourceLabelsById.get(exception.resourceId ?? '') ?? 'Resource'),
+				exception.resourceId
+					? `Resource · ${resourceLabelsById.get(exception.resourceId) ?? 'Unknown resource'}`
+					: exception.resourceTypeId
+						? `Resource type · ${siteLabelsById.get(exception.siteId ?? '') ?? 'Unknown site'} · ${resourceTypeLabelsById.get(exception.resourceTypeId) ?? 'Unknown resource type'}`
+						: `Whole site · ${siteLabelsById.get(exception.siteId ?? '') ?? 'Unknown site'}`,
 		},
 		{
 			id: 'when',
@@ -166,20 +188,28 @@ export function BlackoutsPage() {
 					<CardTitle>New blackout</CardTitle>
 				</CardHeader>
 				<CardContent>
-					{sitesQuery.error ? (
+					{sitesQuery.error || resourceTypesQuery.error || resourcesQuery.error ? (
 						<p className='text-destructive text-sm'>
-							Couldn't load sites (
-							{sitesQuery.error instanceof ApiError ? sitesQuery.error.code : 'UNKNOWN_ERROR'}).
+							Couldn't load blackout options (
+							{sitesQuery.error instanceof ApiError
+								? sitesQuery.error.code
+								: resourceTypesQuery.error instanceof ApiError
+									? resourceTypesQuery.error.code
+									: resourcesQuery.error instanceof ApiError
+										? resourcesQuery.error.code
+										: 'UNKNOWN_ERROR'}
+							).
 						</p>
+					) : sitesQuery.isPending || resourceTypesQuery.isPending || resourcesQuery.isPending ? (
+						<Skeleton className='h-44 w-full' />
 					) : (
 						<BlackoutForm
 							key={formKey}
 							defaultSiteId={activeSites[0]?.id ?? ''}
-							isSubmitting={
-								createException.isPending || sitesQuery.isPending || resourcesQuery.isPending
-							}
+							isSubmitting={createException.isPending}
 							onSubmit={handleCreate}
 							resourceOptions={resourceOptions}
+							resourceTypeOptions={resourceTypeOptions}
 							siteOptions={siteOptions}
 							submitError={
 								createException.error instanceof ApiError

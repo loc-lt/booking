@@ -1,6 +1,12 @@
 import type { AvailabilityException } from '@booking-core/api-client';
 import { describe, expect, it } from 'vitest';
-import { blackoutLabelForDate, isDateDisabled } from './blackout';
+import {
+	availabilityExceptionsForResource,
+	blackoutLabelForDate,
+	blackoutWindowsForDate,
+	findOverlappingBlackout,
+	isDateDisabled,
+} from './blackout';
 
 const CHRISTMAS: AvailabilityException = {
 	id: 'exc-1',
@@ -30,6 +36,115 @@ const EXTRA_OPENING: AvailabilityException = {
 	end: '2026-12-26T23:59:59+07:00',
 	createdAt: '2026-10-30T09:00:00+07:00',
 };
+
+const PARTIAL_BLACKOUT: AvailabilityException = {
+	id: 'exc-partial',
+	resourceId: 'resource-1',
+	kind: 'block',
+	start: '2026-12-15T07:00:00+07:00',
+	end: '2026-12-15T11:00:00+07:00',
+	note: 'Maintenance',
+	createdAt: '2026-10-30T09:00:00+07:00',
+};
+
+describe('blackoutWindowsForDate', () => {
+	it('keeps a partial blackout at its exact minute range without disabling the day', () => {
+		expect(blackoutWindowsForDate('2026-12-15', [PARTIAL_BLACKOUT])).toEqual([
+			{
+				startMinutes: 7 * 60,
+				endMinutes: 11 * 60,
+				label: 'Maintenance',
+				exception: PARTIAL_BLACKOUT,
+			},
+		]);
+		expect(isDateDisabled('2026-12-15', '2026-11-04', [PARTIAL_BLACKOUT])).toBe(false);
+	});
+
+	it('splits a multi-day blackout and excludes an end exactly at midnight', () => {
+		const multiDay: AvailabilityException = {
+			...PARTIAL_BLACKOUT,
+			id: 'exc-multi-day',
+			start: '2026-12-15T22:00:00+07:00',
+			end: '2026-12-17T00:00:00+07:00',
+		};
+
+		expect(blackoutWindowsForDate('2026-12-15', [multiDay])[0]).toMatchObject({
+			startMinutes: 22 * 60,
+			endMinutes: 24 * 60,
+		});
+		expect(blackoutWindowsForDate('2026-12-16', [multiDay])[0]).toMatchObject({
+			startMinutes: 0,
+			endMinutes: 24 * 60,
+		});
+		expect(blackoutWindowsForDate('2026-12-17', [multiDay])).toEqual([]);
+	});
+});
+
+describe('findOverlappingBlackout', () => {
+	it('uses half-open boundaries so a range may start exactly when the blackout ends', () => {
+		expect(
+			findOverlappingBlackout(
+				{
+					start: '2026-12-15T11:00:00+07:00',
+					end: '2026-12-15T12:00:00+07:00',
+				},
+				[PARTIAL_BLACKOUT],
+			),
+		).toBeUndefined();
+
+		expect(
+			findOverlappingBlackout(
+				{
+					start: '2026-12-15T10:30:00+07:00',
+					end: '2026-12-15T11:30:00+07:00',
+				},
+				[PARTIAL_BLACKOUT],
+			),
+		).toBe(PARTIAL_BLACKOUT);
+	});
+});
+
+describe('availabilityExceptionsForResource', () => {
+	it('inherits only the resource, site, and site-plus-type scopes that match', () => {
+		const site: AvailabilityException = {
+			...PARTIAL_BLACKOUT,
+			id: 'site',
+			resourceId: undefined,
+			siteId: 'site-1',
+		};
+		const siteAndType: AvailabilityException = {
+			...site,
+			id: 'site-and-type',
+			resourceTypeId: 'type-1',
+		};
+		const exactResource: AvailabilityException = {
+			...PARTIAL_BLACKOUT,
+			id: 'resource',
+		};
+		const wrongType: AvailabilityException = {
+			...siteAndType,
+			id: 'wrong-type',
+			resourceTypeId: 'type-2',
+		};
+		const wrongSite: AvailabilityException = {
+			...siteAndType,
+			id: 'wrong-site',
+			siteId: 'site-2',
+		};
+		const wrongResource: AvailabilityException = {
+			...exactResource,
+			id: 'wrong-resource',
+			resourceId: 'resource-2',
+		};
+
+		expect(
+			availabilityExceptionsForResource(
+				[site, siteAndType, exactResource, wrongType, wrongSite, wrongResource],
+				{ id: 'resource-1', resourceTypeId: 'type-1', siteId: 'site-1' },
+			).map((exception) => exception.id),
+		).toEqual(['site', 'site-and-type', 'resource']);
+	});
+});
 
 describe('blackoutLabelForDate', () => {
 	it('returns undefined when there are no exceptions', () => {

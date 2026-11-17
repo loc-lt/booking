@@ -50,6 +50,10 @@ export const getListAvailabilityExceptionsResponseMock = (
   ).map(() => ({
     id: faker.string.uuid(),
     siteId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+    resourceTypeId: faker.helpers.arrayElement([
+      faker.string.uuid(),
+      undefined,
+    ]),
     resourceId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
     kind: faker.helpers.arrayElement(Object.values(AvailabilityExceptionKind)),
     start: `${faker.date.past().toISOString().split(".")[0]}Z`,
@@ -77,6 +81,10 @@ export const getCreateAvailabilityExceptionResponseMock = (
   exception: {
     id: faker.string.uuid(),
     siteId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+    resourceTypeId: faker.helpers.arrayElement([
+      faker.string.uuid(),
+      undefined,
+    ]),
     resourceId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
     kind: faker.helpers.arrayElement(Object.values(AvailabilityExceptionKind)),
     start: `${faker.date.past().toISOString().split(".")[0]}Z`,

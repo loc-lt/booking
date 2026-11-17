@@ -16,7 +16,7 @@ export function SiteDetail({
 	const node: ScopeNode = { kind: 'site', site };
 	const { title, subtitle } = describeScopeNode(node);
 	const groups = groupRulesByOrigin(rules.items, node, site.id);
-	const upcoming = blackoutsForNode(blackouts.items, node, new Date());
+	const upcoming = blackoutsForNode(blackouts.items, node, index, new Date());
 
 	const facts = [
 		{ label: 'Resource types', value: String(index.resourceTypes.length) },
@@ -51,6 +51,7 @@ export function SiteDetail({
 				blackouts={upcoming}
 				feed={blackouts}
 				resourceLabel={(resourceId) => index.resourcesById.get(resourceId)?.label}
+				resourceTypeLabel={(resourceTypeId) => index.resourceTypesById.get(resourceTypeId)?.label}
 			/>
 		</div>
 	);

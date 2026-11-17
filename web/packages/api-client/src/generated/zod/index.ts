@@ -2018,7 +2018,7 @@ export const searchAvailabilityResponse = zod.object({
 });
 
 /**
- * Lists availability exceptions, newest first, optionally filtered to one site or one resource.
+ * Lists availability exceptions, newest first, optionally filtered by site, resource type, or resource.
  * @summary List blocks and extra openings
  */
 export const listAvailabilityExceptionsQueryLimitDefault = 50;
@@ -2033,6 +2033,11 @@ export const listAvailabilityExceptionsQueryParams = zod.object({
   cursor: zod.string().optional(),
   siteId: zod.string().uuid().optional(),
   resourceId: zod.string().uuid().optional(),
+  resourceTypeId: zod
+    .string()
+    .uuid()
+    .optional()
+    .describe("Only exceptions scoped to this resource type within a site."),
 });
 
 export const listAvailabilityExceptionsHeader = zod.object({
@@ -2055,16 +2060,22 @@ export const listAvailabilityExceptionsResponse = zod.object({
           .describe("UUIDv7 string.")
           .optional()
           .describe(
-            "Set for a site-wide exception. Exactly one of `siteId`\/`resourceId` is set.",
+            "Set for a site-wide or site-plus-resource-type exception.",
+          ),
+        resourceTypeId: zod
+          .string()
+          .uuid()
+          .describe("UUIDv7 string.")
+          .optional()
+          .describe(
+            "Set together with `siteId` to target every resource of this type at that site. Never set by itself.",
           ),
         resourceId: zod
           .string()
           .uuid()
           .describe("UUIDv7 string.")
           .optional()
-          .describe(
-            "Set for a single-resource exception. Exactly one of `siteId`\/`resourceId` is set.",
-          ),
+          .describe("Set by itself for a single-resource exception."),
         kind: zod
           .enum(["block", "open"])
           .describe(
@@ -2087,14 +2098,14 @@ export const listAvailabilityExceptionsResponse = zod.object({
         createdAt: zod.string().datetime({}),
       })
       .describe(
-        "A one-off block or extra opening over a clock-time range, scoped to a site (every resource there) or a single resource — never a whole resource type. Replaces the old resource-type-level `blackoutDates`: clock-time precision instead of whole days, scoped as narrowly as one resource instead of a whole type, reversible via `DELETE` instead of needing the row edited out of a config blob, and creating a `block` reports which existing bookings it affects so an admin decides what happens to them rather than having them silently cancelled.\n",
+        "A one-off block or extra opening over a clock-time range, scoped to a site (every resource there), a resource type within one site, or a single resource. A resource type is never scoped across every site, because one absolute timestamp range cannot express the same local wall-clock period in multiple site timezones. Replaces the old resource-type-level `blackoutDates` with clock-time precision, reversible records, and affected-booking reporting.\n",
       ),
   ),
   nextCursor: zod.string().nullable(),
 });
 
 /**
- * Creates a block or extra-opening exception for a site or a single resource. A `block` reports every booking it overlaps, so an admin decides what to do with each — creating the exception never cancels a booking on its own.
+ * Creates a block or extra-opening exception for a site, a resource type within a site, or a single resource. A `block` reports every booking it overlaps, so an admin decides what to do with each — creating the exception never cancels a booking on its own.
 
  * @summary Block time or open extra time
  */
@@ -2110,6 +2121,7 @@ export const createAvailabilityExceptionHeader = zod.object({
 export const createAvailabilityExceptionBody = zod
   .object({
     siteId: zod.string().uuid().optional().describe("UUIDv7 string."),
+    resourceTypeId: zod.string().uuid().optional().describe("UUIDv7 string."),
     resourceId: zod.string().uuid().optional().describe("UUIDv7 string."),
     kind: zod
       .enum(["block", "open"])
@@ -2121,7 +2133,9 @@ export const createAvailabilityExceptionBody = zod
     reasonCode: zod.string().optional(),
     note: zod.string().optional(),
   })
-  .describe("Exactly one of `siteId`\/`resourceId` must be set.");
+  .describe(
+    "Valid scopes are `siteId` by itself, `siteId` plus `resourceTypeId`, or `resourceId` by itself. `resourceTypeId` is never valid without `siteId`, and `resourceId` cannot be combined with either field.\n",
+  );
 
 /**
  * Removes a block or extra opening. Never retroactively changes a booking made (or denied) while it was in effect.

@@ -21,7 +21,7 @@ export function ResourceDetail({
 }: DetailPaneProps & { resource: Resource; resourceType: ResourceType }) {
 	const node: ScopeNode = { kind: 'resource', resource, resourceType };
 	const groups = groupRulesByOrigin(rules.items, node, index.site.id);
-	const upcoming = blackoutsForNode(blackouts.items, node, new Date());
+	const upcoming = blackoutsForNode(blackouts.items, node, index, new Date());
 	const resourceFields = resourceType.fields.filter(isResourceScoped);
 
 	return (
@@ -96,6 +96,7 @@ export function ResourceDetail({
 				blackouts={upcoming}
 				feed={blackouts}
 				resourceLabel={(resourceId) => index.resourcesById.get(resourceId)?.label}
+				resourceTypeLabel={(resourceTypeId) => index.resourceTypesById.get(resourceTypeId)?.label}
 			/>
 		</div>
 	);

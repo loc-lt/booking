@@ -1,4 +1,4 @@
-import type { Booking, BookingStatus } from '@booking-core/api-client';
+import type { AvailabilityException, Booking, BookingStatus } from '@booking-core/api-client';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import type { TimeRange } from './booking-occupancy';
@@ -8,6 +8,16 @@ const RESOURCE_ID = '0193f4c4-3e7f-7a7c-ab6e-5d3f0a9b8c7d';
 const RESOURCE_TYPE_ID = '0193f4c4-2d6e-7f6b-ba5d-4c2e9f8a7b6c';
 const SITE_ID = '0193f4c2-8b4c-7d4f-9f3b-2a0c7d6e5f4b';
 const MEMBER_ID = '0193f4c5-4f80-7b8d-bc7f-6e4a1b0c9d8e';
+
+const PARTIAL_BLACKOUT: AvailabilityException = {
+	id: '0193f4cb-1a2b-7c3d-9e4f-0a1b2c3d4e5f',
+	resourceId: RESOURCE_ID,
+	kind: 'block',
+	start: '2026-12-16T07:00:00+07:00',
+	end: '2026-12-16T11:00:00+07:00',
+	note: 'Morning maintenance',
+	createdAt: '2026-11-01T09:00:00+07:00',
+};
 
 const DAYS = [
 	'2026-12-14',
@@ -116,5 +126,11 @@ export const ReadOnly: Story = {
 
 export const Empty: Story = {
 	args: { bookingsByDay: new Map() },
+	render: (args) => <BookingTimeGridDemo {...args} />,
+};
+
+/** A partial blackout blocks only its exact time range and uses the neutral slash pattern. */
+export const PartialBlackout: Story = {
+	args: { blackoutDates: [PARTIAL_BLACKOUT] },
 	render: (args) => <BookingTimeGridDemo {...args} />,
 };

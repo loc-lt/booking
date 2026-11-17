@@ -12,7 +12,7 @@ import {
 } from '@booking-core/ui';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
-import { isDateDisabled } from './blackout';
+import { findOverlappingBlackout, isDateDisabled } from './blackout';
 import type { TimeRange } from './booking-occupancy';
 import { findOverlappingBooking, isBlockingBooking } from './booking-occupancy';
 import { toDateKey } from './calendar-navigation';
@@ -46,7 +46,7 @@ export interface BookingCreatePanelProps {
 	siteOffset?: string;
 	/** The resource type's slot size — Start/End options step by this instead of a fixed 15 minutes. */
 	stepMinutes?: number;
-	/** Block exceptions covering this resource (or its site) — the Date field refuses to pick into one of these, or into the past. */
+	/** Block exceptions covering this resource (or its site). Full-day blocks disable the date; partial blocks are validated as time ranges. */
 	blackoutDates?: AvailabilityException[];
 }
 
@@ -173,6 +173,15 @@ export function BookingCreatePanel({
 
 		if (overlapping) {
 			setOverlapError('This time overlaps an existing booking.');
+			return;
+		}
+
+		const blackout = findOverlappingBlackout(range, blackoutDates);
+		if (blackout) {
+			const reason = blackout.note ?? blackout.reasonCode;
+			setOverlapError(
+				reason ? `This time is unavailable: ${reason}` : 'This time overlaps a blackout.',
+			);
 			return;
 		}
 

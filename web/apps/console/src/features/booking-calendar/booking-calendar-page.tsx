@@ -5,6 +5,7 @@ import {
 	useApproveBooking,
 	useCancelBooking,
 	useCheckInBooking,
+	useListAvailabilityExceptions,
 	useListResourceTypes,
 	useListSites,
 	useRejectBooking,
@@ -12,6 +13,7 @@ import {
 } from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
 import {
+	availabilityExceptionsForResource,
 	BookingDetailsPanel,
 	BookingMonthGrid,
 	BookingTimeGrid,
@@ -55,6 +57,7 @@ export function BookingCalendarPage() {
 
 	const resourceTypesQuery = useListResourceTypes();
 	const resourceTypes = resourceTypesQuery.data?.data ?? [];
+	const availabilityExceptionsQuery = useListAvailabilityExceptions();
 	const upcomingSummaryQuery = useUpcomingBookingSummary();
 	const sitesQuery = useListSites({ limit: 100 });
 	const activeSites = (sitesQuery.data?.data ?? []).filter((site) => site.status === 'active');
@@ -90,6 +93,10 @@ export function BookingCalendarPage() {
 	});
 
 	const isMobile = useIsMobile(MOBILE_BREAKPOINT);
+	const blackoutDates = availabilityExceptionsForResource(
+		availabilityExceptionsQuery.data?.data ?? [],
+		selectedResource,
+	);
 
 	// Week needs more width than a phone has, and Month's day cells are too
 	// cramped to read on a small screen — mobile sticks to Day only.
@@ -304,7 +311,9 @@ export function BookingCalendarPage() {
 						/>
 					</CardHeader>
 					<CardContent className='flex min-h-0 flex-1 flex-col'>
-						{isLoading || (upcomingSummaryQuery.isPending && !selectedResource) ? (
+						{isLoading ||
+						(upcomingSummaryQuery.isPending && !selectedResource) ||
+						(selectedResource && availabilityExceptionsQuery.isPending) ? (
 							<Skeleton className='h-full w-full' />
 						) : activeSites.length === 0 ? (
 							<div className='flex h-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed text-center'>
@@ -328,6 +337,12 @@ export function BookingCalendarPage() {
 									Choose a resource from the hierarchy to view its bookings.
 								</p>
 							</div>
+						) : availabilityExceptionsQuery.error ? (
+							<div className='flex h-full items-center justify-center rounded-xl border border-dashed p-6 text-center'>
+								<p className='text-destructive text-sm'>
+									Couldn't load blackouts ({getErrorCode(availabilityExceptionsQuery.error)}).
+								</p>
+							</div>
 						) : viewMode === 'month' ? (
 							<BookingMonthGrid
 								bookingsByDay={bookingsByDay}
@@ -339,6 +354,7 @@ export function BookingCalendarPage() {
 							/>
 						) : (
 							<BookingTimeGrid
+								blackoutDates={blackoutDates}
 								bookingsByDay={bookingsByDay}
 								days={visibleDays}
 								onScrollToTime={() => setInitialScrollStart(undefined)}

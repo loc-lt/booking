@@ -10,10 +10,12 @@ import type { Uuid } from "./uuid";
 import type { AvailabilityExceptionKind } from "./availabilityExceptionKind";
 
 /**
- * Exactly one of `siteId`/`resourceId` must be set.
+ * Valid scopes are `siteId` by itself, `siteId` plus `resourceTypeId`, or `resourceId` by itself. `resourceTypeId` is never valid without `siteId`, and `resourceId` cannot be combined with either field.
+
  */
 export interface CreateAvailabilityExceptionRequest {
   siteId?: Uuid;
+  resourceTypeId?: Uuid;
   resourceId?: Uuid;
   kind: AvailabilityExceptionKind;
   start: string;

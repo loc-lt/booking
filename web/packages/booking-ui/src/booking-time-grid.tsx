@@ -2,6 +2,7 @@ import type { AvailabilityException, Booking } from '@booking-core/api-client';
 import { Icon } from '@booking-core/ui';
 import { cn } from 'cn';
 import {
+	type CSSProperties,
 	type PointerEvent,
 	type ReactNode,
 	useEffect,
@@ -9,7 +10,8 @@ import {
 	useRef,
 	useState,
 } from 'react';
-import { blackoutLabelForDate, isDateDisabled } from './blackout';
+import type { BlackoutWindow } from './blackout';
+import { blackoutLabelForDate, blackoutWindowsForDate, isDateDisabled } from './blackout';
 import type { TimeRange } from './booking-occupancy';
 import { isBlockingBooking } from './booking-occupancy';
 import { BOOKING_STATUS_LABELS } from './booking-status-badge';
@@ -83,6 +85,11 @@ const NOW_REFRESH_INTERVAL_MS = 60_000;
 // Half the resize handle's own height (`h-5` = 20px), so it centers on the block's border.
 const RESIZE_HANDLE_HALF_HEIGHT_PX = 10;
 const MIN_DAY_COLUMN_WIDTH_PX = 80;
+const BLACKOUT_PATTERN_STYLE: CSSProperties = {
+	backgroundColor: 'color-mix(in oklab, var(--muted) 85%, transparent)',
+	backgroundImage:
+		'repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in oklab, var(--muted-foreground) 22%, transparent) 6px 8px)',
+};
 
 function toLocalDate(date: string): Date {
 	const [year, month, day] = date.split('-').map(Number);
@@ -128,6 +135,21 @@ function bufferedWindow(booking: Booking, bufferMinutes: number): { end: number;
 	};
 }
 
+function blockingWindows(
+	bookings: Booking[],
+	isBlocking: (booking: Booking) => boolean,
+	bufferMinutes: number,
+	blackoutWindows: BlackoutWindow[],
+): { end: number; start: number }[] {
+	return [
+		...bookings.filter(isBlocking).map((booking) => bufferedWindow(booking, bufferMinutes)),
+		...blackoutWindows.map((window) => ({
+			end: window.endMinutes,
+			start: window.startMinutes,
+		})),
+	];
+}
+
 /**
  * A snapped pointer-down can land inside a booking's buffered window even when
  * the click itself was in the free space beside it (snap 60, buffer 15: a click
@@ -139,11 +161,14 @@ export function nudgeOutsideBufferedWindows(
 	minutes: number,
 	isBlocking: (booking: Booking) => boolean,
 	bufferMinutes: number,
+	blackoutWindows: BlackoutWindow[] = [],
 ): number {
-	for (const booking of bookings) {
-		if (!isBlocking(booking)) continue;
-
-		const { start, end } = bufferedWindow(booking, bufferMinutes);
+	for (const { start, end } of blockingWindows(
+		bookings,
+		isBlocking,
+		bufferMinutes,
+		blackoutWindows,
+	)) {
 		if (minutes > start && minutes < end) {
 			return minutes - start < end - minutes ? start : end;
 		}
@@ -163,15 +188,17 @@ export function getDragBounds(
 	anchorMinutes: number,
 	isBlocking: (booking: Booking) => boolean,
 	bufferMinutes: number,
+	blackoutWindows: BlackoutWindow[] = [],
 ): { lower: number; upper: number } {
 	let lower = 0;
 	let upper = MINUTES_PER_DAY;
 
-	for (const booking of bookings) {
-		if (!isBlocking(booking)) continue;
-
-		const { start, end } = bufferedWindow(booking, bufferMinutes);
-
+	for (const { start, end } of blockingWindows(
+		bookings,
+		isBlocking,
+		bufferMinutes,
+		blackoutWindows,
+	)) {
 		if (anchorMinutes > start && anchorMinutes < end) {
 			return { lower: anchorMinutes, upper: anchorMinutes };
 		}
@@ -197,16 +224,18 @@ export function getMoveBounds(
 	durationMinutes: number,
 	isBlocking: (booking: Booking) => boolean,
 	bufferMinutes: number,
+	blackoutWindows: BlackoutWindow[] = [],
 ): { lower: number; upper: number } {
 	let lower = 0;
 	let upper = MINUTES_PER_DAY - durationMinutes;
 	const desiredEnd = desiredStart + durationMinutes;
 
-	for (const booking of bookings) {
-		if (!isBlocking(booking)) continue;
-
-		const { start, end } = bufferedWindow(booking, bufferMinutes);
-
+	for (const { start, end } of blockingWindows(
+		bookings,
+		isBlocking,
+		bufferMinutes,
+		blackoutWindows,
+	)) {
 		if (end <= desiredStart) {
 			lower = Math.max(lower, end);
 		} else if (start >= desiredEnd) {
@@ -235,13 +264,11 @@ export function getMoveMaxEnd(
 	startMinutes: number,
 	isBlocking: (booking: Booking) => boolean,
 	bufferMinutes: number,
+	blackoutWindows: BlackoutWindow[] = [],
 ): number {
 	let maxEnd = MINUTES_PER_DAY;
 
-	for (const booking of bookings) {
-		if (!isBlocking(booking)) continue;
-
-		const { start } = bufferedWindow(booking, bufferMinutes);
+	for (const { start } of blockingWindows(bookings, isBlocking, bufferMinutes, blackoutWindows)) {
 		if (start > startMinutes) {
 			maxEnd = Math.min(maxEnd, start);
 		}
@@ -261,6 +288,7 @@ type MoveDrag = { date: string; durationMinutes: number; endMinutes: number; sta
 
 function DayColumn({
 	blackoutLabel,
+	blackoutWindows,
 	bookings,
 	bufferMinutes,
 	date,
@@ -288,6 +316,7 @@ function DayColumn({
 }: {
 	/** The reason shown on this column's disabled overlay when it's blacked out — `undefined` for a plain past day. */
 	blackoutLabel?: string;
+	blackoutWindows: BlackoutWindow[];
 	bookings: Booking[];
 	bufferMinutes: number;
 	date: string;
@@ -324,14 +353,18 @@ function DayColumn({
 	// of the same restriction.
 	const interactionDisabled = readOnly || disabled;
 
+	const rawMinutesFromPointer = (clientY: number): number => {
+		const rect = containerRef.current?.getBoundingClientRect();
+		if (!rect) return 0;
+
+		return clamp(((clientY - rect.top) / hourHeightPx) * 60, pastFloorMinutes, MINUTES_PER_DAY);
+	};
+
 	// `snapAnchor` shifts the snap grid onto a fixed edge (a drag's anchor, a
 	// resize's opposite edge) so a block starting off-grid at a buffer edge
 	// still grows in whole slot-size steps.
 	const minutesFromPointer = (clientY: number, snapAnchor = 0): number => {
-		const rect = containerRef.current?.getBoundingClientRect();
-		if (!rect) return 0;
-
-		const rawMinutes = ((clientY - rect.top) / hourHeightPx) * 60;
+		const rawMinutes = rawMinutesFromPointer(clientY);
 		return clamp(
 			snapAnchor + snapToStep(rawMinutes - snapAnchor, snapMinutes),
 			pastFloorMinutes,
@@ -340,6 +373,15 @@ function DayColumn({
 	};
 
 	const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
+		const rawMinutes = rawMinutesFromPointer(event.clientY);
+		if (
+			blackoutWindows.some(
+				(window) => rawMinutes >= window.startMinutes && rawMinutes < window.endMinutes,
+			)
+		) {
+			return;
+		}
+
 		event.currentTarget.setPointerCapture(event.pointerId);
 		const minutes = clamp(
 			nudgeOutsideBufferedWindows(
@@ -347,6 +389,7 @@ function DayColumn({
 				minutesFromPointer(event.clientY),
 				isBlocking,
 				bufferMinutes,
+				blackoutWindows,
 			),
 			pastFloorMinutes,
 			MINUTES_PER_DAY,
@@ -357,7 +400,13 @@ function DayColumn({
 	const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
 		if (!drag) return;
 
-		const bounds = getDragBounds(bookings, drag.startMinutes, isBlocking, bufferMinutes);
+		const bounds = getDragBounds(
+			bookings,
+			drag.startMinutes,
+			isBlocking,
+			bufferMinutes,
+			blackoutWindows,
+		);
 		const minutes = clamp(
 			minutesFromPointer(event.clientY, drag.startMinutes),
 			bounds.lower,
@@ -369,7 +418,13 @@ function DayColumn({
 	const handlePointerUp = () => {
 		if (!drag) return;
 
-		const bounds = getDragBounds(bookings, drag.startMinutes, isBlocking, bufferMinutes);
+		const bounds = getDragBounds(
+			bookings,
+			drag.startMinutes,
+			isBlocking,
+			bufferMinutes,
+			blackoutWindows,
+		);
 		const start = clamp(Math.min(drag.startMinutes, drag.endMinutes), bounds.lower, bounds.upper);
 		let end = clamp(Math.max(drag.startMinutes, drag.endMinutes), bounds.lower, bounds.upper);
 
@@ -439,7 +494,13 @@ function DayColumn({
 		event.stopPropagation();
 
 		if (resizeDrag.edge === 'start') {
-			const bounds = getDragBounds(bookings, highlight.endMinutes, isBlocking, bufferMinutes);
+			const bounds = getDragBounds(
+				bookings,
+				highlight.endMinutes,
+				isBlocking,
+				bufferMinutes,
+				blackoutWindows,
+			);
 			const minutes = clamp(
 				minutesFromPointer(event.clientY, highlight.endMinutes),
 				bounds.lower,
@@ -447,7 +508,13 @@ function DayColumn({
 			);
 			setResizeDrag({ edge: 'start', minutes });
 		} else {
-			const bounds = getDragBounds(bookings, highlight.startMinutes, isBlocking, bufferMinutes);
+			const bounds = getDragBounds(
+				bookings,
+				highlight.startMinutes,
+				isBlocking,
+				bufferMinutes,
+				blackoutWindows,
+			);
 			const minutes = clamp(
 				minutesFromPointer(event.clientY, highlight.startMinutes),
 				highlight.startMinutes + minSelectionMinutes,
@@ -502,8 +569,14 @@ function DayColumn({
 
 			{disabled ? (
 				<div
-					className='bg-muted/80 text-muted-foreground pointer-events-none absolute inset-0 flex items-center justify-center p-2 text-center text-xs font-medium'
+					className={cn(
+						'pointer-events-none absolute inset-0 flex items-center justify-center p-2 text-center text-xs font-medium',
+						blackoutLabel
+							? 'border-muted-foreground/40 text-foreground border-y'
+							: 'bg-muted/60 text-muted-foreground',
+					)}
 					data-testid={`booking-day-disabled-${date}`}
+					style={blackoutLabel ? BLACKOUT_PATTERN_STYLE : undefined}
 				>
 					{blackoutLabel}
 				</div>
@@ -514,6 +587,32 @@ function DayColumn({
 					style={{ height: (pastFloorMinutes / 60) * hourHeightPx }}
 				/>
 			) : null}
+
+			{!disabled
+				? blackoutWindows.map((window) => {
+						const height = ((window.endMinutes - window.startMinutes) / 60) * hourHeightPx;
+						const timeRange = `${timeLabel(window.startMinutes)}–${timeLabel(window.endMinutes)}`;
+
+						return (
+							<div
+								className='border-muted-foreground/40 text-foreground pointer-events-none absolute inset-x-0 flex flex-col items-center justify-center overflow-hidden border-y px-1 text-center text-xs font-medium'
+								data-testid={`booking-blackout-${window.exception.id}`}
+								key={`${window.exception.id}-${window.startMinutes}`}
+								style={{
+									...BLACKOUT_PATTERN_STYLE,
+									height: Math.max(height, 2),
+									top: (window.startMinutes / 60) * hourHeightPx,
+								}}
+								title={`${timeRange} · ${window.label}`}
+							>
+								<span className='truncate'>{window.label}</span>
+								{height >= TWO_LINE_BLOCK_MIN_HEIGHT_PX ? (
+									<span className='truncate font-normal'>{timeRange}</span>
+								) : null}
+							</div>
+						);
+					})
+				: null}
 
 			{bufferMinutes > 0
 				? bookings.flatMap((booking) => {
@@ -812,11 +911,12 @@ export function BookingTimeGrid({
 
 		event.stopPropagation();
 
-		// A disabled target day (past, or blacked out) keeps the ghost on the
+		// A disabled target day (past, or fully blacked out) keeps the ghost on the
 		// drag's current (valid) day instead of jumping into one it can't land on.
 		const rawTargetDate = dateFromClientX(event.clientX);
 		const targetDate = isDayDisabled(rawTargetDate) ? moveDrag.date : rawTargetDate;
 		const targetBookings = bookingsByDay.get(targetDate) ?? [];
+		const targetBlackoutWindows = blackoutWindowsForDate(targetDate, blackoutDates);
 		const targetFloorMinutes = targetDate === today ? nowMinutes : 0;
 		const pointerMinutes = minutesFromClientY(event.clientY, targetFloorMinutes);
 		const desiredStart = pointerMinutes - moveGrabOffsetRef.current;
@@ -827,6 +927,7 @@ export function BookingTimeGrid({
 			moveDrag.durationMinutes,
 			isBlocking,
 			bufferMinutes,
+			targetBlackoutWindows,
 		);
 		const lower = Math.max(bounds.lower, targetFloorMinutes);
 		const boundedStart = clamp(desiredStart, lower, Math.max(bounds.upper, lower));
@@ -837,7 +938,7 @@ export function BookingTimeGrid({
 		);
 		const endMinutes = Math.min(
 			startMinutes + moveDrag.durationMinutes,
-			getMoveMaxEnd(targetBookings, startMinutes, isBlocking, bufferMinutes),
+			getMoveMaxEnd(targetBookings, startMinutes, isBlocking, bufferMinutes, targetBlackoutWindows),
 		);
 
 		setMoveDrag({
@@ -916,6 +1017,7 @@ export function BookingTimeGrid({
 							{days.map((day) => (
 								<DayColumn
 									blackoutLabel={blackoutLabelForDate(day, blackoutDates)}
+									blackoutWindows={blackoutWindowsForDate(day, blackoutDates)}
 									bookings={bookingsByDay.get(day) ?? []}
 									bufferMinutes={bufferMinutes}
 									date={day}

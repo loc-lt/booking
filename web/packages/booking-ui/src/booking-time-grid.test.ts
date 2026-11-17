@@ -1,5 +1,6 @@
-import type { Booking } from '@booking-core/api-client';
+import type { AvailabilityException, Booking } from '@booking-core/api-client';
 import { describe, expect, it } from 'vitest';
+import type { BlackoutWindow } from './blackout';
 import { isBlockingBooking } from './booking-occupancy';
 import {
 	getDragBounds,
@@ -10,6 +11,22 @@ import {
 } from './booking-time-grid';
 
 const MINUTES_PER_DAY = 24 * 60;
+
+const BLACKOUT: AvailabilityException = {
+	id: 'blackout-1',
+	resourceId: 'resource-1',
+	kind: 'block',
+	start: '2026-01-01T10:00:00+00:00',
+	end: '2026-01-01T12:00:00+00:00',
+	createdAt: '2026-01-01T08:00:00+00:00',
+};
+
+const BLACKOUT_WINDOW: BlackoutWindow = {
+	startMinutes: 10 * 60,
+	endMinutes: 12 * 60,
+	label: 'Maintenance',
+	exception: BLACKOUT,
+};
 
 function booking(overrides: Partial<Booking> = {}): Booking {
 	return {
@@ -124,6 +141,13 @@ describe('getDragBounds', () => {
 		const bounds = getDragBounds([earlier, later], 540, isBlockingBooking, 0);
 		expect(bounds).toEqual({ lower: 450, upper: 720 });
 	});
+
+	it('clamps a selection to the start of the next blackout window', () => {
+		expect(getDragBounds([], 540, isBlockingBooking, 0, [BLACKOUT_WINDOW])).toEqual({
+			lower: 0,
+			upper: 600,
+		});
+	});
 });
 
 describe('getMoveBounds', () => {
@@ -169,6 +193,13 @@ describe('getMoveBounds', () => {
 		const bounds = getMoveBounds([before, after], 545, 60, isBlockingBooking, 0);
 		expect(bounds.upper).toBeGreaterThanOrEqual(bounds.lower);
 	});
+
+	it('moves an overlapping block to the nearest side of a blackout window', () => {
+		expect(getMoveBounds([], 660, 60, isBlockingBooking, 0, [BLACKOUT_WINDOW])).toEqual({
+			lower: 720,
+			upper: MINUTES_PER_DAY - 60,
+		});
+	});
 });
 
 describe('getMoveMaxEnd', () => {
@@ -191,5 +222,9 @@ describe('getMoveMaxEnd', () => {
 	it('ignores a non-blocking booking', () => {
 		const cancelled = booking({ status: 'cancelled' });
 		expect(getMoveMaxEnd([cancelled], 300, isBlockingBooking, 15)).toBe(MINUTES_PER_DAY);
+	});
+
+	it('stops a moved block at the next blackout window', () => {
+		expect(getMoveMaxEnd([], 540, isBlockingBooking, 0, [BLACKOUT_WINDOW])).toBe(600);
 	});
 });

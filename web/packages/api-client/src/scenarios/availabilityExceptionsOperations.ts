@@ -9,6 +9,9 @@ import { nowInSiteOffset } from '../timezone';
 import { uuidv7 } from '../uuid';
 import {
 	DEMO_SITE_TIMEZONE_OFFSET,
+	findResource,
+	findResourceType,
+	findSite,
 	MEETING_ROOM_A_ID,
 	type OperationResult,
 	paginate,
@@ -84,6 +87,7 @@ function notFound(detail: string): OperationResult<unknown> {
 export function listAvailabilityExceptionsOp(
 	query: {
 		siteId?: string | null;
+		resourceTypeId?: string | null;
 		resourceId?: string | null;
 		limit?: string | null;
 		cursor?: string | null;
@@ -92,6 +96,7 @@ export function listAvailabilityExceptionsOp(
 	const filtered = exceptions.filter(
 		(exception) =>
 			(!query.siteId || exception.siteId === query.siteId) &&
+			(!query.resourceTypeId || exception.resourceTypeId === query.resourceTypeId) &&
 			(!query.resourceId || exception.resourceId === query.resourceId),
 	);
 	return { status: 200, body: paginate(filtered, query.limit, query.cursor) };
@@ -107,21 +112,25 @@ const ACTIVE_BOOKING_STATUSES = new Set([
 
 function overlaps(aStart: string, aEnd: string, bStart: string, bEnd: string): boolean {
 	return (
-		new Date(aStart).getTime() <= new Date(bEnd).getTime() &&
-		new Date(bStart).getTime() <= new Date(aEnd).getTime()
+		new Date(aStart).getTime() < new Date(bEnd).getTime() &&
+		new Date(bStart).getTime() < new Date(aEnd).getTime()
 	);
 }
 
-/** Every real, still-active booking a `block` exception overlaps (contracts/openapi.yaml's `CreateAvailabilityExceptionResponse.affectedBookings`) — scoped to the exception's exact resource, or every resource at its site. */
+/** Every real, still-active booking a `block` exception overlaps (contracts/openapi.yaml's `CreateAvailabilityExceptionResponse.affectedBookings`) within the exception's site, site-plus-resource-type, or resource scope. */
 function computeAffectedBookings(
-	exception: Pick<AvailabilityException, 'siteId' | 'resourceId' | 'start' | 'end'>,
+	exception: Pick<
+		AvailabilityException,
+		'siteId' | 'resourceTypeId' | 'resourceId' | 'start' | 'end'
+	>,
 	allBookings: Booking[],
 ): Booking[] {
 	return allBookings.filter((booking) => {
 		if (!ACTIVE_BOOKING_STATUSES.has(booking.status)) return false;
 		const scopeMatches = exception.resourceId
 			? booking.resourceId === exception.resourceId
-			: booking.siteId === exception.siteId;
+			: booking.siteId === exception.siteId &&
+				(!exception.resourceTypeId || booking.resourceTypeId === exception.resourceTypeId);
 		return scopeMatches && overlaps(exception.start, exception.end, booking.start, booking.end);
 	});
 }
@@ -137,17 +146,40 @@ export function createAvailabilityExceptionOp(
 	allBookings: Booking[],
 ): OperationResult<unknown> {
 	const hasSiteId = body.siteId !== undefined;
+	const hasResourceTypeId = body.resourceTypeId !== undefined;
 	const hasResourceId = body.resourceId !== undefined;
-	if (hasSiteId === hasResourceId) {
+	const hasValidScope =
+		(hasResourceId && !hasSiteId && !hasResourceTypeId) || (hasSiteId && !hasResourceId);
+	if (!hasValidScope) {
 		return validationFailed([
-			{ field: 'siteId', message: 'Exactly one of siteId/resourceId must be set.' },
-			{ field: 'resourceId', message: 'Exactly one of siteId/resourceId must be set.' },
+			{
+				field: 'siteId',
+				message: 'Use siteId, siteId with resourceTypeId, or resourceId as the blackout scope.',
+			},
+			{
+				field: 'resourceTypeId',
+				message: 'resourceTypeId must be paired with siteId and cannot be paired with resourceId.',
+			},
+			{
+				field: 'resourceId',
+				message: 'resourceId cannot be paired with siteId or resourceTypeId.',
+			},
 		]);
+	}
+	if (body.resourceId && !findResource(body.resourceId)) {
+		return notFound('No resource with that id.');
+	}
+	if (body.siteId && !findSite(body.siteId)) {
+		return notFound('No site with that id.');
+	}
+	if (body.resourceTypeId && !findResourceType(body.resourceTypeId)) {
+		return notFound('No resource type with that id.');
 	}
 
 	const created: AvailabilityException = {
 		id: uuidv7(),
 		siteId: body.siteId,
+		resourceTypeId: body.resourceTypeId,
 		resourceId: body.resourceId,
 		kind: body.kind,
 		start: body.start,
@@ -174,14 +206,14 @@ export function deleteAvailabilityExceptionOp(exceptionId: string): OperationRes
  * Plain lookup (not wrapped in an `OperationResult`) for other operations
  * that need to know what's blocked/opened over a range — e.g.
  * bookingsOperations.ts's `createBookingOp`/`searchAvailabilityOp`. Matches
- * an exception scoped to `resourceId` or to `siteId` (whichever is passed —
- * both can be passed at once to check "this resource or its site" in one
- * call) whose `[start, end]` overlaps the given range, i.e.
- * `exception.start <= end && exception.end >= start`. Defaults to `kind:
+ * an exception scoped to `resourceId`, `siteId`, or `siteId` plus
+ * `resourceTypeId` whose half-open `[start, end)` overlaps the given range,
+ * i.e. `exception.start < end && exception.end > start`. Defaults to `kind:
  * "block"`, since that's what every current caller checks for.
  */
 export function exceptionsCovering(params: {
 	siteId?: string;
+	resourceTypeId?: string;
 	resourceId?: string;
 	start: string;
 	end: string;
@@ -192,12 +224,14 @@ export function exceptionsCovering(params: {
 	const endMs = new Date(params.end).getTime();
 	return exceptions.filter((exception) => {
 		if (exception.kind !== kind) return false;
-		const scopeMatches =
-			(params.resourceId !== undefined && exception.resourceId === params.resourceId) ||
-			(params.siteId !== undefined && exception.siteId === params.siteId);
+		const scopeMatches = exception.resourceId
+			? params.resourceId === exception.resourceId
+			: exception.resourceTypeId
+				? params.siteId === exception.siteId && params.resourceTypeId === exception.resourceTypeId
+				: params.siteId === exception.siteId;
 		if (!scopeMatches) return false;
 		return (
-			new Date(exception.start).getTime() <= endMs && new Date(exception.end).getTime() >= startMs
+			new Date(exception.start).getTime() < endMs && new Date(exception.end).getTime() > startMs
 		);
 	});
 }

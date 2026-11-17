@@ -10,14 +10,16 @@ import type { Uuid } from "./uuid";
 import type { AvailabilityExceptionKind } from "./availabilityExceptionKind";
 
 /**
- * A one-off block or extra opening over a clock-time range, scoped to a site (every resource there) or a single resource — never a whole resource type. Replaces the old resource-type-level `blackoutDates`: clock-time precision instead of whole days, scoped as narrowly as one resource instead of a whole type, reversible via `DELETE` instead of needing the row edited out of a config blob, and creating a `block` reports which existing bookings it affects so an admin decides what happens to them rather than having them silently cancelled.
+ * A one-off block or extra opening over a clock-time range, scoped to a site (every resource there), a resource type within one site, or a single resource. A resource type is never scoped across every site, because one absolute timestamp range cannot express the same local wall-clock period in multiple site timezones. Replaces the old resource-type-level `blackoutDates` with clock-time precision, reversible records, and affected-booking reporting.
 
  */
 export interface AvailabilityException {
   id: Uuid;
-  /** Set for a site-wide exception. Exactly one of `siteId`/`resourceId` is set. */
+  /** Set for a site-wide or site-plus-resource-type exception. */
   siteId?: Uuid;
-  /** Set for a single-resource exception. Exactly one of `siteId`/`resourceId` is set. */
+  /** Set together with `siteId` to target every resource of this type at that site. Never set by itself. */
+  resourceTypeId?: Uuid;
+  /** Set by itself for a single-resource exception. */
   resourceId?: Uuid;
   kind: AvailabilityExceptionKind;
   start: string;

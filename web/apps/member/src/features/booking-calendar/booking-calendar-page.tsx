@@ -9,6 +9,7 @@ import {
 } from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
 import {
+	availabilityExceptionsForResource,
 	BookingCreatePanel,
 	BookingDetailsPanel,
 	BookingMonthGrid,
@@ -135,18 +136,10 @@ export function BookingCalendarPage() {
 	// Falls back to the grid/panel's own default (15) until the resource type loads.
 	const slotMinutes = selectedResourceType?.availabilityConfig.slotMinutes;
 	const bufferMinutes = selectedResourceType?.availabilityConfig.bufferMinutes;
-	// Exceptions are scoped to a site or a single resource, never a whole
-	// resource type (contracts/openapi.yaml's AvailabilityException) — a
-	// site-wide one always applies; a resource-scoped one only if it's one of
-	// the selected type's own resources. Single-site demo, so no siteId filter
-	// is needed server-side; fetching everything and filtering here is honest
-	// about that rather than pretending a site selector exists.
 	const availabilityExceptionsQuery = useListAvailabilityExceptions();
-	const resourcesOfSelectedTypeIds = new Set(
-		resourcesOfSelectedType.map((resource) => resource.id),
-	);
-	const blackoutDates = availabilityExceptionsQuery.data?.data.filter(
-		(exception) => !exception.resourceId || resourcesOfSelectedTypeIds.has(exception.resourceId),
+	const blackoutDates = availabilityExceptionsForResource(
+		availabilityExceptionsQuery.data?.data ?? [],
+		selectedResource,
 	);
 
 	// Resolves `reference`-type custom field values regardless of which type is selected.
@@ -308,13 +301,19 @@ export function BookingCalendarPage() {
 						/>
 					</CardHeader>
 					<CardContent className='flex min-h-0 flex-1 flex-col'>
-						{isLoading ? (
+						{isLoading || availabilityExceptionsQuery.isPending ? (
 							<Skeleton className='h-full w-full' />
 						) : resources.length === 0 ? (
 							<div className='flex h-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed text-center'>
 								<Icon className='text-muted-foreground size-8' name='DoorClosed' />
 								<p className='font-medium'>No resources yet</p>
 								<p className='text-muted-foreground text-sm'>Check back once one's set up.</p>
+							</div>
+						) : availabilityExceptionsQuery.error ? (
+							<div className='flex h-full items-center justify-center rounded-xl border border-dashed p-6 text-center'>
+								<p className='text-destructive text-sm'>
+									Couldn't load blackouts ({getErrorCode(availabilityExceptionsQuery.error)}).
+								</p>
 							</div>
 						) : viewMode === 'month' ? (
 							<BookingMonthGrid

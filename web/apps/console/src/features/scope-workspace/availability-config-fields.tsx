@@ -13,10 +13,9 @@ export const DEFAULT_AVAILABILITY_CONFIG: AvailabilityConfig = {
  * turnaround (docs/domain/booking.md's pipeline step 2).
  *
  * Blackout dates used to be edited here too, as part of this same config —
- * they're now `AvailabilityException`s, scoped to a site or a single
- * resource rather than a whole resource type, with their own CRUD endpoints
- * (`/availability-exceptions`). There's no console screen for managing them
- * yet; it needs its own screen, not a corner of this form.
+ * they're now `AvailabilityException`s, scoped to a site, a resource type at
+ * one site, or a single resource, with their own CRUD endpoints
+ * (`/availability-exceptions`) and console screen.
  */
 export function AvailabilityConfigFields({
 	value,

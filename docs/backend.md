@@ -65,7 +65,7 @@ Each module has:
 | `resource_types` | Code, name, `booking_mode`, `slot_minutes`, `full_day`, localized status labels, current policy version |
 | `resources` | Location, type, code, name, description, `capacity`, `status`, `attributes` |
 | `availability_rules` | Weekday opening hours per location or resource, with `valid_from`/`valid_to` |
-| `availability_exceptions` | A block or an extra opening over a time range, with a reason code and note |
+| `availability_exceptions` | A block or extra opening over a time range, scoped to a site, a resource type within one site, or a resource, with a reason code and note |
 | `policy_versions` | Versioned flow config per resource type: `DRAFT` → `PUBLISHED` → `SUPERSEDED` |
 | `field_definitions` | Per-object (`object_code`) field definitions — key, type, visibility, `editable_by`, section, position, localized label/help text |
 | `object_schema_versions` | The compiled JSON Schema and UI schema for one field-definition version |

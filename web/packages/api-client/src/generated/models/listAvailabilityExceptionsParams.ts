@@ -19,4 +19,8 @@ export type ListAvailabilityExceptionsParams = {
   cursor?: CursorParameter;
   siteId?: Uuid;
   resourceId?: Uuid;
+  /**
+   * Only exceptions scoped to this resource type within a site.
+   */
+  resourceTypeId?: Uuid;
 };

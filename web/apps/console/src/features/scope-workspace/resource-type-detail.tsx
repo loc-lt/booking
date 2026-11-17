@@ -18,6 +18,8 @@ import {
 	Icon,
 } from '@booking-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
+import { BlackoutsCard } from './blackouts-card';
+import { blackoutsForNode } from './blackouts-for-node';
 import { availabilitySummary } from './config-summaries';
 import { GoverningRulesCard } from './governing-rules-card';
 import { groupRulesByOrigin } from './group-rules-by-origin';
@@ -32,6 +34,7 @@ export function ResourceTypeDetail({
 	resourceType,
 	index,
 	rules,
+	blackouts,
 	onSelect,
 	onOpenDrawer,
 }: DetailPaneProps & { resourceType: ResourceType }) {
@@ -39,6 +42,7 @@ export function ResourceTypeDetail({
 	const updateRule = useUpdateRule();
 	const node: ScopeNode = { kind: 'type', resourceType };
 	const groups = groupRulesByOrigin(rules.items, node, index.site.id);
+	const upcoming = blackoutsForNode(blackouts.items, node, index, new Date());
 	const resources = index.resourcesByTypeId.get(resourceType.id) ?? [];
 	const listed = resources.slice(0, RESOURCE_LIST_LIMIT);
 
@@ -144,6 +148,13 @@ export function ResourceTypeDetail({
 				}
 				onToggleRuleEnabled={handleToggleRuleEnabled}
 				toggleError={toggleError}
+			/>
+
+			<BlackoutsCard
+				blackouts={upcoming}
+				feed={blackouts}
+				resourceLabel={(resourceId) => index.resourcesById.get(resourceId)?.label}
+				resourceTypeLabel={(resourceTypeId) => index.resourceTypesById.get(resourceTypeId)?.label}
 			/>
 
 			<Card>

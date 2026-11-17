@@ -1,6 +1,14 @@
 export { getErrorCode, getErrorDetail } from './api-error';
 export type { AvailabilityGridProps } from './availability-grid';
 export { AvailabilityGrid } from './availability-grid';
+export type { BlackoutWindow } from './blackout';
+export {
+	availabilityExceptionsForResource,
+	blackoutLabelForDate,
+	blackoutWindowsForDate,
+	findOverlappingBlackout,
+	isDateDisabled,
+} from './blackout';
 export { getQueryRange, groupBookingsByDay } from './booking-calendar-range';
 export type { BookingCardProps } from './booking-card';
 export { BookingCard } from './booking-card';
