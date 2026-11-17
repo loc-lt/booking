@@ -10,7 +10,7 @@ import type {
 	RuleImpactResult,
 	RuleReason,
 } from '../generated/models';
-import { isoStringAtOffset, nowInSiteOffset } from '../timezone';
+import { currentOffsetFor, isoStringAtOffset, nowInSiteOffset } from '../timezone';
 import type { UpcomingBookingSummary } from '../upcoming-bookings';
 import { uuidv7 } from '../uuid';
 import { exceptionsCovering } from './availabilityExceptionsOperations';
@@ -19,8 +19,13 @@ import {
 	COURT_1_ID,
 	DEMO_SITE_ID,
 	DEMO_SITE_TIMEZONE_OFFSET,
+	effectiveHoursForResource,
 	findResource,
 	findResourceType,
+	findSite,
+	HANOI_SITE_ID,
+	isResourceOpen,
+	listAllResources,
 	MEETING_ROOM_A_ID,
 	MEETING_ROOM_TYPE_ID,
 	type OperationResult,
@@ -154,7 +159,7 @@ function seedBookings(): Booking[] {
 			id: '06364cc3-eea0-474a-af58-c86c15e8f0cf',
 			resourceId: COURT_1_ID,
 			resourceTypeId: SPORTS_COURT_TYPE_ID,
-			siteId: DEMO_SITE_ID,
+			siteId: HANOI_SITE_ID,
 			memberId: MEMBER_ID,
 			start: isoStringAtOffset(nowMs - 5 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
 			end: isoStringAtOffset(nowMs + 55 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
@@ -330,6 +335,9 @@ function closedReasonFor(exception: { note?: string; reasonCode?: string }): str
 
 function isResourceFree(resourceId: string, start: string, end: string): boolean {
 	const resource = findResource(resourceId);
+	if (resource && (resource.status !== 'active' || !isResourceOpen(resourceId, start, end))) {
+		return false;
+	}
 	const resourceTypeId = resource?.resourceTypeId ?? MEETING_ROOM_TYPE_ID;
 	const siteId = resource?.siteId ?? DEMO_SITE_ID;
 	if (exceptionsCovering({ resourceId, siteId, start, end }).length > 0) {
@@ -368,9 +376,6 @@ function transition(
 	return updated;
 }
 
-/** How much of the business day search covers, regardless of slot size — a shorter slot just means more of them (docs/domain/booking.md's "slot size" is per resource type, not the window shown). */
-const SEARCH_WINDOW_MINUTES = 240;
-
 export function searchAvailabilityOp(query: {
 	siteId?: string | null;
 	resourceTypeId?: string | null;
@@ -380,32 +385,71 @@ export function searchAvailabilityOp(query: {
 	const siteId = query.siteId ?? DEMO_SITE_ID;
 	const resourceTypeId = query.resourceTypeId ?? MEETING_ROOM_TYPE_ID;
 	const date = query.date ?? '2026-12-15';
-	const resourceIds = query.resourceId ? [query.resourceId] : [MEETING_ROOM_A_ID];
-
-	// The meeting room this demo always seeds isn't itself a real resource
-	// type record, so it keeps the original fixed 30-minute grain.
-	const slotMinutes = findResourceType(resourceTypeId)?.availabilityConfig?.slotMinutes ?? 30;
-	const slotCount = Math.max(1, Math.floor(SEARCH_WINDOW_MINUTES / slotMinutes));
-	const slots = Array.from({ length: slotCount }, (_, i) => {
-		const hour = 9 + Math.floor((i * slotMinutes) / 60);
-		const minute = (i * slotMinutes) % 60;
-		const start = `${date}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00${DEMO_SITE_TIMEZONE_OFFSET}`;
-		const endMinuteTotal = hour * 60 + minute + slotMinutes;
-		const end = `${date}T${String(Math.floor(endMinuteTotal / 60)).padStart(2, '0')}:${String(
-			endMinuteTotal % 60,
-		).padStart(2, '0')}:00${DEMO_SITE_TIMEZONE_OFFSET}`;
+	const site = findSite(siteId);
+	if (!site) return notFound('No site with that id.');
+	if (site.status === 'closed') {
 		return {
-			start,
-			end,
-			resourceIds: resourceIds.filter((resourceId) => isResourceFree(resourceId, start, end)),
+			status: 200,
+			body: {
+				siteId,
+				resourceTypeId,
+				date,
+				slotMinutes: findResourceType(resourceTypeId)?.availabilityConfig?.slotMinutes ?? 30,
+				closedReason: 'This site is closed.',
+				slots: [],
+			},
 		};
-	});
+	}
+
+	const eligibleResources = listAllResources().filter(
+		(resource) =>
+			resource.siteId === siteId &&
+			resource.resourceTypeId === resourceTypeId &&
+			resource.status === 'active' &&
+			(!query.resourceId || resource.id === query.resourceId),
+	);
+	const resourceIds = eligibleResources.map((resource) => resource.id);
+
+	const slotMinutes = findResourceType(resourceTypeId)?.availabilityConfig?.slotMinutes ?? 30;
+	const weekday = (new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7;
+	const offset = currentOffsetFor(site.timezone, new Date(`${date}T12:00:00Z`));
+	const minuteValue = (time: string) => {
+		const [hour = 0, minute = 0] = time.split(':').map(Number);
+		return hour * 60 + minute;
+	};
+	const formatTime = (minutes: number) =>
+		`${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+	const candidateStarts = new Set<number>();
+	for (const resource of eligibleResources) {
+		for (const range of effectiveHoursForResource(resource).weekly) {
+			if (range.weekday !== weekday) continue;
+			const closes = minuteValue(range.closes);
+			for (
+				let start = minuteValue(range.opens);
+				start + slotMinutes <= closes;
+				start += slotMinutes
+			) {
+				candidateStarts.add(start);
+			}
+		}
+	}
+	const slots = [...candidateStarts]
+		.sort((a, b) => a - b)
+		.map((startMinutes) => {
+			const start = `${date}T${formatTime(startMinutes)}:00${offset}`;
+			const end = `${date}T${formatTime(startMinutes + slotMinutes)}:00${offset}`;
+			return {
+				start,
+				end,
+				resourceIds: resourceIds.filter((resourceId) => isResourceFree(resourceId, start, end)),
+			};
+		});
 
 	// Whole-day range, in this site's own offset — a `block` exception covering
 	// every minute of it closes the whole response (docs/api.md's AvailabilityResponse
 	// `closedReason`), not just individual slots the way a partial-day exception would.
-	const dayStart = `${date}T00:00:00${DEMO_SITE_TIMEZONE_OFFSET}`;
-	const dayEnd = `${date}T23:59:59${DEMO_SITE_TIMEZONE_OFFSET}`;
+	const dayStart = `${date}T00:00:00${offset}`;
+	const dayEnd = `${date}T23:59:59${offset}`;
 	const siteException = exceptionsCovering({ siteId, start: dayStart, end: dayEnd })[0];
 	const resourceExceptions = resourceIds.map(
 		(resourceId) => exceptionsCovering({ resourceId, start: dayStart, end: dayEnd })[0],
@@ -417,7 +461,11 @@ export function searchAvailabilityOp(query: {
 		(resourceExceptions.length > 0 && resourceExceptions.every(Boolean)
 			? resourceExceptions[0]
 			: undefined);
-	const closedReason = blockingException ? closedReasonFor(blockingException) : undefined;
+	const closedReason = blockingException
+		? closedReasonFor(blockingException)
+		: slots.length === 0
+			? 'This site is closed on this day.'
+			: undefined;
 
 	return { status: 200, body: { siteId, resourceTypeId, date, slotMinutes, closedReason, slots } };
 }
@@ -538,6 +586,11 @@ export function createBookingOp(
 	const resourceTypeId = resource?.resourceTypeId ?? MEETING_ROOM_TYPE_ID;
 	const resourceType = findResourceType(resourceTypeId);
 	const memberId = body.memberId ?? MEMBER_ID;
+	if (resource && !isResourceOpen(resource.id, body.start, body.end)) {
+		return bookingDenied([
+			{ ruleId: 'availability.hours', message: 'This resource is closed at the requested time.' },
+		]);
+	}
 
 	const blockingException = exceptionsCovering({
 		resourceId: body.resourceId,

@@ -2,6 +2,7 @@ import {
 	getGetResourceTypeQueryKey,
 	getGetSiteQueryKey,
 	getListBookingsQueryKey,
+	getListResourcesQueryKey,
 	useGetResourceType,
 	useGetSite,
 	useListBookings,
@@ -18,6 +19,8 @@ const DEFAULT_SITE_OFFSET = '+00:00';
 export interface UseBookingCalendarDataOptions {
 	/** Controls both retrieval of terminal outcomes and the statuses visible in the grid. */
 	audience?: 'console' | 'member';
+	/** Limits the resource hierarchy to one site; resource types remain tenant-wide. */
+	siteId?: string;
 }
 
 export function useBookingCalendarData(
@@ -26,10 +29,16 @@ export function useBookingCalendarData(
 	viewMode: CalendarViewMode,
 	options: UseBookingCalendarDataOptions = {},
 ) {
-	const { audience = 'member' } = options;
+	const { audience = 'member', siteId: resourceSiteId } = options;
 	const isConsole = audience === 'console';
-	const resourcesQuery = useListResources();
-	const resources = resourcesQuery.data?.data ?? [];
+	const resourcesParams = resourceSiteId ? { siteId: resourceSiteId } : undefined;
+	const resourcesQuery = useListResources(resourcesParams, {
+		query: {
+			enabled: resourceSiteId !== '',
+			queryKey: getListResourcesQueryKey(resourcesParams),
+		},
+	});
+	const resources = resourceSiteId === '' ? [] : (resourcesQuery.data?.data ?? []);
 	const selectedResource = resources.find((resource) => resource.id === resourceId);
 
 	const resourceTypeId = selectedResource?.resourceTypeId ?? '';
@@ -105,7 +114,7 @@ export function useBookingCalendarData(
 		noShowBookingsQuery,
 		fields,
 		isLoading:
-			resourcesQuery.isPending ||
+			(resourceSiteId !== '' && resourcesQuery.isPending) ||
 			(!!resourceId && bookingsQuery.isPending) ||
 			(isConsole && !!resourceId && completedBookingsQuery.isPending) ||
 			(isConsole && !!resourceId && noShowBookingsQuery.isPending),

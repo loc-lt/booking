@@ -997,6 +997,124 @@ export const updateResourceTypeResponse = zod.object({
 });
 
 /**
+ * Lists the tenant's sites.
+ * @summary List sites
+ */
+export const listSitesQueryLimitDefault = 50;
+export const listSitesQueryLimitMax = 100;
+
+export const listSitesQueryParams = zod.object({
+  limit: zod
+    .number()
+    .min(1)
+    .max(listSitesQueryLimitMax)
+    .default(listSitesQueryLimitDefault),
+  cursor: zod.string().optional(),
+});
+
+export const listSitesHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const listSitesResponseDataItemCodeRegExp = new RegExp(
+  "^[a-z]([a-z0-9_]{0,})$",
+);
+
+export const listSitesResponseDataItemCurrentOffsetRegExp = new RegExp(
+  "^[+-]\\d{2}:\\d{2}$",
+);
+export const listSitesResponseDataItemAddressCountryCodeRegExp = new RegExp(
+  "^[A-Z]{2}$",
+);
+
+export const listSitesResponse = zod.object({
+  data: zod.array(
+    zod.object({
+      id: zod.string().uuid().describe("UUIDv7 string."),
+      code: zod.string().regex(listSitesResponseDataItemCodeRegExp),
+      name: zod.string().min(1),
+      timezone: zod
+        .string()
+        .describe(
+          "This site's IANA timezone (e.g. \"Asia\/Ho_Chi_Minh\"). Every booking\/availability timestamp for the site's resources is written in local wall-clock time with this zone's offset — see docs\/api.md's Time row. Console and member both read this value instead of assuming a fixed offset, so daylight saving and midnight both resolve the same way regardless of where either app is deployed or used from.\n",
+        ),
+      currentOffset: zod
+        .string()
+        .regex(listSitesResponseDataItemCurrentOffsetRegExp)
+        .describe(
+          'The zone\'s UTC offset right now (e.g. \"+07:00\"), computed from `timezone`. Convenient for display; never store or key scheduling logic off this value, since it changes across daylight saving boundaries.\n',
+        ),
+      address: zod
+        .object({
+          line1: zod.string().optional(),
+          line2: zod.string().optional(),
+          city: zod.string().optional(),
+          region: zod.string().optional(),
+          postalCode: zod.string().optional(),
+          countryCode: zod
+            .string()
+            .regex(listSitesResponseDataItemAddressCountryCodeRegExp)
+            .optional()
+            .describe("ISO 3166-1 alpha-2 country code."),
+        })
+        .describe(
+          "Structured postal address. Fields are optional so deployments can use the parts available in their country.",
+        ),
+      status: zod
+        .enum(["active", "closed"])
+        .describe(
+          "Closed sites retain their resources and history but cannot accept new bookings.",
+        ),
+    }),
+  ),
+  nextCursor: zod.string().nullable(),
+});
+
+/**
+ * Creates an active site. It remains unavailable for bookings until weekly opening hours are configured.
+ * @summary Create a site
+ */
+export const createSiteHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const createSiteBodyCodeRegExp = new RegExp("^[a-z]([a-z0-9_]{0,})$");
+
+export const createSiteBodyAddressCountryCodeRegExp = new RegExp("^[A-Z]{2}$");
+
+export const createSiteBody = zod.object({
+  code: zod.string().regex(createSiteBodyCodeRegExp),
+  name: zod.string().min(1),
+  timezone: zod.string().min(1),
+  address: zod
+    .object({
+      line1: zod.string().optional(),
+      line2: zod.string().optional(),
+      city: zod.string().optional(),
+      region: zod.string().optional(),
+      postalCode: zod.string().optional(),
+      countryCode: zod
+        .string()
+        .regex(createSiteBodyAddressCountryCodeRegExp)
+        .optional()
+        .describe("ISO 3166-1 alpha-2 country code."),
+    })
+    .describe(
+      "Structured postal address. Fields are optional so deployments can use the parts available in their country.",
+    ),
+});
+
+/**
  * Returns one site by id, including its IANA timezone. Every booking/availability timestamp for that site's resources is written in that zone's wall-clock time, so console and member read/write times the same way regardless of where either app happens to be used from (see docs/api.md's Time row).
 
  * @summary Get a site
@@ -1014,13 +1132,17 @@ export const getSiteHeader = zod.object({
     ),
 });
 
+export const getSiteResponseCodeRegExp = new RegExp("^[a-z]([a-z0-9_]{0,})$");
+
 export const getSiteResponseCurrentOffsetRegExp = new RegExp(
   "^[+-]\\d{2}:\\d{2}$",
 );
+export const getSiteResponseAddressCountryCodeRegExp = new RegExp("^[A-Z]{2}$");
 
 export const getSiteResponse = zod.object({
   id: zod.string().uuid().describe("UUIDv7 string."),
-  label: zod.string(),
+  code: zod.string().regex(getSiteResponseCodeRegExp),
+  name: zod.string().min(1),
   timezone: zod
     .string()
     .describe(
@@ -1031,6 +1153,369 @@ export const getSiteResponse = zod.object({
     .regex(getSiteResponseCurrentOffsetRegExp)
     .describe(
       'The zone\'s UTC offset right now (e.g. \"+07:00\"), computed from `timezone`. Convenient for display; never store or key scheduling logic off this value, since it changes across daylight saving boundaries.\n',
+    ),
+  address: zod
+    .object({
+      line1: zod.string().optional(),
+      line2: zod.string().optional(),
+      city: zod.string().optional(),
+      region: zod.string().optional(),
+      postalCode: zod.string().optional(),
+      countryCode: zod
+        .string()
+        .regex(getSiteResponseAddressCountryCodeRegExp)
+        .optional()
+        .describe("ISO 3166-1 alpha-2 country code."),
+    })
+    .describe(
+      "Structured postal address. Fields are optional so deployments can use the parts available in their country.",
+    ),
+  status: zod
+    .enum(["active", "closed"])
+    .describe(
+      "Closed sites retain their resources and history but cannot accept new bookings.",
+    ),
+});
+
+/**
+ * Updates a site's display name and/or structured address.
+ * @summary Edit a site
+ */
+export const updateSiteParams = zod.object({
+  siteId: zod.string().uuid(),
+});
+
+export const updateSiteHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const updateSiteBodyAddressCountryCodeRegExp = new RegExp("^[A-Z]{2}$");
+
+export const updateSiteBody = zod.object({
+  name: zod.string().min(1).optional(),
+  address: zod
+    .object({
+      line1: zod.string().optional(),
+      line2: zod.string().optional(),
+      city: zod.string().optional(),
+      region: zod.string().optional(),
+      postalCode: zod.string().optional(),
+      countryCode: zod
+        .string()
+        .regex(updateSiteBodyAddressCountryCodeRegExp)
+        .optional()
+        .describe("ISO 3166-1 alpha-2 country code."),
+    })
+    .optional()
+    .describe(
+      "Structured postal address. Fields are optional so deployments can use the parts available in their country.",
+    ),
+});
+
+export const updateSiteResponseCodeRegExp = new RegExp(
+  "^[a-z]([a-z0-9_]{0,})$",
+);
+
+export const updateSiteResponseCurrentOffsetRegExp = new RegExp(
+  "^[+-]\\d{2}:\\d{2}$",
+);
+export const updateSiteResponseAddressCountryCodeRegExp = new RegExp(
+  "^[A-Z]{2}$",
+);
+
+export const updateSiteResponse = zod.object({
+  id: zod.string().uuid().describe("UUIDv7 string."),
+  code: zod.string().regex(updateSiteResponseCodeRegExp),
+  name: zod.string().min(1),
+  timezone: zod
+    .string()
+    .describe(
+      "This site's IANA timezone (e.g. \"Asia\/Ho_Chi_Minh\"). Every booking\/availability timestamp for the site's resources is written in local wall-clock time with this zone's offset — see docs\/api.md's Time row. Console and member both read this value instead of assuming a fixed offset, so daylight saving and midnight both resolve the same way regardless of where either app is deployed or used from.\n",
+    ),
+  currentOffset: zod
+    .string()
+    .regex(updateSiteResponseCurrentOffsetRegExp)
+    .describe(
+      'The zone\'s UTC offset right now (e.g. \"+07:00\"), computed from `timezone`. Convenient for display; never store or key scheduling logic off this value, since it changes across daylight saving boundaries.\n',
+    ),
+  address: zod
+    .object({
+      line1: zod.string().optional(),
+      line2: zod.string().optional(),
+      city: zod.string().optional(),
+      region: zod.string().optional(),
+      postalCode: zod.string().optional(),
+      countryCode: zod
+        .string()
+        .regex(updateSiteResponseAddressCountryCodeRegExp)
+        .optional()
+        .describe("ISO 3166-1 alpha-2 country code."),
+    })
+    .describe(
+      "Structured postal address. Fields are optional so deployments can use the parts available in their country.",
+    ),
+  status: zod
+    .enum(["active", "closed"])
+    .describe(
+      "Closed sites retain their resources and history but cannot accept new bookings.",
+    ),
+});
+
+/**
+ * Returns the complete weekly set configured for the site.
+ * @summary Get a site's weekly opening hours
+ */
+export const getSiteHoursParams = zod.object({
+  siteId: zod.string().uuid(),
+});
+
+export const getSiteHoursHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const getSiteHoursResponseWeeklyItemWeekdayMin = 0;
+export const getSiteHoursResponseWeeklyItemWeekdayMax = 6;
+
+export const getSiteHoursResponseWeeklyItemOpensRegExp = new RegExp(
+  "^([01]\\d|2[0-3]):[0-5]\\d$",
+);
+export const getSiteHoursResponseWeeklyItemClosesRegExp = new RegExp(
+  "^([01]\\d|2[0-3]):[0-5]\\d$",
+);
+
+export const getSiteHoursResponse = zod.object({
+  weekly: zod.array(
+    zod.object({
+      weekday: zod
+        .number()
+        .min(getSiteHoursResponseWeeklyItemWeekdayMin)
+        .max(getSiteHoursResponseWeeklyItemWeekdayMax)
+        .describe(
+          "Weekday using ISO order, where Monday is 0 and Sunday is 6.",
+        ),
+      opens: zod.string().regex(getSiteHoursResponseWeeklyItemOpensRegExp),
+      closes: zod.string().regex(getSiteHoursResponseWeeklyItemClosesRegExp),
+    }),
+  ),
+  inherited: zod
+    .boolean()
+    .describe(
+      "True only when resource hours currently come from the resource's site.",
+    ),
+});
+
+/**
+ * Replaces the complete weekly set. Ranges on the same weekday cannot overlap.
+ * @summary Replace a site's weekly opening hours
+ */
+export const setSiteHoursParams = zod.object({
+  siteId: zod.string().uuid(),
+});
+
+export const setSiteHoursHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const setSiteHoursBodyWeeklyItemWeekdayMin = 0;
+export const setSiteHoursBodyWeeklyItemWeekdayMax = 6;
+
+export const setSiteHoursBodyWeeklyItemOpensRegExp = new RegExp(
+  "^([01]\\d|2[0-3]):[0-5]\\d$",
+);
+export const setSiteHoursBodyWeeklyItemClosesRegExp = new RegExp(
+  "^([01]\\d|2[0-3]):[0-5]\\d$",
+);
+
+export const setSiteHoursBody = zod.object({
+  weekly: zod.array(
+    zod.object({
+      weekday: zod
+        .number()
+        .min(setSiteHoursBodyWeeklyItemWeekdayMin)
+        .max(setSiteHoursBodyWeeklyItemWeekdayMax)
+        .describe(
+          "Weekday using ISO order, where Monday is 0 and Sunday is 6.",
+        ),
+      opens: zod.string().regex(setSiteHoursBodyWeeklyItemOpensRegExp),
+      closes: zod.string().regex(setSiteHoursBodyWeeklyItemClosesRegExp),
+    }),
+  ),
+});
+
+export const setSiteHoursResponseWeeklyItemWeekdayMin = 0;
+export const setSiteHoursResponseWeeklyItemWeekdayMax = 6;
+
+export const setSiteHoursResponseWeeklyItemOpensRegExp = new RegExp(
+  "^([01]\\d|2[0-3]):[0-5]\\d$",
+);
+export const setSiteHoursResponseWeeklyItemClosesRegExp = new RegExp(
+  "^([01]\\d|2[0-3]):[0-5]\\d$",
+);
+
+export const setSiteHoursResponse = zod.object({
+  weekly: zod.array(
+    zod.object({
+      weekday: zod
+        .number()
+        .min(setSiteHoursResponseWeeklyItemWeekdayMin)
+        .max(setSiteHoursResponseWeeklyItemWeekdayMax)
+        .describe(
+          "Weekday using ISO order, where Monday is 0 and Sunday is 6.",
+        ),
+      opens: zod.string().regex(setSiteHoursResponseWeeklyItemOpensRegExp),
+      closes: zod.string().regex(setSiteHoursResponseWeeklyItemClosesRegExp),
+    }),
+  ),
+  inherited: zod
+    .boolean()
+    .describe(
+      "True only when resource hours currently come from the resource's site.",
+    ),
+});
+
+/**
+ * Closes a site without deleting its resources or booking history. The transition is rejected while the site has an upcoming or in-progress booking.
+
+ * @summary Close a site
+ */
+export const closeSiteParams = zod.object({
+  siteId: zod.string().uuid(),
+});
+
+export const closeSiteHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const closeSiteResponseCodeRegExp = new RegExp("^[a-z]([a-z0-9_]{0,})$");
+
+export const closeSiteResponseCurrentOffsetRegExp = new RegExp(
+  "^[+-]\\d{2}:\\d{2}$",
+);
+export const closeSiteResponseAddressCountryCodeRegExp = new RegExp(
+  "^[A-Z]{2}$",
+);
+
+export const closeSiteResponse = zod.object({
+  id: zod.string().uuid().describe("UUIDv7 string."),
+  code: zod.string().regex(closeSiteResponseCodeRegExp),
+  name: zod.string().min(1),
+  timezone: zod
+    .string()
+    .describe(
+      "This site's IANA timezone (e.g. \"Asia\/Ho_Chi_Minh\"). Every booking\/availability timestamp for the site's resources is written in local wall-clock time with this zone's offset — see docs\/api.md's Time row. Console and member both read this value instead of assuming a fixed offset, so daylight saving and midnight both resolve the same way regardless of where either app is deployed or used from.\n",
+    ),
+  currentOffset: zod
+    .string()
+    .regex(closeSiteResponseCurrentOffsetRegExp)
+    .describe(
+      'The zone\'s UTC offset right now (e.g. \"+07:00\"), computed from `timezone`. Convenient for display; never store or key scheduling logic off this value, since it changes across daylight saving boundaries.\n',
+    ),
+  address: zod
+    .object({
+      line1: zod.string().optional(),
+      line2: zod.string().optional(),
+      city: zod.string().optional(),
+      region: zod.string().optional(),
+      postalCode: zod.string().optional(),
+      countryCode: zod
+        .string()
+        .regex(closeSiteResponseAddressCountryCodeRegExp)
+        .optional()
+        .describe("ISO 3166-1 alpha-2 country code."),
+    })
+    .describe(
+      "Structured postal address. Fields are optional so deployments can use the parts available in their country.",
+    ),
+  status: zod
+    .enum(["active", "closed"])
+    .describe(
+      "Closed sites retain their resources and history but cannot accept new bookings.",
+    ),
+});
+
+/**
+ * Makes a previously closed site available for resources and bookings again.
+ * @summary Reopen a site
+ */
+export const reopenSiteParams = zod.object({
+  siteId: zod.string().uuid(),
+});
+
+export const reopenSiteHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const reopenSiteResponseCodeRegExp = new RegExp(
+  "^[a-z]([a-z0-9_]{0,})$",
+);
+
+export const reopenSiteResponseCurrentOffsetRegExp = new RegExp(
+  "^[+-]\\d{2}:\\d{2}$",
+);
+export const reopenSiteResponseAddressCountryCodeRegExp = new RegExp(
+  "^[A-Z]{2}$",
+);
+
+export const reopenSiteResponse = zod.object({
+  id: zod.string().uuid().describe("UUIDv7 string."),
+  code: zod.string().regex(reopenSiteResponseCodeRegExp),
+  name: zod.string().min(1),
+  timezone: zod
+    .string()
+    .describe(
+      "This site's IANA timezone (e.g. \"Asia\/Ho_Chi_Minh\"). Every booking\/availability timestamp for the site's resources is written in local wall-clock time with this zone's offset — see docs\/api.md's Time row. Console and member both read this value instead of assuming a fixed offset, so daylight saving and midnight both resolve the same way regardless of where either app is deployed or used from.\n",
+    ),
+  currentOffset: zod
+    .string()
+    .regex(reopenSiteResponseCurrentOffsetRegExp)
+    .describe(
+      'The zone\'s UTC offset right now (e.g. \"+07:00\"), computed from `timezone`. Convenient for display; never store or key scheduling logic off this value, since it changes across daylight saving boundaries.\n',
+    ),
+  address: zod
+    .object({
+      line1: zod.string().optional(),
+      line2: zod.string().optional(),
+      city: zod.string().optional(),
+      region: zod.string().optional(),
+      postalCode: zod.string().optional(),
+      countryCode: zod
+        .string()
+        .regex(reopenSiteResponseAddressCountryCodeRegExp)
+        .optional()
+        .describe("ISO 3166-1 alpha-2 country code."),
+    })
+    .describe(
+      "Structured postal address. Fields are optional so deployments can use the parts available in their country.",
+    ),
+  status: zod
+    .enum(["active", "closed"])
+    .describe(
+      "Closed sites retain their resources and history but cannot accept new bookings.",
     ),
 });
 
@@ -1296,6 +1781,184 @@ export const deactivateResourceResponse = zod.object({
     .describe("Keyed by the resource type's field keys."),
   createdAt: zod.string().datetime({}),
   updatedAt: zod.string().datetime({}),
+});
+
+/**
+ * Returns the resource override when present; otherwise returns its site's hours with `inherited` set to true.
+ * @summary Get effective weekly opening hours for a resource
+ */
+export const getResourceHoursParams = zod.object({
+  resourceId: zod.string().uuid(),
+});
+
+export const getResourceHoursHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const getResourceHoursResponseWeeklyItemWeekdayMin = 0;
+export const getResourceHoursResponseWeeklyItemWeekdayMax = 6;
+
+export const getResourceHoursResponseWeeklyItemOpensRegExp = new RegExp(
+  "^([01]\\d|2[0-3]):[0-5]\\d$",
+);
+export const getResourceHoursResponseWeeklyItemClosesRegExp = new RegExp(
+  "^([01]\\d|2[0-3]):[0-5]\\d$",
+);
+
+export const getResourceHoursResponse = zod.object({
+  weekly: zod.array(
+    zod.object({
+      weekday: zod
+        .number()
+        .min(getResourceHoursResponseWeeklyItemWeekdayMin)
+        .max(getResourceHoursResponseWeeklyItemWeekdayMax)
+        .describe(
+          "Weekday using ISO order, where Monday is 0 and Sunday is 6.",
+        ),
+      opens: zod.string().regex(getResourceHoursResponseWeeklyItemOpensRegExp),
+      closes: zod
+        .string()
+        .regex(getResourceHoursResponseWeeklyItemClosesRegExp),
+    }),
+  ),
+  inherited: zod
+    .boolean()
+    .describe(
+      "True only when resource hours currently come from the resource's site.",
+    ),
+});
+
+/**
+ * The override may extend beyond site hours. Ranges on the same weekday cannot overlap.
+ * @summary Replace a resource's weekly opening-hours override
+ */
+export const setResourceHoursParams = zod.object({
+  resourceId: zod.string().uuid(),
+});
+
+export const setResourceHoursHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const setResourceHoursBodyWeeklyItemWeekdayMin = 0;
+export const setResourceHoursBodyWeeklyItemWeekdayMax = 6;
+
+export const setResourceHoursBodyWeeklyItemOpensRegExp = new RegExp(
+  "^([01]\\d|2[0-3]):[0-5]\\d$",
+);
+export const setResourceHoursBodyWeeklyItemClosesRegExp = new RegExp(
+  "^([01]\\d|2[0-3]):[0-5]\\d$",
+);
+
+export const setResourceHoursBody = zod.object({
+  weekly: zod.array(
+    zod.object({
+      weekday: zod
+        .number()
+        .min(setResourceHoursBodyWeeklyItemWeekdayMin)
+        .max(setResourceHoursBodyWeeklyItemWeekdayMax)
+        .describe(
+          "Weekday using ISO order, where Monday is 0 and Sunday is 6.",
+        ),
+      opens: zod.string().regex(setResourceHoursBodyWeeklyItemOpensRegExp),
+      closes: zod.string().regex(setResourceHoursBodyWeeklyItemClosesRegExp),
+    }),
+  ),
+});
+
+export const setResourceHoursResponseWeeklyItemWeekdayMin = 0;
+export const setResourceHoursResponseWeeklyItemWeekdayMax = 6;
+
+export const setResourceHoursResponseWeeklyItemOpensRegExp = new RegExp(
+  "^([01]\\d|2[0-3]):[0-5]\\d$",
+);
+export const setResourceHoursResponseWeeklyItemClosesRegExp = new RegExp(
+  "^([01]\\d|2[0-3]):[0-5]\\d$",
+);
+
+export const setResourceHoursResponse = zod.object({
+  weekly: zod.array(
+    zod.object({
+      weekday: zod
+        .number()
+        .min(setResourceHoursResponseWeeklyItemWeekdayMin)
+        .max(setResourceHoursResponseWeeklyItemWeekdayMax)
+        .describe(
+          "Weekday using ISO order, where Monday is 0 and Sunday is 6.",
+        ),
+      opens: zod.string().regex(setResourceHoursResponseWeeklyItemOpensRegExp),
+      closes: zod
+        .string()
+        .regex(setResourceHoursResponseWeeklyItemClosesRegExp),
+    }),
+  ),
+  inherited: zod
+    .boolean()
+    .describe(
+      "True only when resource hours currently come from the resource's site.",
+    ),
+});
+
+/**
+ * Removes the resource override and returns the effective inherited site hours.
+ * @summary Restore inheritance from site hours
+ */
+export const deleteResourceHoursParams = zod.object({
+  resourceId: zod.string().uuid(),
+});
+
+export const deleteResourceHoursHeader = zod.object({
+  "X-Tenant-Id": zod
+    .string()
+    .uuid()
+    .describe(
+      "The tenant to act on behalf of, checked against the caller's memberships.",
+    ),
+});
+
+export const deleteResourceHoursResponseWeeklyItemWeekdayMin = 0;
+export const deleteResourceHoursResponseWeeklyItemWeekdayMax = 6;
+
+export const deleteResourceHoursResponseWeeklyItemOpensRegExp = new RegExp(
+  "^([01]\\d|2[0-3]):[0-5]\\d$",
+);
+export const deleteResourceHoursResponseWeeklyItemClosesRegExp = new RegExp(
+  "^([01]\\d|2[0-3]):[0-5]\\d$",
+);
+
+export const deleteResourceHoursResponse = zod.object({
+  weekly: zod.array(
+    zod.object({
+      weekday: zod
+        .number()
+        .min(deleteResourceHoursResponseWeeklyItemWeekdayMin)
+        .max(deleteResourceHoursResponseWeeklyItemWeekdayMax)
+        .describe(
+          "Weekday using ISO order, where Monday is 0 and Sunday is 6.",
+        ),
+      opens: zod
+        .string()
+        .regex(deleteResourceHoursResponseWeeklyItemOpensRegExp),
+      closes: zod
+        .string()
+        .regex(deleteResourceHoursResponseWeeklyItemClosesRegExp),
+    }),
+  ),
+  inherited: zod
+    .boolean()
+    .describe(
+      "True only when resource hours currently come from the resource's site.",
+    ),
 });
 
 /**

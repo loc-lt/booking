@@ -45,9 +45,7 @@ export function kindOf(scope: RuleScope): ScopeKind {
  * Scopes a rule to the whole tenant, one site, one resource type or one
  * specific resource — the pipeline evaluates every scope above the
  * booking's, most general first, and ties go to the more specific one
- * (docs/domain/rules.md). Site and resource options are supplied by the app
- * (sites aren't a built-out concept here yet, so a console with only one
- * demo site just passes a single-entry list).
+ * (docs/domain/rules.md). Site and resource options are supplied by the app.
  */
 export function RuleScopeFields({
 	value,
@@ -126,7 +124,7 @@ export function RuleScopeFields({
 				</Select>
 			</div>
 
-			{kind === 'site' && siteOptions.length > 1 && (
+			{kind === 'site' && siteOptions.length > 0 && (
 				<div className='min-w-0 space-y-1'>
 					<Label htmlFor={`${idPrefix}-scope-site`}>Site</Label>
 					<Select

@@ -6,17 +6,308 @@
 
  * OpenAPI spec version: 1
  */
+import { faker } from "@faker-js/faker";
+
 import { HttpResponse, delay, http } from "msw";
 import type { RequestHandlerOptions } from "msw";
 
-import type { Site } from "../../models";
+import { SiteStatus } from "../../models";
+import type { OpeningHours, Site, SiteList } from "../../models";
+
+export const getListSitesResponseMock = (
+  overrideResponse: Partial<SiteList> = {},
+): SiteList => ({
+  data: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    id: faker.string.uuid(),
+    code: faker.helpers.fromRegExp("^[a-z]([a-z0-9_]{0,})$"),
+    name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+    timezone: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    currentOffset: faker.helpers.fromRegExp("^[+-]\d{2}:\d{2}$"),
+    address: {
+      line1: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      line2: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      city: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      region: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      postalCode: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      countryCode: faker.helpers.arrayElement([
+        faker.helpers.fromRegExp("^[A-Z]{2}$"),
+        undefined,
+      ]),
+    },
+    status: faker.helpers.arrayElement(Object.values(SiteStatus)),
+  })),
+  nextCursor: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    null,
+  ]),
+  ...overrideResponse,
+});
+
+export const getCreateSiteResponseMock = (
+  overrideResponse: Partial<Site> = {},
+): Site => ({
+  id: faker.string.uuid(),
+  code: faker.helpers.fromRegExp("^[a-z]([a-z0-9_]{0,})$"),
+  name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+  timezone: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  currentOffset: faker.helpers.fromRegExp("^[+-]\d{2}:\d{2}$"),
+  address: {
+    line1: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    line2: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    city: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    region: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    postalCode: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    countryCode: faker.helpers.arrayElement([
+      faker.helpers.fromRegExp("^[A-Z]{2}$"),
+      undefined,
+    ]),
+  },
+  status: faker.helpers.arrayElement(Object.values(SiteStatus)),
+  ...overrideResponse,
+});
 
 export const getGetSiteResponseMock = (): Site => ({
   id: "0193f4c2-8b4c-7d4f-9f3b-2a0c7d6e5f4b",
-  label: "Demo site",
+  code: "demo",
+  name: "Demo site",
   timezone: "Asia/Ho_Chi_Minh",
   currentOffset: "+07:00",
+  address: { city: "Ho Chi Minh City", countryCode: "VN" },
+  status: "active",
 });
+
+export const getUpdateSiteResponseMock = (
+  overrideResponse: Partial<Site> = {},
+): Site => ({
+  id: faker.string.uuid(),
+  code: faker.helpers.fromRegExp("^[a-z]([a-z0-9_]{0,})$"),
+  name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+  timezone: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  currentOffset: faker.helpers.fromRegExp("^[+-]\d{2}:\d{2}$"),
+  address: {
+    line1: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    line2: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    city: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    region: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    postalCode: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    countryCode: faker.helpers.arrayElement([
+      faker.helpers.fromRegExp("^[A-Z]{2}$"),
+      undefined,
+    ]),
+  },
+  status: faker.helpers.arrayElement(Object.values(SiteStatus)),
+  ...overrideResponse,
+});
+
+export const getGetSiteHoursResponseMock = (
+  overrideResponse: Partial<OpeningHours> = {},
+): OpeningHours => ({
+  weekly: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    weekday: faker.number.int({ min: 0, max: 6 }),
+    opens: faker.helpers.fromRegExp("^([01]\d|2[0-3]):[0-5]\d$"),
+    closes: faker.helpers.fromRegExp("^([01]\d|2[0-3]):[0-5]\d$"),
+  })),
+  inherited: faker.datatype.boolean(),
+  ...overrideResponse,
+});
+
+export const getSetSiteHoursResponseMock = (
+  overrideResponse: Partial<OpeningHours> = {},
+): OpeningHours => ({
+  weekly: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    weekday: faker.number.int({ min: 0, max: 6 }),
+    opens: faker.helpers.fromRegExp("^([01]\d|2[0-3]):[0-5]\d$"),
+    closes: faker.helpers.fromRegExp("^([01]\d|2[0-3]):[0-5]\d$"),
+  })),
+  inherited: faker.datatype.boolean(),
+  ...overrideResponse,
+});
+
+export const getCloseSiteResponseMock = (
+  overrideResponse: Partial<Site> = {},
+): Site => ({
+  id: faker.string.uuid(),
+  code: faker.helpers.fromRegExp("^[a-z]([a-z0-9_]{0,})$"),
+  name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+  timezone: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  currentOffset: faker.helpers.fromRegExp("^[+-]\d{2}:\d{2}$"),
+  address: {
+    line1: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    line2: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    city: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    region: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    postalCode: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    countryCode: faker.helpers.arrayElement([
+      faker.helpers.fromRegExp("^[A-Z]{2}$"),
+      undefined,
+    ]),
+  },
+  status: faker.helpers.arrayElement(Object.values(SiteStatus)),
+  ...overrideResponse,
+});
+
+export const getReopenSiteResponseMock = (
+  overrideResponse: Partial<Site> = {},
+): Site => ({
+  id: faker.string.uuid(),
+  code: faker.helpers.fromRegExp("^[a-z]([a-z0-9_]{0,})$"),
+  name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+  timezone: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  currentOffset: faker.helpers.fromRegExp("^[+-]\d{2}:\d{2}$"),
+  address: {
+    line1: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    line2: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    city: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    region: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    postalCode: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    countryCode: faker.helpers.arrayElement([
+      faker.helpers.fromRegExp("^[A-Z]{2}$"),
+      undefined,
+    ]),
+  },
+  status: faker.helpers.arrayElement(Object.values(SiteStatus)),
+  ...overrideResponse,
+});
+
+export const getListSitesMockHandler = (
+  overrideResponse?:
+    | SiteList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<SiteList> | SiteList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/sites",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getListSitesResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getCreateSiteMockHandler = (
+  overrideResponse?:
+    | Site
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<Site> | Site),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/sites",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getCreateSiteResponseMock(),
+        ),
+        { status: 201, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
 
 export const getGetSiteMockHandler = (
   overrideResponse?:
@@ -45,4 +336,153 @@ export const getGetSiteMockHandler = (
     options,
   );
 };
-export const getSitesMock = () => [getGetSiteMockHandler()];
+
+export const getUpdateSiteMockHandler = (
+  overrideResponse?:
+    | Site
+    | ((
+        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+      ) => Promise<Site> | Site),
+  options?: RequestHandlerOptions,
+) => {
+  return http.patch(
+    "*/sites/:siteId",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getUpdateSiteResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetSiteHoursMockHandler = (
+  overrideResponse?:
+    | OpeningHours
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<OpeningHours> | OpeningHours),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/sites/:siteId/hours",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getGetSiteHoursResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getSetSiteHoursMockHandler = (
+  overrideResponse?:
+    | OpeningHours
+    | ((
+        info: Parameters<Parameters<typeof http.put>[1]>[0],
+      ) => Promise<OpeningHours> | OpeningHours),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put(
+    "*/sites/:siteId/hours",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getSetSiteHoursResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getCloseSiteMockHandler = (
+  overrideResponse?:
+    | Site
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<Site> | Site),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/sites/:siteId/close",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getCloseSiteResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getReopenSiteMockHandler = (
+  overrideResponse?:
+    | Site
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<Site> | Site),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/sites/:siteId/reopen",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getReopenSiteResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+export const getSitesMock = () => [
+  getListSitesMockHandler(),
+  getCreateSiteMockHandler(),
+  getGetSiteMockHandler(),
+  getUpdateSiteMockHandler(),
+  getGetSiteHoursMockHandler(),
+  getSetSiteHoursMockHandler(),
+  getCloseSiteMockHandler(),
+  getReopenSiteMockHandler(),
+];

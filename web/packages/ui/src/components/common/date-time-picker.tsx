@@ -4,12 +4,10 @@ import { enUS } from 'react-day-picker/locale';
 import { Button } from '../ui/button';
 import { Calendar } from '../ui/calendar';
 import { Popover, PopoverContent } from '../ui/popover';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { CalendarPickerTrigger } from './calendar-picker-trigger';
 import { buildCalendarDate, formatCalendarDate, padNumber } from './calendar-picker-utils';
 import { Icon } from './icon';
-
-type Period = 'AM' | 'PM';
+import { TimeSelectFields, timePartsFrom24, timePartsTo24 } from './time-picker';
 
 type Props = {
 	className?: string;
@@ -34,10 +32,6 @@ type Props = {
 };
 
 const DATE_TIME_PATTERN = /^(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?$/;
-
-const HOURS = Array.from({ length: 12 }, (_, index) => padNumber(index + 1));
-const MINUTES = Array.from({ length: 60 }, (_, index) => padNumber(index));
-const PERIODS: Period[] = ['AM', 'PM'];
 
 function normalizeTime(value: string) {
 	const [hour = '00', minute = '00', second = '00'] = value.split(':');
@@ -66,28 +60,8 @@ function getTimeFromValue(value: string, defaultTime: string) {
 	return normalizeTime([match[4] ?? '00', match[5] ?? '00', match[6] ?? '00'].join(':'));
 }
 
-/** Converts a 24-hour `0-23` hour into the 12-hour hour + AM/PM period the time row displays. */
-function to12Hour(hour24: number): { hour: string; period: Period } {
-	const period: Period = hour24 >= 12 ? 'PM' : 'AM';
-	const hour12 = hour24 % 12 || 12;
-
-	return { hour: padNumber(hour12), period };
-}
-
-/** Converts a 12-hour hour + AM/PM period back into the 24-hour `HH` the picker's value stores. */
-function to24Hour(hour12: string, period: Period) {
-	const hour = Number(hour12) % 12;
-
-	return padNumber(period === 'PM' ? hour + 12 : hour);
-}
-
 function getTimeParts(value: string, defaultTime: string) {
-	const [hour, minute] = getTimeFromValue(value, defaultTime).split(':');
-
-	return {
-		...to12Hour(Number(hour)),
-		minute,
-	};
+	return timePartsFrom24(getTimeFromValue(value, defaultTime));
 }
 
 function parseDateTime(value: string) {
@@ -138,18 +112,12 @@ export function DateTimePicker({
 		setMonth(date);
 	};
 
-	const handleTimePartChange = (key: keyof typeof draftTime, nextValue: string) => {
-		setDraftTime((currentTime) => ({ ...currentTime, [key]: nextValue }));
-	};
-
 	const handleApply = () => {
 		if (!draftDate) {
 			return;
 		}
 
-		const hour = to24Hour(draftTime.hour, draftTime.period);
-
-		onValueChange(`${formatCalendarDate(draftDate)} ${hour}:${draftTime.minute}:00`);
+		onValueChange(`${formatCalendarDate(draftDate)} ${timePartsTo24(draftTime)}:00`);
 		setOpen(false);
 	};
 
@@ -206,58 +174,13 @@ export function DateTimePicker({
 
 					<div className='mt-3 grid gap-1.5 border-t pt-3'>
 						<div className='text-xs/relaxed font-medium'>{timeLabel}</div>
-						<div className='flex items-center justify-center gap-1.5'>
-							<Select
-								onValueChange={(nextValue) => nextValue && handleTimePartChange('hour', nextValue)}
-								value={draftTime.hour}
-							>
-								<SelectTrigger aria-label={hourLabel} className='w-18'>
-									<SelectValue placeholder='HH' />
-								</SelectTrigger>
-								<SelectContent>
-									{HOURS.map((hour) => (
-										<SelectItem key={hour} value={hour}>
-											{hour}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-							<span className='text-muted-foreground text-center'>:</span>
-							<Select
-								onValueChange={(nextValue) =>
-									nextValue && handleTimePartChange('minute', nextValue)
-								}
-								value={draftTime.minute}
-							>
-								<SelectTrigger aria-label={minuteLabel} className='w-18'>
-									<SelectValue placeholder='MM' />
-								</SelectTrigger>
-								<SelectContent>
-									{MINUTES.map((minute) => (
-										<SelectItem key={minute} value={minute}>
-											{minute}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-							<Select
-								onValueChange={(nextValue) =>
-									nextValue && handleTimePartChange('period', nextValue)
-								}
-								value={draftTime.period}
-							>
-								<SelectTrigger aria-label={periodLabel} className='w-18'>
-									<SelectValue placeholder='AM' />
-								</SelectTrigger>
-								<SelectContent>
-									{PERIODS.map((period) => (
-										<SelectItem key={period} value={period}>
-											{period}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						</div>
+						<TimeSelectFields
+							hourLabel={hourLabel}
+							minuteLabel={minuteLabel}
+							onValueChange={setDraftTime}
+							periodLabel={periodLabel}
+							value={draftTime}
+						/>
 					</div>
 
 					<div className='mt-3 flex justify-end gap-2'>

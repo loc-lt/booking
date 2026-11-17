@@ -23,8 +23,10 @@ import type {
   InvalidTransitionResponse,
   ListResourcesParams,
   NotFoundResponse,
+  OpeningHours,
   Resource,
   ResourceList,
+  SetOpeningHoursRequest,
   SetResourceMaintenanceRequest,
   UnauthenticatedResponse,
   UpdateResourceRequest,
@@ -666,6 +668,266 @@ export const useDeactivateResource = <
   TContext
 > => {
   const mutationOptions = getDeactivateResourceMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * Returns the resource override when present; otherwise returns its site's hours with `inherited` set to true.
+ * @summary Get effective weekly opening hours for a resource
+ */
+export const getResourceHours = (resourceId: string, signal?: AbortSignal) => {
+  return apiFetch<OpeningHours>({
+    url: `/resources/${resourceId}/hours`,
+    method: "GET",
+    signal,
+  });
+};
+
+export const getGetResourceHoursQueryKey = (resourceId?: string) => {
+  return [`/resources/${resourceId}/hours`] as const;
+};
+
+export const getGetResourceHoursQueryOptions = <
+  TData = Awaited<ReturnType<typeof getResourceHours>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+>(
+  resourceId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getResourceHours>>,
+      TError,
+      TData
+    >;
+  },
+) => {
+  const { query: queryOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetResourceHoursQueryKey(resourceId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getResourceHours>>
+  > = ({ signal }) => getResourceHours(resourceId, signal);
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!resourceId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getResourceHours>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetResourceHoursQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getResourceHours>>
+>;
+export type GetResourceHoursQueryError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse;
+
+/**
+ * @summary Get effective weekly opening hours for a resource
+ */
+
+export function useGetResourceHours<
+  TData = Awaited<ReturnType<typeof getResourceHours>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+>(
+  resourceId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getResourceHours>>,
+      TError,
+      TData
+    >;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetResourceHoursQueryOptions(resourceId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  query.queryKey = queryOptions.queryKey;
+
+  return query;
+}
+
+/**
+ * The override may extend beyond site hours. Ranges on the same weekday cannot overlap.
+ * @summary Replace a resource's weekly opening-hours override
+ */
+export const setResourceHours = (
+  resourceId: string,
+  setOpeningHoursRequest: SetOpeningHoursRequest,
+) => {
+  return apiFetch<OpeningHours>({
+    url: `/resources/${resourceId}/hours`,
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    data: setOpeningHoursRequest,
+  });
+};
+
+export const getSetResourceHoursMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setResourceHours>>,
+    TError,
+    { resourceId: string; data: SetOpeningHoursRequest },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setResourceHours>>,
+  TError,
+  { resourceId: string; data: SetOpeningHoursRequest },
+  TContext
+> => {
+  const mutationKey = ["setResourceHours"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setResourceHours>>,
+    { resourceId: string; data: SetOpeningHoursRequest }
+  > = (props) => {
+    const { resourceId, data } = props ?? {};
+
+    return setResourceHours(resourceId, data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetResourceHoursMutationResult = NonNullable<
+  Awaited<ReturnType<typeof setResourceHours>>
+>;
+export type SetResourceHoursMutationBody = SetOpeningHoursRequest;
+export type SetResourceHoursMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary Replace a resource's weekly opening-hours override
+ */
+export const useSetResourceHours = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setResourceHours>>,
+    TError,
+    { resourceId: string; data: SetOpeningHoursRequest },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof setResourceHours>>,
+  TError,
+  { resourceId: string; data: SetOpeningHoursRequest },
+  TContext
+> => {
+  const mutationOptions = getSetResourceHoursMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * Removes the resource override and returns the effective inherited site hours.
+ * @summary Restore inheritance from site hours
+ */
+export const deleteResourceHours = (resourceId: string) => {
+  return apiFetch<OpeningHours>({
+    url: `/resources/${resourceId}/hours`,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteResourceHoursMutationOptions = <
+  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteResourceHours>>,
+    TError,
+    { resourceId: string },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteResourceHours>>,
+  TError,
+  { resourceId: string },
+  TContext
+> => {
+  const mutationKey = ["deleteResourceHours"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteResourceHours>>,
+    { resourceId: string }
+  > = (props) => {
+    const { resourceId } = props ?? {};
+
+    return deleteResourceHours(resourceId);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteResourceHoursMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteResourceHours>>
+>;
+
+export type DeleteResourceHoursMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse;
+
+/**
+ * @summary Restore inheritance from site hours
+ */
+export const useDeleteResourceHours = <
+  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteResourceHours>>,
+    TError,
+    { resourceId: string },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteResourceHours>>,
+  TError,
+  { resourceId: string },
+  TContext
+> => {
+  const mutationOptions = getDeleteResourceHoursMutationOptions(options);
 
   return useMutation(mutationOptions);
 };

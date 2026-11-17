@@ -5,13 +5,14 @@ import {
 	useListBookings,
 	useListResources,
 	useListResourceTypes,
+	useListSites,
 } from '@booking-core/api-client';
 import { Card, CardContent, Icon, Skeleton } from '@booking-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ApprovalDetailPanel } from './approval-detail-panel';
 import { ApprovalResourceGroup } from './approval-resource-group';
-import { groupBookingsByResourceType, resolveSelectedBooking } from './group-pending-bookings';
+import { groupBookingsBySite, resolveSelectedBooking } from './group-pending-bookings';
 
 export function ApprovalsPage() {
 	const [selectedBookingId, setSelectedBookingId] = useState<string>();
@@ -19,6 +20,7 @@ export function ApprovalsPage() {
 	const bookingsQuery = useListBookings({ status: 'pending_approval' });
 	const resourcesQuery = useListResources();
 	const resourceTypesQuery = useListResourceTypes();
+	const sitesQuery = useListSites({ limit: 100 });
 
 	const resourceLabelsById = new Map(
 		(resourcesQuery.data?.data ?? []).map((resource) => [resource.id, resource.label]),
@@ -26,10 +28,11 @@ export function ApprovalsPage() {
 	const resourceTypesById = new Map<string, ResourceType>(
 		(resourceTypesQuery.data?.data ?? []).map((type) => [type.id, type]),
 	);
+	const siteLabelsById = new Map((sitesQuery.data?.data ?? []).map((site) => [site.id, site.name]));
 
 	const pendingBookings = bookingsQuery.data?.data ?? [];
 	const selectedBooking = resolveSelectedBooking(pendingBookings, selectedBookingId);
-	const groups = groupBookingsByResourceType(pendingBookings, resourceTypesById);
+	const siteGroups = groupBookingsBySite(pendingBookings, siteLabelsById, resourceTypesById);
 
 	function handleChanged() {
 		queryClient.invalidateQueries({
@@ -42,7 +45,7 @@ export function ApprovalsPage() {
 			<div className='flex w-full shrink-0 flex-col gap-4 lg:w-96'>
 				<h1 className='px-1 text-xl font-semibold'>Approvals</h1>
 
-				{bookingsQuery.error && (
+				{(bookingsQuery.error || sitesQuery.error) && (
 					<p className='text-destructive px-1 text-sm'>
 						Couldn't load approvals (
 						{bookingsQuery.error instanceof ApiError ? bookingsQuery.error.code : 'UNKNOWN_ERROR'}
@@ -52,7 +55,7 @@ export function ApprovalsPage() {
 
 				<Card className='min-h-0 flex-1 overflow-y-auto'>
 					<CardContent className='flex flex-col gap-4'>
-						{bookingsQuery.isPending && (
+						{(bookingsQuery.isPending || sitesQuery.isPending) && (
 							<div className='flex flex-col gap-2'>
 								<Skeleton className='h-16 w-full' />
 								<Skeleton className='h-16 w-full' />
@@ -63,15 +66,23 @@ export function ApprovalsPage() {
 							<p className='text-muted-foreground text-sm'>Nothing waiting on approval.</p>
 						)}
 
-						{groups.map((group) => (
-							<ApprovalResourceGroup
-								bookings={group.bookings}
-								key={group.resourceTypeId}
-								label={group.label}
-								onSelect={setSelectedBookingId}
-								resourceLabelsById={resourceLabelsById}
-								selectedBookingId={selectedBooking?.id}
-							/>
+						{siteGroups.map((siteGroup) => (
+							<section className='flex flex-col gap-3' key={siteGroup.siteId}>
+								<div className='flex items-center gap-2 border-b pb-2'>
+									<Icon className='text-muted-foreground' name='MapPin' />
+									<h2 className='text-sm font-semibold'>{siteGroup.label}</h2>
+								</div>
+								{siteGroup.resourceTypes.map((group) => (
+									<ApprovalResourceGroup
+										bookings={group.bookings}
+										key={group.resourceTypeId}
+										label={group.label}
+										onSelect={setSelectedBookingId}
+										resourceLabelsById={resourceLabelsById}
+										selectedBookingId={selectedBooking?.id}
+									/>
+								))}
+							</section>
 						))}
 					</CardContent>
 				</Card>

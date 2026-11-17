@@ -26,6 +26,7 @@ export { Modal } from './components/common/modal';
 export { NotFound, type NotFoundProps } from './components/common/not-found';
 export { RefreshButton } from './components/common/refresh-button';
 export { Search } from './components/common/search';
+export { TimePicker } from './components/common/time-picker';
 export type {
 	DataTableColumn,
 	DataTableFilterField,

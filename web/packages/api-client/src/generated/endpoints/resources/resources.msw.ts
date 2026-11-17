@@ -12,7 +12,7 @@ import { HttpResponse, delay, http } from "msw";
 import type { RequestHandlerOptions } from "msw";
 
 import { ResourceStatus } from "../../models";
-import type { Resource, ResourceList } from "../../models";
+import type { OpeningHours, Resource, ResourceList } from "../../models";
 
 export const getListResourcesResponseMock = (
   overrideResponse: Partial<ResourceList> = {},
@@ -112,6 +112,51 @@ export const getDeactivateResourceResponseMock = (
   customFieldValues: {},
   createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
   updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  ...overrideResponse,
+});
+
+export const getGetResourceHoursResponseMock = (
+  overrideResponse: Partial<OpeningHours> = {},
+): OpeningHours => ({
+  weekly: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    weekday: faker.number.int({ min: 0, max: 6 }),
+    opens: faker.helpers.fromRegExp("^([01]\d|2[0-3]):[0-5]\d$"),
+    closes: faker.helpers.fromRegExp("^([01]\d|2[0-3]):[0-5]\d$"),
+  })),
+  inherited: faker.datatype.boolean(),
+  ...overrideResponse,
+});
+
+export const getSetResourceHoursResponseMock = (
+  overrideResponse: Partial<OpeningHours> = {},
+): OpeningHours => ({
+  weekly: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    weekday: faker.number.int({ min: 0, max: 6 }),
+    opens: faker.helpers.fromRegExp("^([01]\d|2[0-3]):[0-5]\d$"),
+    closes: faker.helpers.fromRegExp("^([01]\d|2[0-3]):[0-5]\d$"),
+  })),
+  inherited: faker.datatype.boolean(),
+  ...overrideResponse,
+});
+
+export const getDeleteResourceHoursResponseMock = (
+  overrideResponse: Partial<OpeningHours> = {},
+): OpeningHours => ({
+  weekly: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    weekday: faker.number.int({ min: 0, max: 6 }),
+    opens: faker.helpers.fromRegExp("^([01]\d|2[0-3]):[0-5]\d$"),
+    closes: faker.helpers.fromRegExp("^([01]\d|2[0-3]):[0-5]\d$"),
+  })),
+  inherited: faker.datatype.boolean(),
   ...overrideResponse,
 });
 
@@ -310,6 +355,90 @@ export const getDeactivateResourceMockHandler = (
     options,
   );
 };
+
+export const getGetResourceHoursMockHandler = (
+  overrideResponse?:
+    | OpeningHours
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<OpeningHours> | OpeningHours),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/resources/:resourceId/hours",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getGetResourceHoursResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getSetResourceHoursMockHandler = (
+  overrideResponse?:
+    | OpeningHours
+    | ((
+        info: Parameters<Parameters<typeof http.put>[1]>[0],
+      ) => Promise<OpeningHours> | OpeningHours),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put(
+    "*/resources/:resourceId/hours",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getSetResourceHoursResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getDeleteResourceHoursMockHandler = (
+  overrideResponse?:
+    | OpeningHours
+    | ((
+        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+      ) => Promise<OpeningHours> | OpeningHours),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete(
+    "*/resources/:resourceId/hours",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getDeleteResourceHoursResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
 export const getResourcesMock = () => [
   getListResourcesMockHandler(),
   getCreateResourceMockHandler(),
@@ -318,4 +447,7 @@ export const getResourcesMock = () => [
   getSetResourceMaintenanceMockHandler(),
   getActivateResourceMockHandler(),
   getDeactivateResourceMockHandler(),
+  getGetResourceHoursMockHandler(),
+  getSetResourceHoursMockHandler(),
+  getDeleteResourceHoursMockHandler(),
 ];

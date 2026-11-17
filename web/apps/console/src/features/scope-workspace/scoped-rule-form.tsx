@@ -42,7 +42,7 @@ export function ScopedRuleForm({
 				value: type.id,
 				label: type.label,
 			}))}
-			siteOptions={[{ value: index.site.id, label: index.site.label }]}
+			siteOptions={[{ value: index.site.id, label: index.site.name }]}
 			submitError={
 				createRule.error instanceof ApiError
 					? `Couldn't create the rule (${createRule.error.code}).`

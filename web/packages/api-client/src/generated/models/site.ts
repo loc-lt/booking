@@ -7,10 +7,15 @@
  * OpenAPI spec version: 1
  */
 import type { Uuid } from "./uuid";
+import type { SiteAddress } from "./siteAddress";
+import type { SiteStatus } from "./siteStatus";
 
 export interface Site {
   id: Uuid;
-  label: string;
+  /** @pattern ^[a-z]([a-z0-9_]{0,})$ */
+  code: string;
+  /** @minLength 1 */
+  name: string;
   /** This site's IANA timezone (e.g. "Asia/Ho_Chi_Minh"). Every booking/availability timestamp for the site's resources is written in local wall-clock time with this zone's offset — see docs/api.md's Time row. Console and member both read this value instead of assuming a fixed offset, so daylight saving and midnight both resolve the same way regardless of where either app is deployed or used from.
    */
   timezone: string;
@@ -20,4 +25,6 @@ export interface Site {
    * @pattern ^[+-]\d{2}:\d{2}$
    */
   currentOffset: string;
+  address: SiteAddress;
+  status: SiteStatus;
 }

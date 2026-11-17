@@ -5,6 +5,7 @@ import { BlackoutsCard } from './blackouts-card';
 import { blackoutsForNode } from './blackouts-for-node';
 import { GoverningRulesCard } from './governing-rules-card';
 import { groupRulesByOrigin } from './group-rules-by-origin';
+import { ResourceHoursCard } from './resource-hours-card';
 import { PolicyFacts } from './resource-type-detail';
 import type { DetailPaneProps } from './scope-detail';
 import { referenceOptionsFrom, type ScopeNode } from './scope-model';
@@ -61,6 +62,8 @@ export function ResourceDetail({
 					)}
 				</CardContent>
 			</Card>
+
+			<ResourceHoursCard resource={resource} />
 
 			<Card>
 				<CardHeader>

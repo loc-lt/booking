@@ -1,6 +1,6 @@
 import type { Resource, ResourceType } from '@booking-core/api-client';
 import { Badge, Button, Card, CardContent, Icon, Search, Skeleton } from '@booking-core/ui';
-import { useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
 export interface ResourceTreeSidebarProps {
 	resourceTypes: readonly ResourceType[];
@@ -20,6 +20,8 @@ export interface ResourceTreeSidebarProps {
 	errorMessage?: string;
 	warningMessage?: string;
 	className?: string;
+	/** Optional context control rendered between the heading and search. */
+	siteSelector?: ReactNode;
 }
 
 interface TreeGroup {
@@ -50,6 +52,7 @@ export function ResourceTreeSidebar({
 	errorMessage,
 	warningMessage,
 	className = '',
+	siteSelector,
 }: ResourceTreeSidebarProps) {
 	const [query, setQuery] = useState('');
 	const [openTypeIds, setOpenTypeIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -86,6 +89,7 @@ export function ResourceTreeSidebar({
 	return (
 		<div className={`flex min-h-0 w-full flex-col gap-3 ${className}`}>
 			<h1 className='px-1 text-xl font-semibold'>Resources</h1>
+			{siteSelector}
 			<Search onValueChange={setQuery} placeholder='Search resources and types' />
 			<Card className='min-h-0 flex-1 overflow-y-auto'>
 				<CardContent>

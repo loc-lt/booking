@@ -3,13 +3,12 @@ import {
 	type AvailabilityException,
 	type Booking,
 	currentOffsetFor,
-	DEMO_SITE_ID,
 	getListAvailabilityExceptionsQueryKey,
 	useCreateAvailabilityException,
 	useDeleteAvailabilityException,
-	useGetSite,
 	useListAvailabilityExceptions,
 	useListResources,
+	useListSites,
 } from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
 import { BookingStatusBadge, formatTimeRange } from '@booking-core/booking-ui';
@@ -28,9 +27,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { BlackoutForm, type BlackoutFormValues } from './blackout-form';
 
-// A site picker isn't built yet, so site-wide blackouts target this fixed demo site (same as rules-page.tsx).
-const SITE_SCOPE = `site:${DEMO_SITE_ID}`;
-
 /**
  * Manages `block` availability exceptions — blackouts — site-wide or per
  * resource, over a clock-time range (docs/domain/booking.md). Creating one
@@ -39,7 +35,7 @@ const SITE_SCOPE = `site:${DEMO_SITE_ID}`;
  */
 export function BlackoutsPage() {
 	const queryClient = useQueryClient();
-	const siteQuery = useGetSite(DEMO_SITE_ID);
+	const sitesQuery = useListSites({ limit: 100 });
 	const resourcesQuery = useListResources();
 	const exceptionsQuery = useListAvailabilityExceptions();
 	const createException = useCreateAvailabilityException();
@@ -51,11 +47,19 @@ export function BlackoutsPage() {
 	const [deleting, setDeleting] = useState<AvailabilityException>();
 
 	const resources = resourcesQuery.data?.data ?? [];
+	const sites = sitesQuery.data?.data ?? [];
+	const activeSites = sites.filter((site) => site.status === 'active');
+	const activeSiteIds = new Set(activeSites.map((site) => site.id));
+	const sitesById = new Map(sites.map((site) => [site.id, site]));
+	const siteLabelsById = new Map(sites.map((site) => [site.id, site.name]));
 	const resourceLabelsById = new Map(resources.map((resource) => [resource.id, resource.label]));
-	const scopeOptions = [
-		{ value: SITE_SCOPE, label: `Whole site (${siteQuery.data?.label ?? 'Main site'})` },
-		...resources.map((resource) => ({ value: `resource:${resource.id}`, label: resource.label })),
-	];
+	const siteOptions = activeSites.map((site) => ({ value: site.id, label: site.name }));
+	const resourceOptions = resources
+		.filter((resource) => resource.status === 'active' && activeSiteIds.has(resource.siteId))
+		.map((resource) => ({
+			value: resource.id,
+			label: `${siteLabelsById.get(resource.siteId) ?? 'Unknown site'} · ${resource.label}`,
+		}));
 
 	// Only `block` exceptions are managed here; `open` (extra openings) stays API-only for now.
 	const blackouts = (exceptionsQuery.data?.data ?? []).filter(
@@ -67,9 +71,13 @@ export function BlackoutsPage() {
 	}
 
 	function handleCreate(values: BlackoutFormValues) {
-		const site = siteQuery.data;
+		const resource =
+			values.scopeKind === 'resource'
+				? resources.find((candidate) => candidate.id === values.targetId)
+				: undefined;
+		const siteId = values.scopeKind === 'site' ? values.targetId : resource?.siteId;
+		const site = siteId ? sitesById.get(siteId) : undefined;
 		if (!site) return;
-		const [scopeKind, scopeId] = values.scope.split(':');
 		// shortcut: picks the site's UTC offset at roughly the chosen instant by
 		// parsing the wall-clock string in the viewer's zone — only wrong within
 		// the hour around a DST switch; upgrade to a real timezone library if a
@@ -81,7 +89,9 @@ export function BlackoutsPage() {
 		createException.mutate(
 			{
 				data: {
-					...(scopeKind === 'site' ? { siteId: scopeId } : { resourceId: scopeId }),
+					...(values.scopeKind === 'site'
+						? { siteId: values.targetId }
+						: { resourceId: values.targetId }),
 					kind: 'block',
 					start: toIso(values.start),
 					end: toIso(values.end),
@@ -91,7 +101,7 @@ export function BlackoutsPage() {
 			{
 				onSuccess: (response) => {
 					trackEvent('blackout_created', {
-						scope: scopeKind,
+						scope: values.scopeKind,
 						affectedBookingsCount: response.affectedBookings.length,
 					});
 					setFormKey((key) => key + 1);
@@ -124,7 +134,7 @@ export function BlackoutsPage() {
 			header: 'Applies to',
 			cell: (exception) =>
 				exception.siteId
-					? 'Whole site'
+					? `Whole site · ${siteLabelsById.get(exception.siteId) ?? 'Unknown site'}`
 					: (resourceLabelsById.get(exception.resourceId ?? '') ?? 'Resource'),
 		},
 		{
@@ -156,18 +166,21 @@ export function BlackoutsPage() {
 					<CardTitle>New blackout</CardTitle>
 				</CardHeader>
 				<CardContent>
-					{siteQuery.error ? (
+					{sitesQuery.error ? (
 						<p className='text-destructive text-sm'>
-							Couldn't load the site (
-							{siteQuery.error instanceof ApiError ? siteQuery.error.code : 'UNKNOWN_ERROR'}).
+							Couldn't load sites (
+							{sitesQuery.error instanceof ApiError ? sitesQuery.error.code : 'UNKNOWN_ERROR'}).
 						</p>
 					) : (
 						<BlackoutForm
 							key={formKey}
-							defaultScope={SITE_SCOPE}
-							isSubmitting={createException.isPending || siteQuery.isPending}
+							defaultSiteId={activeSites[0]?.id ?? ''}
+							isSubmitting={
+								createException.isPending || sitesQuery.isPending || resourcesQuery.isPending
+							}
 							onSubmit={handleCreate}
-							scopeOptions={scopeOptions}
+							resourceOptions={resourceOptions}
+							siteOptions={siteOptions}
 							submitError={
 								createException.error instanceof ApiError
 									? `Couldn't create the blackout (${createException.error.code}).`

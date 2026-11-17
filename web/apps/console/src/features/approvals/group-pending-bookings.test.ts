@@ -1,6 +1,10 @@
 import type { Booking, ResourceType } from '@booking-core/api-client';
 import { describe, expect, it } from 'vitest';
-import { groupBookingsByResourceType, resolveSelectedBooking } from './group-pending-bookings';
+import {
+	groupBookingsByResourceType,
+	groupBookingsBySite,
+	resolveSelectedBooking,
+} from './group-pending-bookings';
 
 function makeBooking(
 	overrides: Partial<Booking> & Pick<Booking, 'id' | 'resourceTypeId'>,
@@ -101,6 +105,63 @@ describe('groupBookingsByResourceType', () => {
 
 	it('returns no groups for an empty booking list', () => {
 		expect(groupBookingsByResourceType([], new Map())).toEqual([]);
+	});
+});
+
+describe('groupBookingsBySite', () => {
+	it('groups by site first, then by resource type, and sorts both levels by label', () => {
+		const hanoiCourt = makeBooking({
+			id: 'b1',
+			siteId: 'site-hanoi',
+			resourceTypeId: 'type-court',
+		});
+		const hanoiBooth = makeBooking({
+			id: 'b2',
+			siteId: 'site-hanoi',
+			resourceTypeId: 'type-booth',
+		});
+		const saigonBooth = makeBooking({
+			id: 'b3',
+			siteId: 'site-saigon',
+			resourceTypeId: 'type-booth',
+		});
+		const siteLabels = new Map([
+			['site-saigon', 'Sài Gòn'],
+			['site-hanoi', 'Hà Nội'],
+		]);
+		const resourceTypes = new Map([
+			['type-court', makeResourceType('type-court', 'Sports court')],
+			['type-booth', makeResourceType('type-booth', 'Phone booth')],
+		]);
+
+		const groups = groupBookingsBySite(
+			[hanoiCourt, saigonBooth, hanoiBooth],
+			siteLabels,
+			resourceTypes,
+		);
+
+		expect(groups.map((group) => group.label)).toEqual(['Hà Nội', 'Sài Gòn']);
+		expect(groups[0]?.resourceTypes.map((group) => group.label)).toEqual([
+			'Phone booth',
+			'Sports court',
+		]);
+		expect(groups[1]?.resourceTypes[0]?.bookings).toEqual([saigonBooth]);
+	});
+
+	it('keeps bookings visible when their site metadata is unavailable', () => {
+		const booking = makeBooking({
+			id: 'b1',
+			siteId: 'site-unknown',
+			resourceTypeId: 'type-unknown',
+		});
+
+		expect(groupBookingsBySite([booking], new Map(), new Map())).toEqual([
+			{
+				siteId: 'site-unknown',
+				label: 'Other site',
+				resourceTypes: [{ resourceTypeId: 'type-unknown', label: 'Other', bookings: [booking] }],
+			},
+		]);
 	});
 });
 

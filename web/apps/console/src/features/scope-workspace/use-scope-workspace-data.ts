@@ -1,6 +1,5 @@
 import {
 	type AvailabilityException,
-	DEMO_SITE_ID,
 	getListAvailabilityExceptionsQueryKey,
 	getListAvailabilityExceptionsQueryOptions,
 	getListResourcesQueryKey,
@@ -32,13 +31,13 @@ export type ScopeWorkspaceData =
 			blackouts: Feed<AvailabilityException>;
 	  };
 
-export function useScopeWorkspaceData(): ScopeWorkspaceData {
-	const siteQuery = useGetSite(DEMO_SITE_ID);
+export function useScopeWorkspaceData(siteId: string): ScopeWorkspaceData {
+	const siteQuery = useGetSite(siteId);
 	const types = useAllPages((cursor) =>
 		getListResourceTypesQueryOptions({ limit: PAGE_LIMIT, cursor }),
 	);
 	const resources = useAllPages((cursor) =>
-		getListResourcesQueryOptions({ limit: PAGE_LIMIT, cursor }),
+		getListResourcesQueryOptions({ siteId, limit: PAGE_LIMIT, cursor }),
 	);
 	// Rules are fetched unfiltered deliberately: /rules has no "include
 	// inherited" filter and a node needs up to four scope levels merged, so one

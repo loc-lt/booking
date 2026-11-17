@@ -152,6 +152,54 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationFailed"
 
+  /sites:
+    get:
+      operationId: listSites
+      summary: List sites
+      description: Lists the tenant's sites.
+      tags: [sites]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: A page of sites.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SiteList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: createSite
+      summary: Create a site
+      description: Creates an active site. It remains unavailable for bookings until weekly opening hours are configured.
+      tags: [sites]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSiteRequest"
+      responses:
+        "201":
+          description: The created site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
   /sites/{siteId}:
     get:
       operationId: getSite
@@ -182,6 +230,140 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: updateSite
+      summary: Edit a site
+      description: Updates a site's display name and/or structured address.
+      tags: [sites]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/SiteId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSiteRequest"
+      responses:
+        "200":
+          description: The updated site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /sites/{siteId}/hours:
+    get:
+      operationId: getSiteHours
+      summary: Get a site's weekly opening hours
+      description: Returns the complete weekly set configured for the site.
+      tags: [sites]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/SiteId"
+      responses:
+        "200":
+          description: The site's weekly opening hours.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpeningHours"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: setSiteHours
+      summary: Replace a site's weekly opening hours
+      description: Replaces the complete weekly set. Ranges on the same weekday cannot overlap.
+      tags: [sites]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/SiteId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetOpeningHoursRequest"
+      responses:
+        "200":
+          description: The updated site hours.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpeningHours"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /sites/{siteId}/close:
+    post:
+      operationId: closeSite
+      summary: Close a site
+      description: >
+        Closes a site without deleting its resources or booking history. The
+        transition is rejected while the site has an upcoming or in-progress
+        booking.
+      tags: [sites]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/SiteId"
+      responses:
+        "200":
+          description: The closed site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InvalidTransition"
+
+  /sites/{siteId}/reopen:
+    post:
+      operationId: reopenSite
+      summary: Reopen a site
+      description: Makes a previously closed site available for resources and bookings again.
+      tags: [sites]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/SiteId"
+      responses:
+        "200":
+          description: The active site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InvalidTransition"
 
   /resources:
     get:
@@ -386,6 +568,79 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/InvalidTransition"
+
+  /resources/{resourceId}/hours:
+    get:
+      operationId: getResourceHours
+      summary: Get effective weekly opening hours for a resource
+      description: Returns the resource override when present; otherwise returns its site's hours with `inherited` set to true.
+      tags: [resources]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "200":
+          description: The effective resource hours.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpeningHours"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: setResourceHours
+      summary: Replace a resource's weekly opening-hours override
+      description: The override may extend beyond site hours. Ranges on the same weekday cannot overlap.
+      tags: [resources]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/ResourceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetOpeningHoursRequest"
+      responses:
+        "200":
+          description: The effective resource hours after applying the override.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpeningHours"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+    delete:
+      operationId: deleteResourceHours
+      summary: Restore inheritance from site hours
+      description: Removes the resource override and returns the effective inherited site hours.
+      tags: [resources]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "200":
+          description: The inherited effective resource hours.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpeningHours"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /availability:
     get:
@@ -1826,12 +2081,18 @@ components:
 
     Site:
       type: object
-      required: [id, label, timezone, currentOffset]
+      required: [id, code, name, timezone, currentOffset, address, status]
       properties:
         id:
           $ref: "#/components/schemas/Uuid"
-        label:
+        code:
           type: string
+          pattern: "^[a-z]([a-z0-9_]{0,})$"
+          example: hn
+        name:
+          type: string
+          minLength: 1
+          example: Chi nhánh Hà Nội
         timezone:
           type: string
           description: >
@@ -1852,6 +2113,112 @@ components:
             daylight saving boundaries.
           pattern: "^[+-]\\d{2}:\\d{2}$"
           example: "+07:00"
+        address:
+          $ref: "#/components/schemas/SiteAddress"
+        status:
+          $ref: "#/components/schemas/SiteStatus"
+
+    SiteStatus:
+      type: string
+      enum: [active, closed]
+      description: Closed sites retain their resources and history but cannot accept new bookings.
+
+    SiteAddress:
+      type: object
+      description: Structured postal address. Fields are optional so deployments can use the parts available in their country.
+      properties:
+        line1:
+          type: string
+        line2:
+          type: string
+        city:
+          type: string
+        region:
+          type: string
+        postalCode:
+          type: string
+        countryCode:
+          type: string
+          description: ISO 3166-1 alpha-2 country code.
+          pattern: "^[A-Z]{2}$"
+      additionalProperties: false
+
+    CreateSiteRequest:
+      type: object
+      required: [code, name, timezone, address]
+      properties:
+        code:
+          type: string
+          pattern: "^[a-z]([a-z0-9_]{0,})$"
+        name:
+          type: string
+          minLength: 1
+        timezone:
+          type: string
+          minLength: 1
+        address:
+          $ref: "#/components/schemas/SiteAddress"
+
+    UpdateSiteRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+        address:
+          $ref: "#/components/schemas/SiteAddress"
+
+    SiteList:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Site"
+        nextCursor:
+          type: string
+          nullable: true
+
+    OpeningHoursRange:
+      type: object
+      required: [weekday, opens, closes]
+      properties:
+        weekday:
+          type: integer
+          minimum: 0
+          maximum: 6
+          description: Weekday using ISO order, where Monday is 0 and Sunday is 6.
+        opens:
+          type: string
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d$"
+          example: "07:00"
+        closes:
+          type: string
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d$"
+          example: "21:00"
+
+    OpeningHours:
+      type: object
+      required: [weekly, inherited]
+      properties:
+        weekly:
+          type: array
+          items:
+            $ref: "#/components/schemas/OpeningHoursRange"
+        inherited:
+          type: boolean
+          description: True only when resource hours currently come from the resource's site.
+
+    SetOpeningHoursRequest:
+      type: object
+      required: [weekly]
+      properties:
+        weekly:
+          type: array
+          items:
+            $ref: "#/components/schemas/OpeningHoursRange"
 
     Resource:
       type: object
@@ -2287,9 +2654,14 @@ components:
     SiteExample:
       value:
         id: "0193f4c2-8b4c-7d4f-9f3b-2a0c7d6e5f4b"
-        label: Demo site
+        code: demo
+        name: Demo site
         timezone: "Asia/Ho_Chi_Minh"
         currentOffset: "+07:00"
+        address:
+          city: Ho Chi Minh City
+          countryCode: VN
+        status: active
 
     CreateResourceTypeRequestPhoneBooth:
       value:

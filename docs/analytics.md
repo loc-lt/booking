@@ -38,9 +38,18 @@ We build product and UX analytics first, to answer: how many people use our prod
 | `booking.confirmed` (server) | Lifecycle confirms | path, minutesSinceSearch | Member booking |
 | `booking.denied` (server) | A rule blocks | ruleIds | What blocks them |
 | `resource_type_created` | Admin saves a type | fieldCount | Tenant setup |
-| `resource_created` | Admin adds a resource to a type | resourceTypeId | Tenant setup |
+| `resource_created` | Admin adds a resource to a type and site | resourceTypeId, siteId | Tenant setup |
+| `sites_viewed` | Admin opens site management | resultsCount | Tenant setup |
+| `site_created` | Admin creates a site | siteId, timezone | Tenant setup |
+| `site_updated` | Admin saves a site's name or address | siteId | Tenant setup |
+| `site_closed` | Admin closes a site after the booking-safety check passes | siteId | Tenant setup |
+| `site_reopened` | Admin reopens a closed site | siteId | Tenant setup |
+| `site_hours_updated` | Admin replaces a site's weekly hours | siteId, rangeCount | Tenant setup |
+| `resource_hours_updated` | Admin saves a resource-specific weekly-hours override | resourceId, rangeCount | Tenant setup |
+| `resource_hours_inheritance_restored` | Admin removes a resource hours override | resourceId | Tenant setup |
 | `resource_type_flow_config_updated` | Admin saves a type's flow config | resourceTypeId, confirmation | Tenant setup |
 | `scope_node_selected` | Admin selects a node in the resource workspace | kind (site, type or resource), ruleCount | Tenant setup |
+| `site_context_selected` | Admin changes the active site context in a site-aware screen | siteId, screen | Tenant setup |
 | `rule_published` | Admin publishes a rule | consequence | Rule change |
 | `rule_enabled_changed` | Admin enables or disables a rule | consequence, enabled, scope | Rule change |
 | `rule_ai_draft_generated` | Admin generates a rule draft from plain language | consequence | Rule change |

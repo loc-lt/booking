@@ -6,9 +6,11 @@ import {
 	useCancelBooking,
 	useCheckInBooking,
 	useListResourceTypes,
+	useListSites,
 	useRejectBooking,
 	useUpcomingBookingSummary,
 } from '@booking-core/api-client';
+import { trackEvent } from '@booking-core/app-kit';
 import {
 	BookingDetailsPanel,
 	BookingMonthGrid,
@@ -25,6 +27,11 @@ import {
 	CardContent,
 	CardHeader,
 	Icon,
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
 	Skeleton,
 	useIsMobile,
 } from '@booking-core/ui';
@@ -49,6 +56,12 @@ export function BookingCalendarPage() {
 	const resourceTypesQuery = useListResourceTypes();
 	const resourceTypes = resourceTypesQuery.data?.data ?? [];
 	const upcomingSummaryQuery = useUpcomingBookingSummary();
+	const sitesQuery = useListSites({ limit: 100 });
+	const activeSites = (sitesQuery.data?.data ?? []).filter((site) => site.status === 'active');
+	const [requestedSiteId, setRequestedSiteId] = useState<string>();
+	const selectedSiteId = activeSites.some((site) => site.id === requestedSiteId)
+		? requestedSiteId
+		: activeSites[0]?.id;
 
 	const {
 		bookingsByDay,
@@ -73,6 +86,7 @@ export function BookingCalendarPage() {
 		audience: 'console',
 		autoSelectFirstResource: false,
 		onNavigate: () => setSelectedBooking(undefined),
+		siteId: selectedSiteId ?? '',
 	});
 
 	const isMobile = useIsMobile(MOBILE_BREAKPOINT);
@@ -99,6 +113,14 @@ export function BookingCalendarPage() {
 		[resourceTypes, resources, upcomingSummaryQuery.data],
 	);
 	const didChooseInitialResource = useRef(false);
+	const initialResourceSiteId = useRef(selectedSiteId);
+	useEffect(() => {
+		if (initialResourceSiteId.current === selectedSiteId) return;
+		initialResourceSiteId.current = selectedSiteId;
+		didChooseInitialResource.current = false;
+		setSelectedBooking(undefined);
+		setInitialScrollStart(undefined);
+	}, [selectedSiteId]);
 	useEffect(() => {
 		if (
 			didChooseInitialResource.current ||
@@ -228,7 +250,10 @@ export function BookingCalendarPage() {
 							: undefined
 				}
 				isLoading={
-					resourceTypesQuery.isPending || resourcesQuery.isPending || upcomingSummaryQuery.isPending
+					sitesQuery.isPending ||
+					resourceTypesQuery.isPending ||
+					resourcesQuery.isPending ||
+					upcomingSummaryQuery.isPending
 				}
 				onSelectResource={(_resourceTypeId, resourceId) => handleResourceChange(resourceId)}
 				resourceBadges={upcomingSummaryQuery.isError ? NO_BADGES : upcomingBadges.resources}
@@ -236,6 +261,28 @@ export function BookingCalendarPage() {
 				resourceTypes={resourceTypes}
 				resourcesByTypeId={resourcesByTypeId}
 				selectedResourceId={selectedResourceId}
+				siteSelector={
+					<Select
+						disabled={sitesQuery.isPending || activeSites.length === 0}
+						onValueChange={(value) => {
+							if (!value || value === selectedSiteId) return;
+							setRequestedSiteId(value);
+							trackEvent('site_context_selected', { siteId: value, screen: 'booking_calendar' });
+						}}
+						value={selectedSiteId ?? ''}
+					>
+						<SelectTrigger aria-label='Site' className='w-full'>
+							<SelectValue placeholder='No active sites' />
+						</SelectTrigger>
+						<SelectContent>
+							{activeSites.map((site) => (
+								<SelectItem key={site.id} value={site.id}>
+									{site.name}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				}
 				warningMessage={
 					upcomingSummaryQuery.error
 						? `Couldn't load upcoming booking totals (${getErrorCode(upcomingSummaryQuery.error)}).`
@@ -259,6 +306,12 @@ export function BookingCalendarPage() {
 					<CardContent className='flex min-h-0 flex-1 flex-col'>
 						{isLoading || (upcomingSummaryQuery.isPending && !selectedResource) ? (
 							<Skeleton className='h-full w-full' />
+						) : activeSites.length === 0 ? (
+							<div className='flex h-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed text-center'>
+								<Icon className='text-muted-foreground size-8' name='MapPinOff' />
+								<p className='font-medium'>No active sites</p>
+								<p className='text-muted-foreground text-sm'>Reopen a site to view its calendar.</p>
+							</div>
 						) : resources.length === 0 ? (
 							<div className='flex h-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed text-center'>
 								<Icon className='text-muted-foreground size-8' name='DoorClosed' />

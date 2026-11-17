@@ -14,7 +14,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
-/** `site:<id>` or `resource:<id>` — the API takes exactly one of `siteId`/`resourceId`, so one select covers both. */
 export interface BlackoutScopeOption {
 	value: string;
 	label: string;
@@ -22,7 +21,8 @@ export interface BlackoutScopeOption {
 
 const formSchema = z
 	.object({
-		scope: z.string().min(1, 'Choose what this blackout applies to.'),
+		scopeKind: z.enum(['site', 'resource']),
+		targetId: z.string().min(1, 'Choose what this blackout applies to.'),
 		start: z.string().min(1, 'Pick when the blackout starts.'),
 		end: z.string().min(1, 'Pick when the blackout ends.'),
 		note: z.string(),
@@ -42,14 +42,16 @@ export type BlackoutFormValues = z.infer<typeof formSchema>;
  * them to the API's offset timestamps.
  */
 export function BlackoutForm({
-	scopeOptions,
-	defaultScope,
+	siteOptions,
+	resourceOptions,
+	defaultSiteId,
 	onSubmit,
 	isSubmitting,
 	submitError,
 }: {
-	scopeOptions: BlackoutScopeOption[];
-	defaultScope: string;
+	siteOptions: BlackoutScopeOption[];
+	resourceOptions: BlackoutScopeOption[];
+	defaultSiteId: string;
 	onSubmit: (values: BlackoutFormValues) => void;
 	isSubmitting: boolean;
 	submitError?: string;
@@ -58,41 +60,76 @@ export function BlackoutForm({
 		control,
 		register,
 		handleSubmit,
+		setValue,
+		watch,
 		formState: { errors },
 	} = useForm<BlackoutFormValues>({
 		resolver: zodResolver(formSchema),
-		defaultValues: { scope: defaultScope, start: '', end: '', note: '' },
+		defaultValues: {
+			scopeKind: 'site',
+			targetId: defaultSiteId,
+			start: '',
+			end: '',
+			note: '',
+		},
 	});
+	const scopeKind = watch('scopeKind');
+	const targetOptions = scopeKind === 'site' ? siteOptions : resourceOptions;
 
 	return (
 		<form className='flex flex-col gap-4' onSubmit={handleSubmit(onSubmit)}>
-			<div className='min-w-0 space-y-1'>
-				<Label htmlFor='blackout-scope'>Applies to</Label>
-				<Controller
-					control={control}
-					name='scope'
-					render={({ field }) => (
-						<Select onValueChange={field.onChange} value={field.value}>
-							<SelectTrigger className='w-full' id='blackout-scope'>
-								{/* Base UI's Select.Value shows the raw value without this
-								 * render function — see ClearableSelect for the long version. */}
-								<SelectValue>
-									{(selected: string) =>
-										scopeOptions.find((option) => option.value === selected)?.label ?? selected
-									}
-								</SelectValue>
-							</SelectTrigger>
-							<SelectContent>
-								{scopeOptions.map((option) => (
-									<SelectItem key={option.value} value={option.value}>
-										{option.label}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					)}
-				/>
-				{errors.scope && <p className='text-destructive text-sm'>{errors.scope.message}</p>}
+			<div className='grid grid-cols-2 gap-4'>
+				<div className='min-w-0 space-y-1'>
+					<Label htmlFor='blackout-scope-kind'>Applies to</Label>
+					<Controller
+						control={control}
+						name='scopeKind'
+						render={({ field }) => (
+							<Select
+								onValueChange={(next) => {
+									if (next !== 'site' && next !== 'resource') return;
+									field.onChange(next);
+									const nextOptions = next === 'site' ? siteOptions : resourceOptions;
+									setValue('targetId', nextOptions[0]?.value ?? '', {
+										shouldDirty: true,
+										shouldValidate: true,
+									});
+								}}
+								value={field.value}
+							>
+								<SelectTrigger className='w-full' id='blackout-scope-kind'>
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value='site'>Site</SelectItem>
+									<SelectItem value='resource'>Specific resource</SelectItem>
+								</SelectContent>
+							</Select>
+						)}
+					/>
+				</div>
+				<div className='min-w-0 space-y-1'>
+					<Label htmlFor='blackout-target'>{scopeKind === 'site' ? 'Site' : 'Resource'}</Label>
+					<Controller
+						control={control}
+						name='targetId'
+						render={({ field }) => (
+							<Select onValueChange={field.onChange} value={field.value}>
+								<SelectTrigger className='w-full' id='blackout-target'>
+									<SelectValue placeholder={`Select a ${scopeKind}`} />
+								</SelectTrigger>
+								<SelectContent>
+									{targetOptions.map((option) => (
+										<SelectItem key={option.value} value={option.value}>
+											{option.label}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						)}
+					/>
+					{errors.targetId && <p className='text-destructive text-sm'>{errors.targetId.message}</p>}
+				</div>
 			</div>
 
 			<div className='grid grid-cols-2 gap-4'>

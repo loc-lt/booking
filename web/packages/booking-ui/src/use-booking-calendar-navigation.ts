@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
 	type CalendarViewMode,
 	getVisibleDays,
@@ -23,6 +23,8 @@ export interface UseBookingCalendarNavigationOptions {
 	 * selected — see the bug this fixes below.
 	 */
 	resourceTypeId?: string;
+	/** Limits resources to one site without changing the tenant-wide resource-type model. */
+	siteId?: string;
 }
 
 /**
@@ -66,15 +68,25 @@ export function useBookingCalendarNavigation(options: UseBookingCalendarNavigati
 		resourceTypeId,
 		autoSelectFirstResource = true,
 		audience = 'member',
+		siteId,
 	} = options;
 	const [selectedResourceId, setSelectedResourceId] = useState<string>();
 	const [viewMode, setViewMode] = useState<CalendarViewMode>('week');
 	const [referenceDate, setReferenceDate] = useState(() => toDateKey(new Date()));
+	const previousSiteId = useRef(siteId);
 
 	const data = useBookingCalendarData(selectedResourceId, referenceDate, viewMode, {
 		audience,
+		siteId,
 	});
 	const { resources } = data;
+
+	useEffect(() => {
+		if (previousSiteId.current === siteId) return;
+		previousSiteId.current = siteId;
+		setSelectedResourceId(undefined);
+		onNavigate?.();
+	}, [onNavigate, siteId]);
 
 	useEffect(() => {
 		if (!autoSelectFirstResource && selectedResourceId === undefined) return;

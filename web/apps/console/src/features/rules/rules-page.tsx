@@ -1,10 +1,10 @@
 import {
 	ApiError,
-	DEMO_SITE_ID,
 	getListRulesQueryKey,
 	useCreateRule,
 	useListResources,
 	useListResourceTypes,
+	useListSites,
 } from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
 import { AiRuleAssistant, type ParsedRuleDraft } from '@booking-core/rules-editor';
@@ -14,14 +14,12 @@ import { useState } from 'react';
 import { RuleForm } from './rule-form';
 import { RulesList } from './rules-list';
 
-// A site picker isn't built yet, so rules can only be scoped to this fixed demo site.
-const SITE_OPTIONS = [{ value: DEMO_SITE_ID, label: 'Main site' }];
-
 export function RulesPage() {
 	const queryClient = useQueryClient();
 	const createRule = useCreateRule();
 	const resourceTypesQuery = useListResourceTypes();
 	const resourcesQuery = useListResources();
+	const sitesQuery = useListSites({ limit: 100 });
 	const [aiDraft, setAiDraft] = useState<ParsedRuleDraft>();
 	// RuleForm only applies its default values on mount, so a fresh AI draft
 	// needs a remount (via a changing key) to actually take effect.
@@ -30,9 +28,15 @@ export function RulesPage() {
 		value: type.id,
 		label: type.label,
 	}));
+	const sites = sitesQuery.data?.data ?? [];
+	const siteOptions = sites.map((site) => ({
+		value: site.id,
+		label: `${site.name}${site.status === 'closed' ? ' (closed)' : ''}`,
+	}));
+	const siteNamesById = new Map(sites.map((site) => [site.id, site.name]));
 	const resourceOptions = (resourcesQuery.data?.data ?? []).map((resource) => ({
 		value: resource.id,
-		label: resource.label,
+		label: `${siteNamesById.get(resource.siteId) ?? 'Unknown site'} · ${resource.label}`,
 		resourceTypeId: resource.resourceTypeId,
 	}));
 
@@ -72,7 +76,7 @@ export function RulesPage() {
 						}}
 						resourceOptions={resourceOptions}
 						resourceTypeOptions={resourceTypeOptions}
-						siteOptions={SITE_OPTIONS}
+						siteOptions={siteOptions}
 						submitError={
 							createRule.error instanceof ApiError
 								? `Couldn't create the rule (${createRule.error.code}).`
@@ -82,7 +86,7 @@ export function RulesPage() {
 				</CardContent>
 			</Card>
 
-			<RulesList siteOptions={SITE_OPTIONS} />
+			<RulesList siteOptions={siteOptions} />
 		</div>
 	);
 }

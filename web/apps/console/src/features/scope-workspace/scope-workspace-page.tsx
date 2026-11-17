@@ -1,6 +1,20 @@
-import type { AvailabilityException, Rule } from '@booking-core/api-client';
+import {
+	type AvailabilityException,
+	type Rule,
+	type Site,
+	useListSites,
+} from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
-import { Card, CardContent, Skeleton } from '@booking-core/ui';
+import {
+	Card,
+	CardContent,
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+	Skeleton,
+} from '@booking-core/ui';
 import { useState } from 'react';
 import { ResourceTreeSidebar } from '@/components/resources/resource-tree-sidebar';
 import { groupRulesByOrigin } from './group-rules-by-origin';
@@ -11,21 +25,58 @@ import type { Feed } from './use-all-pages';
 import { useScopeWorkspaceData } from './use-scope-workspace-data';
 
 export function ScopeWorkspacePage() {
-	const data = useScopeWorkspaceData();
+	const sitesQuery = useListSites({ limit: 100 });
+	const [requestedSiteId, setRequestedSiteId] = useState<string>();
+	const sites = sitesQuery.data?.data ?? [];
+	const selectedSiteId = sites.some((site) => site.id === requestedSiteId)
+		? requestedSiteId
+		: sites[0]?.id;
+
+	if (sitesQuery.isPending) {
+		return <WorkspaceLoading />;
+	}
+	if (sitesQuery.error) {
+		return <p className='text-destructive text-sm'>Couldn't load sites.</p>;
+	}
+	if (!selectedSiteId) {
+		return (
+			<Card>
+				<CardContent className='text-muted-foreground py-8 text-center text-sm'>
+					Create a site before configuring resource types and resources.
+				</CardContent>
+			</Card>
+		);
+	}
+
+	function changeSite(siteId: string) {
+		if (siteId === selectedSiteId) return;
+		setRequestedSiteId(siteId);
+		trackEvent('site_context_selected', { siteId, screen: 'resource_workspace' });
+	}
+
+	return (
+		<SiteWorkspace
+			key={selectedSiteId}
+			onSiteChange={changeSite}
+			selectedSiteId={selectedSiteId}
+			sites={sites}
+		/>
+	);
+}
+
+function SiteWorkspace({
+	onSiteChange,
+	selectedSiteId,
+	sites,
+}: {
+	onSiteChange: (siteId: string) => void;
+	selectedSiteId: string;
+	sites: readonly Site[];
+}) {
+	const data = useScopeWorkspaceData(selectedSiteId);
 
 	if (data.status === 'loading') {
-		return (
-			<Layout
-				left={
-					<>
-						<h1 className='px-1 text-xl font-semibold'>Resources</h1>
-						<Skeleton className='h-9 w-full' />
-						<Skeleton className='min-h-0 w-full flex-1' />
-					</>
-				}
-				right={<Skeleton className='h-full w-full' />}
-			/>
-		);
+		return <WorkspaceLoading />;
 	}
 	if (data.status === 'error') {
 		return (
@@ -34,17 +85,44 @@ export function ScopeWorkspacePage() {
 			</p>
 		);
 	}
-	return <ReadyWorkspace blackouts={data.blackouts} index={data.index} rules={data.rules} />;
+	return (
+		<ReadyWorkspace
+			blackouts={data.blackouts}
+			index={data.index}
+			onSiteChange={onSiteChange}
+			rules={data.rules}
+			sites={sites}
+		/>
+	);
+}
+
+function WorkspaceLoading() {
+	return (
+		<Layout
+			left={
+				<>
+					<h1 className='px-1 text-xl font-semibold'>Resources</h1>
+					<Skeleton className='h-9 w-full' />
+					<Skeleton className='min-h-0 w-full flex-1' />
+				</>
+			}
+			right={<Skeleton className='h-full w-full' />}
+		/>
+	);
 }
 
 function ReadyWorkspace({
 	index,
 	rules,
 	blackouts,
+	sites,
+	onSiteChange,
 }: {
 	index: ScopeIndex;
 	rules: Feed<Rule>;
 	blackouts: Feed<AvailabilityException>;
+	sites: readonly Site[];
+	onSiteChange: (siteId: string) => void;
 }) {
 	const [selected, setSelected] = useState<ScopeNodeRef>(SITE_NODE);
 	const [drawer, setDrawer] = useState<DrawerState>();
@@ -69,6 +147,7 @@ function ReadyWorkspace({
 		<Layout
 			left={
 				<ResourceTreeSidebar
+					className='flex-1'
 					onCreateResourceType={() => setDrawer({ kind: 'create-resource-type' })}
 					onSelectResource={(resourceTypeId, resourceId) =>
 						select({ kind: 'resource', resourceId, resourceTypeId })
@@ -79,9 +158,24 @@ function ReadyWorkspace({
 					resourcesByTypeId={index.resourcesByTypeId}
 					selectedResourceId={selected.kind === 'resource' ? selected.resourceId : undefined}
 					selectedResourceTypeId={selected.kind === 'type' ? selected.resourceTypeId : undefined}
+					siteSelector={
+						<Select onValueChange={(value) => value && onSiteChange(value)} value={index.site.id}>
+							<SelectTrigger aria-label='Site' className='w-full'>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								{sites.map((site) => (
+									<SelectItem key={site.id} value={site.id}>
+										{site.name}
+										{site.status === 'closed' ? ' (closed)' : ''}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					}
 					site={{
 						isSelected: selected.kind === 'site',
-						label: index.site.label,
+						label: index.site.name,
 						totalResourceCount: index.totalResourceCount,
 					}}
 				/>

@@ -110,9 +110,9 @@ export function describeScopeNode(node: ScopeNode): ScopeNodeDescription {
 	switch (node.kind) {
 		case 'site':
 			return {
-				title: node.site.label,
+				title: node.site.name,
 				subtitle: `Whole site · ${node.site.timezone}`,
-				appliesTo: `${node.site.label} (whole site)`,
+				appliesTo: `${node.site.name} (whole site)`,
 			};
 		case 'type':
 			return {

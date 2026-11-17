@@ -1,13 +1,19 @@
 import type {
+	Booking,
 	CreateResourceRequest,
 	CreateResourceTypeRequest,
+	CreateSiteRequest,
 	FieldError,
+	OpeningHours,
+	OpeningHoursRange,
 	Resource,
 	ResourceType,
+	SetOpeningHoursRequest,
 	SetResourceMaintenanceRequest,
 	Site,
 	UpdateResourceRequest,
 	UpdateResourceTypeRequest,
+	UpdateSiteRequest,
 } from '../generated/models';
 import { currentOffsetFor, nowInSiteOffset } from '../timezone';
 import { uuidv7 } from '../uuid';
@@ -56,6 +62,7 @@ export function paginate<T>(
 
 /** Shared with bookingsOperations.ts and rulesOperations.ts, which both need the same demo site. */
 export const DEMO_SITE_ID = '0193f4c2-8b4c-7d4f-9f3b-2a0c7d6e5f4b';
+export const HANOI_SITE_ID = '0193f4c2-8b4c-7d4f-9f3b-3b1d8e7f6a5c';
 /**
  * This site's IANA timezone — what `getSiteOp` returns to the frontend
  * (`Site.timezone`), so the console and member apps always agree on how to
@@ -316,7 +323,7 @@ function seedResources(): Resource[] {
 		{
 			id: COURT_1_ID,
 			resourceTypeId: SPORTS_COURT_TYPE_ID,
-			siteId: DEMO_SITE_ID,
+			siteId: HANOI_SITE_ID,
 			label: 'Court 1',
 			status: 'active',
 			customFieldValues: { surface: 'hard' },
@@ -326,7 +333,7 @@ function seedResources(): Resource[] {
 		{
 			id: COURT_2_ID,
 			resourceTypeId: SPORTS_COURT_TYPE_ID,
-			siteId: DEMO_SITE_ID,
+			siteId: HANOI_SITE_ID,
 			label: 'Court 2',
 			status: 'active',
 			customFieldValues: { surface: 'clay' },
@@ -340,27 +347,215 @@ function seedSites(): Site[] {
 	return [
 		{
 			id: DEMO_SITE_ID,
-			label: 'Demo site',
+			code: 'demo',
+			name: 'Demo site',
 			timezone: DEMO_SITE_TIMEZONE,
 			currentOffset: currentOffsetFor(DEMO_SITE_TIMEZONE),
+			address: { city: 'Ho Chi Minh City', countryCode: 'VN' },
+			status: 'active',
+		},
+		{
+			id: HANOI_SITE_ID,
+			code: 'hn',
+			name: 'Hà Nội',
+			timezone: 'Asia/Ho_Chi_Minh',
+			currentOffset: currentOffsetFor('Asia/Ho_Chi_Minh'),
+			address: { city: 'Hà Nội', countryCode: 'VN' },
+			status: 'active',
 		},
 	];
+}
+
+function seedSiteHours(): Map<string, OpeningHoursRange[]> {
+	return new Map([
+		[
+			DEMO_SITE_ID,
+			Array.from({ length: 7 }, (_, weekday) => ({ weekday, opens: '06:00', closes: '23:00' })),
+		],
+		[
+			HANOI_SITE_ID,
+			Array.from({ length: 7 }, (_, weekday) => ({ weekday, opens: '07:00', closes: '22:00' })),
+		],
+	]);
 }
 
 let resourceTypes = seedResourceTypes();
 let resources = seedResources();
 let sites = seedSites();
+let siteHours = seedSiteHours();
+let resourceHours = new Map<string, OpeningHoursRange[]>();
 
 /** Restores the seeded resource types, resources and sites. Call between tests. */
 export function resetResourceTypesState(): void {
 	resourceTypes = seedResourceTypes();
 	resources = seedResources();
 	sites = seedSites();
+	siteHours = seedSiteHours();
+	resourceHours = new Map();
+}
+
+export function listSitesOp(
+	query: { limit?: string | null; cursor?: string | null } = {},
+): OperationResult<{ data: Site[]; nextCursor: string | null }> {
+	const refreshed = sites.map((site) => ({
+		...site,
+		currentOffset: currentOffsetFor(site.timezone),
+	}));
+	return { status: 200, body: paginate(refreshed, query.limit, query.cursor) };
+}
+
+function isValidTimezone(timezone: string): boolean {
+	try {
+		new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format();
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+export function createSiteOp(body: CreateSiteRequest): OperationResult<unknown> {
+	if (sites.some((site) => site.code === body.code)) {
+		return validationFailed([{ field: 'code', message: 'Code is already used by another site.' }]);
+	}
+	if (!isValidTimezone(body.timezone)) {
+		return validationFailed([{ field: 'timezone', message: 'Use a valid IANA timezone.' }]);
+	}
+
+	const created: Site = {
+		id: uuidv7(),
+		code: body.code,
+		name: body.name,
+		timezone: body.timezone,
+		currentOffset: currentOffsetFor(body.timezone),
+		address: body.address,
+		status: 'active',
+	};
+	sites = [created, ...sites];
+	// Deliberately no hours entry: a new site is unavailable for bookings until configured.
+	return { status: 201, body: created };
 }
 
 export function getSiteOp(siteId: string): OperationResult<unknown> {
 	const found = sites.find((site) => site.id === siteId);
-	return found ? { status: 200, body: found } : notFound('No site with that id.');
+	return found
+		? { status: 200, body: { ...found, currentOffset: currentOffsetFor(found.timezone) } }
+		: notFound('No site with that id.');
+}
+
+export function updateSiteOp(siteId: string, body: UpdateSiteRequest): OperationResult<unknown> {
+	const found = sites.find((site) => site.id === siteId);
+	if (!found) return notFound('No site with that id.');
+	if (body.name !== undefined && body.name.trim().length === 0) {
+		return validationFailed([{ field: 'name', message: 'Name cannot be empty.' }]);
+	}
+
+	const updated: Site = {
+		...found,
+		name: body.name ?? found.name,
+		address: body.address ?? found.address,
+		currentOffset: currentOffsetFor(found.timezone),
+	};
+	sites = sites.map((site) => (site.id === siteId ? updated : site));
+	return { status: 200, body: updated };
+}
+
+function normalizedHours(weekly: OpeningHoursRange[]): OpeningHoursRange[] {
+	return [...weekly].sort(
+		(a, b) =>
+			a.weekday - b.weekday || a.opens.localeCompare(b.opens) || a.closes.localeCompare(b.closes),
+	);
+}
+
+function hoursValidationError(weekly: OpeningHoursRange[]): OperationResult<unknown> | undefined {
+	const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+	for (const [index, range] of weekly.entries()) {
+		if (!Number.isInteger(range.weekday) || range.weekday < 0 || range.weekday > 6) {
+			return validationFailed([
+				{ field: `weekly.${index}.weekday`, message: 'Weekday must be between 0 and 6.' },
+			]);
+		}
+		if (!timePattern.test(range.opens) || !timePattern.test(range.closes)) {
+			return validationFailed([
+				{ field: `weekly.${index}`, message: 'Opening and closing times must use HH:mm.' },
+			]);
+		}
+		if (range.opens >= range.closes) {
+			return validationFailed([
+				{ field: `weekly.${index}.closes`, message: 'Closing time must be after opening time.' },
+			]);
+		}
+	}
+
+	const sorted = normalizedHours(weekly);
+	for (let index = 1; index < sorted.length; index += 1) {
+		const previous = sorted[index - 1];
+		const current = sorted[index];
+		if (!previous || !current) continue;
+		if (previous.weekday === current.weekday && current.opens < previous.closes) {
+			return validationFailed([
+				{ field: 'weekly', message: 'Opening-hour ranges on the same day cannot overlap.' },
+			]);
+		}
+	}
+	return undefined;
+}
+
+export function getSiteHoursOp(siteId: string): OperationResult<unknown> {
+	if (!findSite(siteId)) return notFound('No site with that id.');
+	return { status: 200, body: { weekly: siteHours.get(siteId) ?? [], inherited: false } };
+}
+
+export function setSiteHoursOp(
+	siteId: string,
+	body: SetOpeningHoursRequest,
+): OperationResult<unknown> {
+	if (!findSite(siteId)) return notFound('No site with that id.');
+	const error = hoursValidationError(body.weekly);
+	if (error) return error;
+	const weekly = normalizedHours(body.weekly);
+	siteHours.set(siteId, weekly);
+	return { status: 200, body: { weekly, inherited: false } satisfies OpeningHours };
+}
+
+const SITE_BLOCKING_BOOKING_STATUSES = new Set<Booking['status']>([
+	'awaiting_payment',
+	'pending_approval',
+	'confirmed',
+	'checked_in',
+]);
+
+export function closeSiteOp(
+	siteId: string,
+	bookings: readonly Booking[],
+	nowMs = Date.now(),
+): OperationResult<unknown> {
+	const found = findSite(siteId);
+	if (!found) return notFound('No site with that id.');
+	if (found.status === 'closed') return invalidTransition('Site is already closed.');
+	const hasUpcomingOrActiveBooking = bookings.some(
+		(booking) =>
+			booking.siteId === siteId &&
+			SITE_BLOCKING_BOOKING_STATUSES.has(booking.status) &&
+			(booking.status === 'checked_in' || new Date(booking.end).getTime() > nowMs),
+	);
+	if (hasUpcomingOrActiveBooking) {
+		return invalidTransition(
+			'This site has an upcoming or in-progress booking. Resolve those bookings before closing it.',
+		);
+	}
+
+	const updated: Site = { ...found, status: 'closed' };
+	sites = sites.map((site) => (site.id === siteId ? updated : site));
+	return { status: 200, body: updated };
+}
+
+export function reopenSiteOp(siteId: string): OperationResult<unknown> {
+	const found = findSite(siteId);
+	if (!found) return notFound('No site with that id.');
+	if (found.status === 'active') return invalidTransition('Site is already active.');
+	const updated: Site = { ...found, status: 'active' };
+	sites = sites.map((site) => (site.id === siteId ? updated : site));
+	return { status: 200, body: updated };
 }
 
 function validationFailed(errors: FieldError[]): OperationResult<unknown> {
@@ -470,8 +665,15 @@ export function createResourceOp(body: CreateResourceRequest): OperationResult<u
 	if (!resourceTypes.some((type) => type.id === body.resourceTypeId)) {
 		return notFound('No resource type with that id.');
 	}
+	const site = sites.find((candidate) => candidate.id === body.siteId);
+	if (!site) {
+		return notFound('No site with that id.');
+	}
+	if (site.status !== 'active') {
+		return validationFailed([{ field: 'siteId', message: 'Choose an active site.' }]);
+	}
 
-	const now = nowInSiteOffset(DEMO_SITE_TIMEZONE_OFFSET);
+	const now = nowInSiteOffset(currentOffsetFor(site.timezone));
 	const created: Resource = {
 		id: uuidv7(),
 		resourceTypeId: body.resourceTypeId,
@@ -553,9 +755,93 @@ export function deactivateResourceOp(resourceId: string): OperationResult<unknow
 	return moveResourceStatus(resourceId, 'inactive');
 }
 
+export function getResourceHoursOp(resourceId: string): OperationResult<unknown> {
+	const resource = findResource(resourceId);
+	if (!resource) return notFound('No resource with that id.');
+	return { status: 200, body: effectiveHoursForResource(resource) };
+}
+
+export function setResourceHoursOp(
+	resourceId: string,
+	body: SetOpeningHoursRequest,
+): OperationResult<unknown> {
+	const resource = findResource(resourceId);
+	if (!resource) return notFound('No resource with that id.');
+	const error = hoursValidationError(body.weekly);
+	if (error) return error;
+	const weekly = normalizedHours(body.weekly);
+	resourceHours.set(resourceId, weekly);
+	return { status: 200, body: { weekly, inherited: false } satisfies OpeningHours };
+}
+
+export function deleteResourceHoursOp(resourceId: string): OperationResult<unknown> {
+	const resource = findResource(resourceId);
+	if (!resource) return notFound('No resource with that id.');
+	resourceHours.delete(resourceId);
+	return { status: 200, body: effectiveHoursForResource(resource) };
+}
+
+/** Effective weekly hours, including whether the resource currently inherits its site's set. */
+export function effectiveHoursForResource(resourceOrId: Resource | string): OpeningHours {
+	const resource = typeof resourceOrId === 'string' ? findResource(resourceOrId) : resourceOrId;
+	if (!resource) return { weekly: [], inherited: true };
+	const override = resourceHours.get(resource.id);
+	return override
+		? { weekly: override, inherited: false }
+		: { weekly: siteHours.get(resource.siteId) ?? [], inherited: true };
+}
+
+const WEEKDAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+function localWeekdayAndTime(instant: string, timezone: string): { weekday: number; time: string } {
+	const parts = new Intl.DateTimeFormat('en-US', {
+		timeZone: timezone,
+		weekday: 'short',
+		hour: '2-digit',
+		minute: '2-digit',
+		hourCycle: 'h23',
+	}).formatToParts(new Date(instant));
+	const weekdayName = parts.find((part) => part.type === 'weekday')?.value ?? 'Mon';
+	const hour = parts.find((part) => part.type === 'hour')?.value ?? '00';
+	const minute = parts.find((part) => part.type === 'minute')?.value ?? '00';
+	return { weekday: WEEKDAY_NAMES.indexOf(weekdayName), time: `${hour}:${minute}` };
+}
+
+/** True when the complete booking interval falls inside one effective weekly range. */
+export function isResourceOpen(resourceId: string, start: string, end: string): boolean {
+	const resource = findResource(resourceId);
+	if (!resource) return false;
+	const site = findSite(resource.siteId);
+	if (site?.status !== 'active') return false;
+	const startLocal = localWeekdayAndTime(start, site.timezone);
+	const endLocal = localWeekdayAndTime(end, site.timezone);
+	if (
+		startLocal.weekday !== endLocal.weekday ||
+		new Date(end).getTime() <= new Date(start).getTime()
+	) {
+		return false;
+	}
+	return effectiveHoursForResource(resource).weekly.some(
+		(range) =>
+			range.weekday === startLocal.weekday &&
+			range.opens <= startLocal.time &&
+			endLocal.time <= range.closes,
+	);
+}
+
+/** Plain list for availability, which needs every live resource matching a site/type. */
+export function listAllResources(): Resource[] {
+	return resources;
+}
+
 /** Plain lookup (not wrapped in an OperationResult) for other operations that need a resource's own type/site, e.g. when creating a booking. */
 export function findResource(resourceId: string): Resource | undefined {
 	return resources.find((resource) => resource.id === resourceId);
+}
+
+/** Plain lookup for scheduling code that needs a site's timezone or address. */
+export function findSite(siteId: string): Site | undefined {
+	return sites.find((site) => site.id === siteId);
 }
 
 /** Plain lookup (not wrapped in an OperationResult) for other operations that need a resource type's live flow config, e.g. when creating a booking. */
