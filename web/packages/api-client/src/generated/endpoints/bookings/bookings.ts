@@ -392,7 +392,7 @@ export const useCheckInBooking = <
   return useMutation(mutationOptions);
 };
 /**
- * Moves a checked_in booking to completed. Normally run by a timer at the end of the slot; exposed here for an admin to end a stay early.
+ * Moves a checked_in booking to completed. Normally run by a timer at the end of the slot; exposed here for an admin to end a stay early. When the saved payment mode is `complete`, the linked payment must already be `paid`, otherwise returns `409 INVALID_TRANSITION`. Completion never charges or marks a payment paid.
  * @summary Complete
  */
 export const completeBooking = (bookingId: string, signal?: AbortSignal) => {

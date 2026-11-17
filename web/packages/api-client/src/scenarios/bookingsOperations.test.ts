@@ -20,7 +20,6 @@ import {
 // Seeded booking ids (bookingsOperations.ts's seedBookings).
 const PENDING_APPROVAL_BOOKING_ID = '0193f4c7-6ba2-7dae-de91-805c3d2e1f0a';
 const CONFIRMED_PHONE_BOOTH_BOOKING_ID = '8a4bf29c-4883-4836-8ce8-9126b41a873b';
-const CONFIRMED_COURT_BOOKING_ID = '06364cc3-eea0-474a-af58-c86c15e8f0cf';
 
 // Seeded bookings (bookingsOperations.ts's seedBookings): two fixed-date
 // meeting-room bookings on 2026-12-15 (09:00-09:30 confirmed, 14:00-16:30
@@ -132,7 +131,7 @@ describe('operator-triggered actor attribution', () => {
 	});
 
 	it('noShowOp attributes the transition to the demo operator, not `system`', () => {
-		const result = noShowOp(CONFIRMED_COURT_BOOKING_ID);
+		const result = noShowOp(CONFIRMED_PHONE_BOOTH_BOOKING_ID);
 		const booking = result.body as Booking;
 		const entry = booking.history.at(-1);
 		expect(entry?.actor.type).toBe('user');
@@ -184,7 +183,7 @@ describe('timestamp convention', () => {
 	});
 
 	it("writes a transition's occurredAt in the site's offset, not bare UTC", () => {
-		const result = noShowOp(CONFIRMED_COURT_BOOKING_ID);
+		const result = noShowOp(CONFIRMED_PHONE_BOOTH_BOOKING_ID);
 		const booking = result.body as Booking;
 		expect(booking.history.at(-1)?.occurredAt).toMatch(/\+07:00$/);
 		expect(booking.updatedAt).toMatch(/\+07:00$/);

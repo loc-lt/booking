@@ -1,19 +1,22 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
 	Booking,
 	CreateResourceTypeRequest,
 	Payment,
 	PaymentPolicy,
 	Refund,
+	Rule,
 } from '../generated/models';
 import { isoStringAtOffset } from '../timezone';
 import {
 	approveOp,
+	cancelOp,
 	checkInOp,
 	completeOp,
 	createBookingOp,
 	getBookingOp,
 	onPaymentPaid,
+	rejectOp,
 	resetBookingsState,
 } from './bookingsOperations';
 import {
@@ -32,10 +35,12 @@ import {
 	createResourceTypeOp,
 	DEMO_SITE_ID,
 	DEMO_SITE_TIMEZONE_OFFSET,
+	findResourceType,
 	PHONE_BOOTH_1_ID,
 	resetResourceTypesState,
+	updateResourceTypeOp,
 } from './resourceTypesOperations';
-import { createRuleOp, resetRulesState } from './rulesOperations';
+import { createRuleOp, resetRulesState, updateRuleOp } from './rulesOperations';
 
 function createPaidResourceType(
 	payment: PaymentPolicy,
@@ -81,6 +86,8 @@ beforeEach(() => {
 	resetBookingsState();
 	resetPaymentsState();
 });
+
+afterEach(() => vi.useRealTimers());
 
 describe('getPaymentOp', () => {
 	it('404s for a payment that does not exist', () => {
@@ -287,97 +294,289 @@ describe('require_payment rule — conditional payment gate', () => {
 			},
 			'require-payment-existing-policy',
 		).body as Booking;
-		expect(created.status).toBe('confirmed');
+		expect(created.status).toBe('awaiting_payment');
 		expect(created.paymentId).toBeTruthy();
 	});
 });
 
-describe('mode: "confirm" — awaiting_payment gate (docs/domain/booking.md move table)', () => {
-	it('creates the booking as awaiting_payment, not confirmed, with no approval configured', () => {
-		const { resourceId } = createPaidResourceType({ mode: 'confirm', amountMinor: 40000 });
-		const result = createBookingOp(
-			{ resourceId, start: '2026-12-22T09:00:00+07:00', end: '2026-12-22T10:00:00+07:00' },
-			'confirm-mode-no-approval',
-		);
-		const booking = result.body as Booking;
-		expect(booking.status).toBe('awaiting_payment');
-		expect(booking.paymentId).toBeTruthy();
-		expect((getPaymentOp(booking.paymentId as string).body as Payment).status).toBe('pending');
-	});
+describe('payment timing lifecycle', () => {
+	it.each([
+		['upfront', 'instant', 'awaiting_payment'],
+		['upfront', 'approval', 'awaiting_payment'],
+		['confirm', 'instant', 'awaiting_payment'],
+		['confirm', 'approval', 'pending_approval'],
+		['complete', 'instant', 'confirmed'],
+		['complete', 'approval', 'pending_approval'],
+		['none', 'instant', 'confirmed'],
+		['none', 'approval', 'pending_approval'],
+	] as const)(
+		'%s with %s confirmation follows the payment/approval order',
+		(mode, confirmation, initialStatus) => {
+			const { resourceId } = createPaidResourceType(samplePolicy({ mode }), confirmation);
+			const request = {
+				resourceId,
+				start: '2026-12-22T09:00:00+07:00',
+				end: '2026-12-22T10:00:00+07:00',
+			};
+			const result = createBookingOp(request, 'timing-matrix');
+			expect(result.status).toBe(201);
+			const created = result.body as Booking;
+			expect(created.status).toBe(initialStatus);
+			expect(createBookingOp(request, 'timing-matrix').body).toEqual(created);
+			expect(createBookingOp(request, 'competing-booking').status).toBe(409);
+			let booking = created;
+			const expectedHistory: Booking['status'][] = [initialStatus];
 
-	it('moves straight to confirmed once paid, when no approval is required', () => {
-		const { resourceId } = createPaidResourceType({ mode: 'confirm', amountMinor: 40000 });
-		const created = createBookingOp(
-			{ resourceId, start: '2026-12-22T09:00:00+07:00', end: '2026-12-22T10:00:00+07:00' },
-			'confirm-mode-paid-no-approval',
-		).body as Booking;
+			if (mode === 'none' || (mode === 'confirm' && confirmation === 'approval')) {
+				expect(booking.paymentId).toBeUndefined();
+			} else {
+				const payment = getPaymentOp(booking.paymentId as string).body as Payment;
+				expect(payment.status).toBe('pending');
+				if (mode === 'complete') expect(payment.expiresAt).toBeUndefined();
+				else expect(payment.expiresAt).toBeDefined();
+			}
+			// Advance through the two optional gates in the order selected by policy.
+			while (booking.status === 'awaiting_payment' || booking.status === 'pending_approval') {
+				if (booking.status === 'awaiting_payment') {
+					expect(approveOp(booking.id).status).toBe(409);
+					expect(checkInOp(booking.id).status).toBe(409);
+					onPaymentPaid(booking.id); // A callback alone cannot bypass an unpaid payment.
+					expect((getBookingOp(booking.id).body as Booking).status).toBe('awaiting_payment');
+					expect(markPaymentPaidOp(booking.paymentId as string, {}).status).toBe(200);
+					onPaymentPaid(booking.id);
+					expectedHistory.push(
+						mode === 'upfront' && confirmation === 'approval' ? 'pending_approval' : 'confirmed',
+					);
+				} else {
+					expect(approveOp(booking.id).status).toBe(200);
+					expectedHistory.push(mode === 'confirm' ? 'awaiting_payment' : 'confirmed');
+				}
+				booking = getBookingOp(booking.id).body as Booking;
+				expect(booking.status).toBe(expectedHistory.at(-1));
+				expect(expectedHistory.length).toBeLessThanOrEqual(3);
+			}
+			expect(booking.status).toBe('confirmed');
+			expect(booking.history.map((entry) => entry.toStatus)).toEqual(expectedHistory);
+			onPaymentPaid(booking.id);
+			expect(getBookingOp(booking.id).body).toEqual(booking); // Duplicate callbacks do not add history.
+		},
+	);
 
-		markPaymentPaidOp(created.paymentId as string, {});
-		onPaymentPaid(created.id);
-
-		expect((getBookingOp(created.id).body as Booking).status).toBe('confirmed');
-	});
-
-	it('moves to pending_approval once paid, when approval is also required — payment gates before approval', () => {
-		const { resourceId } = createPaidResourceType(
-			{ mode: 'confirm', amountMinor: 40000 },
+	it('starts the after-approval hold at approval time and keeps the original policy', () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date('2026-12-21T09:00:00+07:00'));
+		const { resourceId, resourceTypeId } = createPaidResourceType(
+			samplePolicy({ mode: 'confirm' }),
 			'approval',
 		);
 		const created = createBookingOp(
 			{ resourceId, start: '2026-12-22T09:00:00+07:00', end: '2026-12-22T10:00:00+07:00' },
-			'confirm-mode-with-approval',
+			'approval-hold',
 		).body as Booking;
-
-		// Payment is required before approval is even checked, per the move table.
-		expect(created.status).toBe('awaiting_payment');
-
-		markPaymentPaidOp(created.paymentId as string, {});
+		const type = findResourceType(resourceTypeId);
+		if (!type) throw new Error('Expected the created resource type.');
+		expect(
+			updateResourceTypeOp(type.id, {
+				baseVersion: type.version,
+				availabilityConfig: type.availabilityConfig,
+				flowConfig: {
+					...type.flowConfig,
+					payment: samplePolicy({ mode: 'none', amountMinor: 90000 }),
+				},
+			}).status,
+		).toBe(200);
+		vi.advanceTimersByTime(60 * 60_000);
+		const approved = approveOp(created.id).body as Booking;
+		expect(approved.status).toBe('awaiting_payment');
+		const payment = getPaymentOp(approved.paymentId as string).body as Payment;
+		expect(payment.amountMinor).toBe(50000);
+		expect(new Date(payment.expiresAt as string).getTime()).toBe(Date.now() + 15 * 60_000);
+		expect(approveOp(created.id).status).toBe(409);
+		markPaymentPaidOp(payment.id, {});
 		onPaymentPaid(created.id);
-		expect((getBookingOp(created.id).body as Booking).status).toBe('pending_approval');
-
-		approveOp(created.id);
 		expect((getBookingOp(created.id).body as Booking).status).toBe('confirmed');
 	});
 
-	it('onPaymentPaid no-ops for a booking that is not awaiting_payment (e.g. an upfront payment, never a gate)', () => {
-		const result = createBookingOp(
-			{
-				resourceId: COURT_1_ID,
-				start: '2026-12-23T09:00:00+07:00',
-				end: '2026-12-23T10:00:00+07:00',
-			},
-			'upfront-onpaymentpaid-noop',
-		);
-		const booking = result.body as Booking;
-		expect(booking.status).toBe('confirmed'); // sports court is mode: "upfront", never gated
+	it.each(['upfront', 'confirm'] as const)(
+		'keeps rule-required approval for %s even if the rule is disabled later',
+		(mode) => {
+			const { resourceId } = createPaidResourceType(samplePolicy({ mode }));
+			const rule = createRuleOp({
+				label: 'Review required',
+				scope: { resourceId },
+				consequence: 'require_approval',
+				priority: 10,
+			}).body as Rule;
+			const created = createBookingOp(
+				{ resourceId, start: '2026-12-22T09:00:00+07:00', end: '2026-12-22T10:00:00+07:00' },
+				'saved-review',
+			).body as Booking;
+			expect(
+				updateRuleOp(rule.id, { ...rule, baseVersion: rule.version, enabled: false }).status,
+			).toBe(200);
+			if (mode === 'upfront') {
+				markPaymentPaidOp(created.paymentId as string, {});
+				onPaymentPaid(created.id);
+			}
+			expect((getBookingOp(created.id).body as Booking).status).toBe('pending_approval');
+			const approved = approveOp(created.id).body as Booking;
+			if (mode === 'confirm') {
+				markPaymentPaidOp(approved.paymentId as string, {});
+				onPaymentPaid(created.id);
+			}
+			expect((getBookingOp(created.id).body as Booking).status).toBe('confirmed');
+		},
+	);
 
-		markPaymentPaidOp(booking.paymentId as string, {});
-		onPaymentPaid(booking.id); // should be a no-op, not throw or change anything
-		expect((getBookingOp(booking.id).body as Booking).status).toBe('confirmed');
+	it('does not add a newly published approval rule to an unpaid booking', () => {
+		const { resourceId } = createPaidResourceType(samplePolicy());
+		const created = createBookingOp(
+			{ resourceId, start: '2026-12-22T09:00:00+07:00', end: '2026-12-22T10:00:00+07:00' },
+			'new-review',
+		).body as Booking;
+		createRuleOp({
+			label: 'Review required',
+			scope: { resourceId },
+			consequence: 'require_approval',
+			priority: 10,
+		});
+		markPaymentPaidOp(created.paymentId as string, {});
+		onPaymentPaid(created.id);
+		expect((getBookingOp(created.id).body as Booking).status).toBe('confirmed');
 	});
+
+	it('does not request payment when an after-approval booking is rejected', () => {
+		const { resourceId } = createPaidResourceType(samplePolicy({ mode: 'confirm' }), 'approval');
+		const created = createBookingOp(
+			{ resourceId, start: '2026-12-22T09:00:00+07:00', end: '2026-12-22T10:00:00+07:00' },
+			'reject-before-charge',
+		).body as Booking;
+		const rejected = rejectOp(created.id, { reason: 'Unavailable' }).body as Booking;
+		expect(rejected.status).toBe('rejected');
+		expect(rejected.paymentId).toBeUndefined();
+		expect(approveOp(created.id).status).toBe(409);
+	});
+
+	it('does not revive a cancelled booking when a payment arrives later', () => {
+		const { resourceId } = createPaidResourceType(samplePolicy());
+		const created = createBookingOp(
+			{ resourceId, start: '2099-12-22T09:00:00+07:00', end: '2099-12-22T10:00:00+07:00' },
+			'cancel-before-payment',
+		).body as Booking;
+		expect(cancelOp(created.id).status).toBe(200);
+		markPaymentPaidOp(created.paymentId as string, {});
+		onPaymentPaid(created.id);
+		expect((getBookingOp(created.id).body as Booking).status).toBe('cancelled');
+	});
+
+	it.each(['none', 'upfront', 'confirm', 'complete'] as const)(
+		'a payment rule adds a gate for %s without charging twice',
+		(mode) => {
+			const { resourceId } = createPaidResourceType(samplePolicy({ mode }), 'approval');
+			createRuleOp({
+				label: 'Payment required',
+				scope: { resourceId },
+				consequence: 'require_payment',
+				priority: 10,
+			});
+			const created = createBookingOp(
+				{ resourceId, start: '2026-12-22T09:00:00+07:00', end: '2026-12-22T10:00:00+07:00' },
+				'payment-rule',
+			).body as Booking;
+			expect(created.status).toBe('awaiting_payment');
+			markPaymentPaidOp(created.paymentId as string, {});
+			onPaymentPaid(created.id);
+			expect((getBookingOp(created.id).body as Booking).status).toBe('pending_approval');
+			const approved = approveOp(created.id).body as Booking;
+			expect(approved.status).toBe('confirmed');
+			expect(approved.paymentId).toBe(created.paymentId);
+		},
+	);
 });
 
-describe('mode: "complete" — charge on completion (docs/domain/booking.md move table)', () => {
-	it('creates the booking confirmed with a pending payment, then captures it on completion', () => {
-		const { resourceId } = createPaidResourceType({ mode: 'complete', amountMinor: 30000 });
-		const nowMs = Date.now();
-		const created = createBookingOp(
-			{
-				resourceId,
-				start: isoStringAtOffset(nowMs - 5 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
-				end: isoStringAtOffset(nowMs + 10 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
-			},
-			'complete-mode-key',
-		).body as Booking;
+describe('mode: "complete" — payment required before completion', () => {
+	it.each(['missing', 'refunded'] as const)(
+		'does not complete when the payment is %s',
+		(paymentState) => {
+			const { resourceId } = createPaidResourceType(samplePolicy({ mode: 'complete' }));
+			const nowMs = Date.now();
+			const created = createBookingOp(
+				{
+					resourceId,
+					start: isoStringAtOffset(nowMs - 5 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
+					end: isoStringAtOffset(nowMs + 10 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
+				},
+				'unresolved-completion',
+			).body as Booking;
+			const checkedIn = checkInOp(created.id);
+			expect(checkedIn.status).toBe(200);
+			if (paymentState === 'missing') {
+				resetPaymentsState();
+			} else {
+				markPaymentPaidOp(created.paymentId as string, {});
+				const refund = createRefundForPayment(created.paymentId as string, 50000);
+				markRefundSucceededOp(refund.id, {});
+			}
+			expect(completeOp(created.id).status).toBe(409);
+			expect(getBookingOp(created.id).body).toEqual(checkedIn.body);
+		},
+	);
 
-		// Not gated — complete mode only charges later, on completion.
-		expect(created.status).toBe('confirmed');
-		expect((getPaymentOp(created.paymentId as string).body as Payment).status).toBe('pending');
+	it.each(['instant', 'approval'] as const)(
+		'requires payment before completion with %s confirmation using the saved policy',
+		(confirmation) => {
+			const { resourceId, resourceTypeId } = createPaidResourceType(
+				{
+					mode: 'complete',
+					amountMinor: 30000,
+				},
+				confirmation,
+			);
+			const nowMs = Date.now();
+			const created = createBookingOp(
+				{
+					resourceId,
+					start: isoStringAtOffset(nowMs - 5 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
+					end: isoStringAtOffset(nowMs + 10 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
+				},
+				'complete-mode-key',
+			).body as Booking;
 
-		checkInOp(created.id);
-		completeOp(created.id);
+			// Confirmation and check-in are allowed before payment; completion is gated.
+			expect(created.status).toBe(confirmation === 'approval' ? 'pending_approval' : 'confirmed');
+			expect((getPaymentOp(created.paymentId as string).body as Payment).status).toBe('pending');
+			expect((getPaymentOp(created.paymentId as string).body as Payment).expiresAt).toBeUndefined();
+			if (confirmation === 'approval') expect(approveOp(created.id).status).toBe(200);
 
-		expect((getPaymentOp(created.paymentId as string).body as Payment).status).toBe('paid');
-		expect((getBookingOp(created.id).body as Booking).status).toBe('completed');
-	});
+			const type = findResourceType(resourceTypeId);
+			if (!type) throw new Error('Expected the created resource type.');
+			updateResourceTypeOp(type.id, {
+				baseVersion: type.version,
+				availabilityConfig: type.availabilityConfig,
+				flowConfig: { ...type.flowConfig, payment: { mode: 'none' } },
+			});
+			const checkedIn = checkInOp(created.id);
+			expect(checkedIn.status).toBe(200);
+			const pendingPayment = getPaymentOp(created.paymentId as string).body;
+			const denied = completeOp(created.id);
+			expect(denied.status).toBe(409);
+			expect(denied.body).toMatchObject({
+				code: 'INVALID_TRANSITION',
+				detail: 'Payment must be received before this booking can be completed.',
+			});
+			expect(getBookingOp(created.id).body).toEqual(checkedIn.body);
+			expect(getPaymentOp(created.paymentId as string).body).toEqual(pendingPayment);
+
+			expect(markPaymentPaidOp(created.paymentId as string, {}).status).toBe(200);
+			onPaymentPaid(created.id);
+			expect(getBookingOp(created.id).body).toEqual(checkedIn.body);
+			const receivedPayment = getPaymentOp(created.paymentId as string).body;
+			expect(completeOp(created.id).status).toBe(200);
+			expect(getPaymentOp(created.paymentId as string).body).toEqual(receivedPayment);
+			expect(completeOp(created.id).status).toBe(409);
+
+			expect((getPaymentOp(created.paymentId as string).body as Payment).status).toBe('paid');
+			expect((getBookingOp(created.id).body as Booking).status).toBe('completed');
+		},
+	);
 });

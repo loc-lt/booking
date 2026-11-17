@@ -1,5 +1,5 @@
 import { ApiError, useGetBooking, useListResources } from '@booking-core/api-client';
-import { BookingCard } from '@booking-core/booking-ui';
+import { BOOKING_STATUS_LABELS, BookingCard } from '@booking-core/booking-ui';
 import { Skeleton } from '@booking-core/ui';
 import { Link } from '@tanstack/react-router';
 
@@ -33,12 +33,20 @@ export function BookingConfirmationPage({ bookingId }: { bookingId: string }) {
 	return (
 		<div className='mx-auto flex max-w-2xl flex-col gap-4 p-6'>
 			<h1 className='text-xl font-semibold'>
-				{isDenied ? "Booking couldn't be confirmed" : 'Booking confirmed'}
+				{isDenied
+					? "Booking couldn't be confirmed"
+					: `Booking ${BOOKING_STATUS_LABELS[booking.status].toLowerCase()}`}
 			</h1>
 			<BookingCard booking={booking} resourceLabel={resourceLabel} />
+			{booking.status === 'awaiting_payment' && (
+				<p className='text-muted-foreground text-sm'>
+					Payment is required before this booking can proceed. Contact the operator to arrange
+					payment.
+				</p>
+			)}
 			{booking.status === 'pending_approval' && (
 				<p className='text-muted-foreground text-sm'>
-					This resource type needs approval — you'll be notified once it's reviewed.
+					Your booking needs approval — you'll be notified once it's reviewed.
 				</p>
 			)}
 			<Link to='/bookings' className='text-sm hover:underline'>

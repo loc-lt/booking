@@ -47,13 +47,14 @@ Nine fixed statuses. Tenants never add statuses; their policies switch optional 
 | submitted | `require_payment` | awaiting_payment | Payment policy, or a matching `require_payment` rule | Payment hold or charge |
 | submitted, awaiting_payment | `require_approval`, `paid` | pending_approval | Approval rules | Approver notified |
 | submitted, awaiting_payment, pending_approval | `confirm`, `paid`, `approve` | confirmed | System or approver | Confirmation, calendar update |
+| pending_approval | `approve` | awaiting_payment | Approver, when payment is due after approval | Payment requested; confirmed once paid |
 | awaiting_payment | `payment_failed`, timeout | expired | Payment provider or timer | Slot released |
 | pending_approval | `reject` | rejected | Approver | Money released, member told why |
 | awaiting_payment, pending_approval, confirmed | `cancel` | cancelled | Member or admin | Cancellation policy, refund if any |
 | confirmed | `check_in` | checked_in | Member (if `selfCheckInAllowed`) or admin | Only if check-in is `required`, and only inside the check-in window |
 | confirmed | `complete` | completed | Timer (`AUTO_COMPLETE`) | Only if check-in is **not** `required` — otherwise the booking would sit in `confirmed` forever once it has no `checked_in` path to take |
 | confirmed | `no_show` | no_show | Timer | No-show policy: release, fee or strike |
-| checked_in | `complete` | completed | Timer or check-out | Usage recorded; charge if pay-after-use |
+| checked_in | `complete` | completed | Timer or check-out | Usage recorded; when payment mode is `complete`, payment must already be paid |
 
 Every move goes through one `transition()` function. It runs the rules and the payment hook, writes history, and emits exactly one event, so a booking can never reach an impossible state.
 
@@ -73,10 +74,12 @@ The payment policy says **which transition takes the money** — `flowConfig.pay
 | --- | --- | --- |
 | Pay before review | `upfront` | Hold at submit, capture on approve, release on reject |
 | Pay after approval | `confirm` | Approved → awaiting payment → confirmed once paid |
-| Pay after use | `complete` | Card saved at submit, charged for actual usage on completion |
+| Pay before completion | `complete` | Payment pending during use; completion is blocked until payment is paid |
 | Monthly invoice | `none` + invoice | Each completed booking adds a line to the month's invoice |
 | Free | `none` | The payment hook does nothing |
 
 A new payment timing is a new `mode` option, never a change to the pipeline or the lifecycle.
+
+`upfront` enters `awaiting_payment` at submission, then moves to `pending_approval` if review is required or `confirmed` otherwise. `confirm` enters `pending_approval` first when review is required; approval starts the unpaid hold and moves it to `awaiting_payment`. Without review, `confirm` enters `awaiting_payment` immediately. `complete` does not block confirmation or check-in on payment or start an unpaid slot-hold timer at submission. It leaves the booking `checked_in` until the linked payment is `paid`; payment success does not automatically complete the booking. Completion never marks a payment paid, and attempts while unpaid return `409 INVALID_TRANSITION` without changing the booking or payment. Payment timing and price are saved in the booking's `appliedConfig.payment`, so later policy changes cannot change its payment flow.
 
 A `require_payment` rule ([rules.md](rules.md)) sits alongside the policy, not instead of it: it can push a booking that the policy wouldn't otherwise gate into `awaiting_payment`, the same way a `require_approval` rule can add approval on top of a policy that doesn't ask for it. It never skips a payment the policy already takes earlier (e.g. `upfront`'s hold at submit).

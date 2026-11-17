@@ -72,6 +72,17 @@ beforeEach(() => {
 });
 
 describe('BookingConfirmationPage', () => {
+	it('shows the unpaid status and payment instructions instead of confirming the booking', async () => {
+		renderPage(makeBooking({ status: 'awaiting_payment' }));
+		expect(
+			await screen.findByRole('heading', { name: 'Booking awaiting payment' }),
+		).toBeInTheDocument();
+		expect(
+			screen.getByText(/Payment is required before this booking can proceed/),
+		).toBeInTheDocument();
+		expect(screen.queryByText('Booking confirmed')).not.toBeInTheDocument();
+	});
+
 	it('shows a confirmed heading and no approval note for a confirmed booking', async () => {
 		renderPage(makeBooking({ status: 'confirmed' }));
 
@@ -88,6 +99,10 @@ describe('BookingConfirmationPage', () => {
 	it('shows the pending-approval note only while awaiting approval', async () => {
 		renderPage(makeBooking({ status: 'pending_approval' }));
 
-		expect(await screen.findByText(/you'll be notified once it's reviewed/)).toBeInTheDocument();
+		expect(
+			await screen.findByRole('heading', { name: 'Booking pending approval' }),
+		).toBeInTheDocument();
+		expect(screen.getByText(/you'll be notified once it's reviewed/)).toBeInTheDocument();
+		expect(screen.queryByText('Booking confirmed')).not.toBeInTheDocument();
 	});
 });

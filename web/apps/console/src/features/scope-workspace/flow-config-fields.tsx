@@ -30,7 +30,7 @@ const PAYMENT_MODE_ITEMS: { value: PaymentPolicy['mode']; label: string }[] = [
 	{ value: 'none', label: 'Free by default (rules may require payment)' },
 	{ value: 'upfront', label: 'Pay before review' },
 	{ value: 'confirm', label: 'Pay after approval' },
-	{ value: 'complete', label: 'Pay after use' },
+	{ value: 'complete', label: 'Pay before completion' },
 ];
 
 export function FlowConfigFields({

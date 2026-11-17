@@ -140,6 +140,42 @@ export const getCreateAvailabilityExceptionResponseMock = (
           max: undefined,
         }),
       },
+      payment: faker.helpers.arrayElement([
+        {
+          mode: faker.helpers.arrayElement([
+            "none",
+            "upfront",
+            "confirm",
+            "complete",
+          ] as const),
+          amountMinor: faker.helpers.arrayElement([
+            faker.number.int({ min: 1, max: undefined }),
+            undefined,
+          ]),
+          per: faker.helpers.arrayElement([
+            faker.helpers.arrayElement(["booking"] as const),
+            undefined,
+          ]),
+          holdMinutes: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          refundRules: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 10 }) },
+              (_, i) => i + 1,
+            ).map(() => ({
+              minutesBefore: faker.number.int({
+                min: undefined,
+                max: undefined,
+              }),
+              percent: faker.number.int({ min: 0, max: 100 }),
+            })),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
     },
     history: Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },

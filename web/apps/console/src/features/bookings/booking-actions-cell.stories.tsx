@@ -72,3 +72,18 @@ export const Confirmed: Story = {
 export const CheckedIn: Story = {
 	args: { booking: { ...CONFIRMED_BOOKING, status: 'checked_in' } },
 };
+
+// Uses the seeded pending payment to preview the payment gate.
+export const PaymentRequiredBeforeCompletion: Story = {
+	args: {
+		booking: {
+			...CONFIRMED_BOOKING,
+			status: 'checked_in',
+			paymentId: 'e5ff5c7b-d3ea-4df8-9c28-ae433c8dd5da',
+			appliedConfig: {
+				...CONFIRMED_BOOKING.appliedConfig,
+				payment: { mode: 'complete', amountMinor: 50000 },
+			},
+		},
+	},
+};

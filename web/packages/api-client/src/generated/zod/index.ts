@@ -214,7 +214,7 @@ export const listResourceTypesResponse = zod.object({
             })
             .optional()
             .describe(
-              "Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (card saved at submit, charged on completion).\n",
+              "Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (payment required before completion; the booking stays checked in until its payment is paid and completion is requested).\n",
             ),
         })
         .describe(
@@ -430,7 +430,7 @@ export const createResourceTypeBody = zod.object({
         })
         .optional()
         .describe(
-          "Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (card saved at submit, charged on completion).\n",
+          "Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (payment required before completion; the booking stays checked in until its payment is paid and completion is requested).\n",
         ),
     })
     .describe(
@@ -644,7 +644,7 @@ export const getResourceTypeResponse = zod.object({
         })
         .optional()
         .describe(
-          "Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (card saved at submit, charged on completion).\n",
+          "Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (payment required before completion; the booking stays checked in until its payment is paid and completion is requested).\n",
         ),
     })
     .describe(
@@ -779,7 +779,7 @@ export const updateResourceTypeBody = zod.object({
         })
         .optional()
         .describe(
-          "Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (card saved at submit, charged on completion).\n",
+          "Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (payment required before completion; the booking stays checked in until its payment is paid and completion is requested).\n",
         ),
     })
     .describe(
@@ -976,7 +976,7 @@ export const updateResourceTypeResponse = zod.object({
         })
         .optional()
         .describe(
-          "Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (card saved at submit, charged on completion).\n",
+          "Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (payment required before completion; the booking stays checked in until its payment is paid and completion is requested).\n",
         ),
     })
     .describe(
@@ -2204,6 +2204,10 @@ export const listBookingsHeader = zod.object({
 });
 
 export const listBookingsResponseDataItemAppliedConfigCheckInSelfCheckInAllowedDefault = true;
+export const listBookingsResponseDataItemAppliedConfigPaymentModeDefault =
+  "none";
+export const listBookingsResponseDataItemAppliedConfigPaymentRefundRulesItemPercentMin = 0;
+export const listBookingsResponseDataItemAppliedConfigPaymentRefundRulesItemPercentMax = 100;
 
 export const listBookingsResponse = zod.object({
   data: zod.array(
@@ -2272,6 +2276,52 @@ export const listBookingsResponse = zod.object({
                 "Cancellation is allowed up to this many minutes before the booking starts.",
               ),
           }),
+          payment: zod
+            .object({
+              mode: zod.enum(["none", "upfront", "confirm", "complete"]),
+              amountMinor: zod
+                .number()
+                .min(1)
+                .optional()
+                .describe(
+                  "The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents). Required for a paid mode and whenever an enabled `require_payment` rule can match this resource type, including when `mode` is `none` and the rule conditionally turns payment on.",
+                ),
+              per: zod
+                .enum(["booking"])
+                .optional()
+                .describe(
+                  "What `amountMinor` is charged per. Only whole-booking pricing exists today; per-seat or per-day may be added later.",
+                ),
+              holdMinutes: zod
+                .number()
+                .optional()
+                .describe(
+                  "How long an unpaid hold on the slot is kept before it releases.",
+                ),
+              refundRules: zod
+                .array(
+                  zod.object({
+                    minutesBefore: zod
+                      .number()
+                      .describe(
+                        "Cancelling at least this many minutes before the booking's start refunds `percent`. Rules are checked in the order given; the first one the cancellation qualifies for applies.",
+                      ),
+                    percent: zod
+                      .number()
+                      .min(
+                        listBookingsResponseDataItemAppliedConfigPaymentRefundRulesItemPercentMin,
+                      )
+                      .max(
+                        listBookingsResponseDataItemAppliedConfigPaymentRefundRulesItemPercentMax,
+                      ),
+                  }),
+                )
+                .optional(),
+            })
+            .optional()
+            .describe(
+              "Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (payment required before completion; the booking stays checked in until its payment is paid and completion is requested).\n",
+            ),
         })
         .describe(
           "The resource type's policies at the moment this booking was made. Changing settings later never changes this.",
@@ -2383,6 +2433,9 @@ export const getBookingHeader = zod.object({
 });
 
 export const getBookingResponseAppliedConfigCheckInSelfCheckInAllowedDefault = true;
+export const getBookingResponseAppliedConfigPaymentModeDefault = "none";
+export const getBookingResponseAppliedConfigPaymentRefundRulesItemPercentMin = 0;
+export const getBookingResponseAppliedConfigPaymentRefundRulesItemPercentMax = 100;
 
 export const getBookingResponse = zod.object({
   id: zod.string().uuid().describe("UUIDv7 string."),
@@ -2449,6 +2502,52 @@ export const getBookingResponse = zod.object({
             "Cancellation is allowed up to this many minutes before the booking starts.",
           ),
       }),
+      payment: zod
+        .object({
+          mode: zod.enum(["none", "upfront", "confirm", "complete"]),
+          amountMinor: zod
+            .number()
+            .min(1)
+            .optional()
+            .describe(
+              "The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents). Required for a paid mode and whenever an enabled `require_payment` rule can match this resource type, including when `mode` is `none` and the rule conditionally turns payment on.",
+            ),
+          per: zod
+            .enum(["booking"])
+            .optional()
+            .describe(
+              "What `amountMinor` is charged per. Only whole-booking pricing exists today; per-seat or per-day may be added later.",
+            ),
+          holdMinutes: zod
+            .number()
+            .optional()
+            .describe(
+              "How long an unpaid hold on the slot is kept before it releases.",
+            ),
+          refundRules: zod
+            .array(
+              zod.object({
+                minutesBefore: zod
+                  .number()
+                  .describe(
+                    "Cancelling at least this many minutes before the booking's start refunds `percent`. Rules are checked in the order given; the first one the cancellation qualifies for applies.",
+                  ),
+                percent: zod
+                  .number()
+                  .min(
+                    getBookingResponseAppliedConfigPaymentRefundRulesItemPercentMin,
+                  )
+                  .max(
+                    getBookingResponseAppliedConfigPaymentRefundRulesItemPercentMax,
+                  ),
+              }),
+            )
+            .optional(),
+        })
+        .optional()
+        .describe(
+          "Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (payment required before completion; the booking stays checked in until its payment is paid and completion is requested).\n",
+        ),
     })
     .describe(
       "The resource type's policies at the moment this booking was made. Changing settings later never changes this.",
@@ -2519,6 +2618,9 @@ export const checkInBookingHeader = zod.object({
 });
 
 export const checkInBookingResponseAppliedConfigCheckInSelfCheckInAllowedDefault = true;
+export const checkInBookingResponseAppliedConfigPaymentModeDefault = "none";
+export const checkInBookingResponseAppliedConfigPaymentRefundRulesItemPercentMin = 0;
+export const checkInBookingResponseAppliedConfigPaymentRefundRulesItemPercentMax = 100;
 
 export const checkInBookingResponse = zod.object({
   id: zod.string().uuid().describe("UUIDv7 string."),
@@ -2585,6 +2687,52 @@ export const checkInBookingResponse = zod.object({
             "Cancellation is allowed up to this many minutes before the booking starts.",
           ),
       }),
+      payment: zod
+        .object({
+          mode: zod.enum(["none", "upfront", "confirm", "complete"]),
+          amountMinor: zod
+            .number()
+            .min(1)
+            .optional()
+            .describe(
+              "The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents). Required for a paid mode and whenever an enabled `require_payment` rule can match this resource type, including when `mode` is `none` and the rule conditionally turns payment on.",
+            ),
+          per: zod
+            .enum(["booking"])
+            .optional()
+            .describe(
+              "What `amountMinor` is charged per. Only whole-booking pricing exists today; per-seat or per-day may be added later.",
+            ),
+          holdMinutes: zod
+            .number()
+            .optional()
+            .describe(
+              "How long an unpaid hold on the slot is kept before it releases.",
+            ),
+          refundRules: zod
+            .array(
+              zod.object({
+                minutesBefore: zod
+                  .number()
+                  .describe(
+                    "Cancelling at least this many minutes before the booking's start refunds `percent`. Rules are checked in the order given; the first one the cancellation qualifies for applies.",
+                  ),
+                percent: zod
+                  .number()
+                  .min(
+                    checkInBookingResponseAppliedConfigPaymentRefundRulesItemPercentMin,
+                  )
+                  .max(
+                    checkInBookingResponseAppliedConfigPaymentRefundRulesItemPercentMax,
+                  ),
+              }),
+            )
+            .optional(),
+        })
+        .optional()
+        .describe(
+          "Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (payment required before completion; the booking stays checked in until its payment is paid and completion is requested).\n",
+        ),
     })
     .describe(
       "The resource type's policies at the moment this booking was made. Changing settings later never changes this.",
@@ -2638,7 +2786,7 @@ export const checkInBookingResponse = zod.object({
 });
 
 /**
- * Moves a checked_in booking to completed. Normally run by a timer at the end of the slot; exposed here for an admin to end a stay early.
+ * Moves a checked_in booking to completed. Normally run by a timer at the end of the slot; exposed here for an admin to end a stay early. When the saved payment mode is `complete`, the linked payment must already be `paid`, otherwise returns `409 INVALID_TRANSITION`. Completion never charges or marks a payment paid.
  * @summary Complete
  */
 export const completeBookingParams = zod.object({
@@ -2655,6 +2803,9 @@ export const completeBookingHeader = zod.object({
 });
 
 export const completeBookingResponseAppliedConfigCheckInSelfCheckInAllowedDefault = true;
+export const completeBookingResponseAppliedConfigPaymentModeDefault = "none";
+export const completeBookingResponseAppliedConfigPaymentRefundRulesItemPercentMin = 0;
+export const completeBookingResponseAppliedConfigPaymentRefundRulesItemPercentMax = 100;
 
 export const completeBookingResponse = zod.object({
   id: zod.string().uuid().describe("UUIDv7 string."),
@@ -2721,6 +2872,52 @@ export const completeBookingResponse = zod.object({
             "Cancellation is allowed up to this many minutes before the booking starts.",
           ),
       }),
+      payment: zod
+        .object({
+          mode: zod.enum(["none", "upfront", "confirm", "complete"]),
+          amountMinor: zod
+            .number()
+            .min(1)
+            .optional()
+            .describe(
+              "The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents). Required for a paid mode and whenever an enabled `require_payment` rule can match this resource type, including when `mode` is `none` and the rule conditionally turns payment on.",
+            ),
+          per: zod
+            .enum(["booking"])
+            .optional()
+            .describe(
+              "What `amountMinor` is charged per. Only whole-booking pricing exists today; per-seat or per-day may be added later.",
+            ),
+          holdMinutes: zod
+            .number()
+            .optional()
+            .describe(
+              "How long an unpaid hold on the slot is kept before it releases.",
+            ),
+          refundRules: zod
+            .array(
+              zod.object({
+                minutesBefore: zod
+                  .number()
+                  .describe(
+                    "Cancelling at least this many minutes before the booking's start refunds `percent`. Rules are checked in the order given; the first one the cancellation qualifies for applies.",
+                  ),
+                percent: zod
+                  .number()
+                  .min(
+                    completeBookingResponseAppliedConfigPaymentRefundRulesItemPercentMin,
+                  )
+                  .max(
+                    completeBookingResponseAppliedConfigPaymentRefundRulesItemPercentMax,
+                  ),
+              }),
+            )
+            .optional(),
+        })
+        .optional()
+        .describe(
+          "Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (payment required before completion; the booking stays checked in until its payment is paid and completion is requested).\n",
+        ),
     })
     .describe(
       "The resource type's policies at the moment this booking was made. Changing settings later never changes this.",
@@ -2791,6 +2988,9 @@ export const markBookingNoShowHeader = zod.object({
 });
 
 export const markBookingNoShowResponseAppliedConfigCheckInSelfCheckInAllowedDefault = true;
+export const markBookingNoShowResponseAppliedConfigPaymentModeDefault = "none";
+export const markBookingNoShowResponseAppliedConfigPaymentRefundRulesItemPercentMin = 0;
+export const markBookingNoShowResponseAppliedConfigPaymentRefundRulesItemPercentMax = 100;
 
 export const markBookingNoShowResponse = zod.object({
   id: zod.string().uuid().describe("UUIDv7 string."),
@@ -2857,6 +3057,52 @@ export const markBookingNoShowResponse = zod.object({
             "Cancellation is allowed up to this many minutes before the booking starts.",
           ),
       }),
+      payment: zod
+        .object({
+          mode: zod.enum(["none", "upfront", "confirm", "complete"]),
+          amountMinor: zod
+            .number()
+            .min(1)
+            .optional()
+            .describe(
+              "The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents). Required for a paid mode and whenever an enabled `require_payment` rule can match this resource type, including when `mode` is `none` and the rule conditionally turns payment on.",
+            ),
+          per: zod
+            .enum(["booking"])
+            .optional()
+            .describe(
+              "What `amountMinor` is charged per. Only whole-booking pricing exists today; per-seat or per-day may be added later.",
+            ),
+          holdMinutes: zod
+            .number()
+            .optional()
+            .describe(
+              "How long an unpaid hold on the slot is kept before it releases.",
+            ),
+          refundRules: zod
+            .array(
+              zod.object({
+                minutesBefore: zod
+                  .number()
+                  .describe(
+                    "Cancelling at least this many minutes before the booking's start refunds `percent`. Rules are checked in the order given; the first one the cancellation qualifies for applies.",
+                  ),
+                percent: zod
+                  .number()
+                  .min(
+                    markBookingNoShowResponseAppliedConfigPaymentRefundRulesItemPercentMin,
+                  )
+                  .max(
+                    markBookingNoShowResponseAppliedConfigPaymentRefundRulesItemPercentMax,
+                  ),
+              }),
+            )
+            .optional(),
+        })
+        .optional()
+        .describe(
+          "Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (payment required before completion; the booking stays checked in until its payment is paid and completion is requested).\n",
+        ),
     })
     .describe(
       "The resource type's policies at the moment this booking was made. Changing settings later never changes this.",
@@ -2927,6 +3173,9 @@ export const cancelBookingHeader = zod.object({
 });
 
 export const cancelBookingResponseAppliedConfigCheckInSelfCheckInAllowedDefault = true;
+export const cancelBookingResponseAppliedConfigPaymentModeDefault = "none";
+export const cancelBookingResponseAppliedConfigPaymentRefundRulesItemPercentMin = 0;
+export const cancelBookingResponseAppliedConfigPaymentRefundRulesItemPercentMax = 100;
 
 export const cancelBookingResponse = zod.object({
   id: zod.string().uuid().describe("UUIDv7 string."),
@@ -2993,6 +3242,52 @@ export const cancelBookingResponse = zod.object({
             "Cancellation is allowed up to this many minutes before the booking starts.",
           ),
       }),
+      payment: zod
+        .object({
+          mode: zod.enum(["none", "upfront", "confirm", "complete"]),
+          amountMinor: zod
+            .number()
+            .min(1)
+            .optional()
+            .describe(
+              "The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents). Required for a paid mode and whenever an enabled `require_payment` rule can match this resource type, including when `mode` is `none` and the rule conditionally turns payment on.",
+            ),
+          per: zod
+            .enum(["booking"])
+            .optional()
+            .describe(
+              "What `amountMinor` is charged per. Only whole-booking pricing exists today; per-seat or per-day may be added later.",
+            ),
+          holdMinutes: zod
+            .number()
+            .optional()
+            .describe(
+              "How long an unpaid hold on the slot is kept before it releases.",
+            ),
+          refundRules: zod
+            .array(
+              zod.object({
+                minutesBefore: zod
+                  .number()
+                  .describe(
+                    "Cancelling at least this many minutes before the booking's start refunds `percent`. Rules are checked in the order given; the first one the cancellation qualifies for applies.",
+                  ),
+                percent: zod
+                  .number()
+                  .min(
+                    cancelBookingResponseAppliedConfigPaymentRefundRulesItemPercentMin,
+                  )
+                  .max(
+                    cancelBookingResponseAppliedConfigPaymentRefundRulesItemPercentMax,
+                  ),
+              }),
+            )
+            .optional(),
+        })
+        .optional()
+        .describe(
+          "Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (payment required before completion; the booking stays checked in until its payment is paid and completion is requested).\n",
+        ),
     })
     .describe(
       "The resource type's policies at the moment this booking was made. Changing settings later never changes this.",
@@ -3063,6 +3358,9 @@ export const approveBookingHeader = zod.object({
 });
 
 export const approveBookingResponseAppliedConfigCheckInSelfCheckInAllowedDefault = true;
+export const approveBookingResponseAppliedConfigPaymentModeDefault = "none";
+export const approveBookingResponseAppliedConfigPaymentRefundRulesItemPercentMin = 0;
+export const approveBookingResponseAppliedConfigPaymentRefundRulesItemPercentMax = 100;
 
 export const approveBookingResponse = zod.object({
   id: zod.string().uuid().describe("UUIDv7 string."),
@@ -3129,6 +3427,52 @@ export const approveBookingResponse = zod.object({
             "Cancellation is allowed up to this many minutes before the booking starts.",
           ),
       }),
+      payment: zod
+        .object({
+          mode: zod.enum(["none", "upfront", "confirm", "complete"]),
+          amountMinor: zod
+            .number()
+            .min(1)
+            .optional()
+            .describe(
+              "The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents). Required for a paid mode and whenever an enabled `require_payment` rule can match this resource type, including when `mode` is `none` and the rule conditionally turns payment on.",
+            ),
+          per: zod
+            .enum(["booking"])
+            .optional()
+            .describe(
+              "What `amountMinor` is charged per. Only whole-booking pricing exists today; per-seat or per-day may be added later.",
+            ),
+          holdMinutes: zod
+            .number()
+            .optional()
+            .describe(
+              "How long an unpaid hold on the slot is kept before it releases.",
+            ),
+          refundRules: zod
+            .array(
+              zod.object({
+                minutesBefore: zod
+                  .number()
+                  .describe(
+                    "Cancelling at least this many minutes before the booking's start refunds `percent`. Rules are checked in the order given; the first one the cancellation qualifies for applies.",
+                  ),
+                percent: zod
+                  .number()
+                  .min(
+                    approveBookingResponseAppliedConfigPaymentRefundRulesItemPercentMin,
+                  )
+                  .max(
+                    approveBookingResponseAppliedConfigPaymentRefundRulesItemPercentMax,
+                  ),
+              }),
+            )
+            .optional(),
+        })
+        .optional()
+        .describe(
+          "Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (payment required before completion; the booking stays checked in until its payment is paid and completion is requested).\n",
+        ),
     })
     .describe(
       "The resource type's policies at the moment this booking was made. Changing settings later never changes this.",
@@ -3203,6 +3547,9 @@ export const rejectBookingBody = zod.object({
 });
 
 export const rejectBookingResponseAppliedConfigCheckInSelfCheckInAllowedDefault = true;
+export const rejectBookingResponseAppliedConfigPaymentModeDefault = "none";
+export const rejectBookingResponseAppliedConfigPaymentRefundRulesItemPercentMin = 0;
+export const rejectBookingResponseAppliedConfigPaymentRefundRulesItemPercentMax = 100;
 
 export const rejectBookingResponse = zod.object({
   id: zod.string().uuid().describe("UUIDv7 string."),
@@ -3269,6 +3616,52 @@ export const rejectBookingResponse = zod.object({
             "Cancellation is allowed up to this many minutes before the booking starts.",
           ),
       }),
+      payment: zod
+        .object({
+          mode: zod.enum(["none", "upfront", "confirm", "complete"]),
+          amountMinor: zod
+            .number()
+            .min(1)
+            .optional()
+            .describe(
+              "The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents). Required for a paid mode and whenever an enabled `require_payment` rule can match this resource type, including when `mode` is `none` and the rule conditionally turns payment on.",
+            ),
+          per: zod
+            .enum(["booking"])
+            .optional()
+            .describe(
+              "What `amountMinor` is charged per. Only whole-booking pricing exists today; per-seat or per-day may be added later.",
+            ),
+          holdMinutes: zod
+            .number()
+            .optional()
+            .describe(
+              "How long an unpaid hold on the slot is kept before it releases.",
+            ),
+          refundRules: zod
+            .array(
+              zod.object({
+                minutesBefore: zod
+                  .number()
+                  .describe(
+                    "Cancelling at least this many minutes before the booking's start refunds `percent`. Rules are checked in the order given; the first one the cancellation qualifies for applies.",
+                  ),
+                percent: zod
+                  .number()
+                  .min(
+                    rejectBookingResponseAppliedConfigPaymentRefundRulesItemPercentMin,
+                  )
+                  .max(
+                    rejectBookingResponseAppliedConfigPaymentRefundRulesItemPercentMax,
+                  ),
+              }),
+            )
+            .optional(),
+        })
+        .optional()
+        .describe(
+          "Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs\/domain\/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (payment required before completion; the booking stays checked in until its payment is paid and completion is requested).\n",
+        ),
     })
     .describe(
       "The resource type's policies at the moment this booking was made. Changing settings later never changes this.",

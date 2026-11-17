@@ -14,7 +14,7 @@ export function flowSummary(config: FlowConfig): string {
 			: config.payment?.mode === 'confirm'
 				? 'pay after approval'
 				: config.payment?.mode === 'complete'
-					? 'pay after use'
+					? 'pay before completion'
 					: config.payment?.amountMinor
 						? 'conditional payment ready'
 						: 'free';

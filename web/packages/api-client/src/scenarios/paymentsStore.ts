@@ -61,7 +61,7 @@ export const paymentsScenarioHandlers = [
 		const requestBody = (await request.json()) as MarkPaymentPaidRequest;
 		await delay(300);
 		const result = markPaymentPaidOp(params.paymentId as string, requestBody);
-		// `mode: "confirm"`'s awaiting_payment gate (bookingsOperations.ts's
+		// The awaiting_payment gate (bookingsOperations.ts's
 		// `onPaymentPaid`) resumes once the linked booking's payment is marked
 		// paid — orchestrated here since paymentsOperations.ts can't import
 		// bookingsOperations.ts back (see that file's own comment).

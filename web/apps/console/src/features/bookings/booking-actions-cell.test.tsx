@@ -11,6 +11,7 @@ import {
 	useCancelBooking,
 	useCheckInBooking,
 	useCompleteBooking,
+	useGetPayment,
 	useMarkBookingNoShow,
 	useRejectBooking,
 } from '@booking-core/api-client';
@@ -28,6 +29,7 @@ vi.mock('@booking-core/api-client', async (importOriginal) => {
 		useRejectBooking: vi.fn(),
 		useCheckInBooking: vi.fn(),
 		useCompleteBooking: vi.fn(),
+		useGetPayment: vi.fn(),
 		useMarkBookingNoShow: vi.fn(),
 		useCancelBooking: vi.fn(),
 	};
@@ -77,6 +79,12 @@ const noShowMutate = vi.fn();
 const cancelMutate = vi.fn();
 
 beforeEach(() => {
+	vi.mocked(useGetPayment).mockReturnValue({
+		data: undefined,
+		isPending: false,
+		isError: false,
+		error: null,
+	} as unknown as ReturnType<typeof useGetPayment>);
 	for (const mutate of [
 		approveMutate,
 		rejectMutate,
@@ -307,6 +315,82 @@ describe('BookingActionsCell lifecycle actions', () => {
 
 		expect(cancelMutate).toHaveBeenCalledWith(
 			{ bookingId: 'booking-1' },
+			expect.objectContaining({ onSuccess: expect.any(Function) }),
+		);
+	});
+});
+
+// Payment status is fetched independently of booking status. Verify the visible
+// action stays blocked until that query succeeds and reports receipt of payment.
+describe('BookingActionsCell payment before completion', () => {
+	function bookingRequiringPayment() {
+		return makeBooking({
+			status: 'checked_in',
+			paymentId: 'payment-1',
+			appliedConfig: {
+				...makeBooking().appliedConfig,
+				payment: { mode: 'complete', amountMinor: 50000 },
+			},
+		});
+	}
+
+	it.each(['pending', 'failed', 'refunded', 'refund_pending'] as const)(
+		'blocks completion while payment is %s',
+		async (status) => {
+			vi.mocked(useGetPayment).mockReturnValue({
+				data: { status },
+				isPending: false,
+				isError: false,
+			} as unknown as ReturnType<typeof useGetPayment>);
+			render(
+				<BookingActionsCell
+					booking={bookingRequiringPayment()}
+					onChanged={vi.fn()}
+					onView={vi.fn()}
+				/>,
+			);
+			expect(screen.getByRole('button', { name: 'Complete' })).toBeDisabled();
+			expect(screen.getByText(/Payment required before completion/)).toBeInTheDocument();
+			await userEvent.setup().click(screen.getByRole('button', { name: 'Complete' }));
+			expect(completeMutate).not.toHaveBeenCalled();
+		},
+	);
+
+	it.each(['loading', 'error', 'missing'] as const)(
+		'blocks completion when the payment is %s',
+		(state) => {
+			vi.mocked(useGetPayment).mockReturnValue({
+				data: undefined,
+				isPending: state === 'loading',
+				isError: state === 'error',
+				error: state === 'error' ? new Error('Unavailable') : null,
+			} as unknown as ReturnType<typeof useGetPayment>);
+			const booking = bookingRequiringPayment();
+			if (state === 'missing') booking.paymentId = undefined;
+			render(<BookingActionsCell booking={booking} onChanged={vi.fn()} onView={vi.fn()} />);
+			expect(screen.getByRole('button', { name: 'Complete' })).toBeDisabled();
+		},
+	);
+
+	it('enables completion when a payment refresh reports paid, without completing automatically', async () => {
+		const booking = bookingRequiringPayment();
+		const onChanged = vi.fn();
+		const onView = vi.fn();
+		const { rerender } = render(
+			<BookingActionsCell booking={booking} onChanged={onChanged} onView={onView} />,
+		);
+		expect(screen.getByRole('button', { name: 'Complete' })).toBeDisabled();
+		vi.mocked(useGetPayment).mockReturnValue({
+			data: { status: 'paid' },
+			isPending: false,
+			isError: false,
+		} as unknown as ReturnType<typeof useGetPayment>);
+		rerender(<BookingActionsCell booking={booking} onChanged={onChanged} onView={onView} />);
+		expect(screen.getByRole('button', { name: 'Complete' })).toBeEnabled();
+		expect(completeMutate).not.toHaveBeenCalled();
+		await userEvent.setup().click(screen.getByRole('button', { name: 'Complete' }));
+		expect(completeMutate).toHaveBeenCalledWith(
+			{ bookingId: booking.id },
 			expect.objectContaining({ onSuccess: expect.any(Function) }),
 		);
 	});

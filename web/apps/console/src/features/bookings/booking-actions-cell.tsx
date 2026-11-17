@@ -1,14 +1,17 @@
 import {
 	ApiError,
 	type Booking,
+	getGetPaymentQueryKey,
 	useApproveBooking,
 	useCancelBooking,
 	useCheckInBooking,
 	useCompleteBooking,
+	useGetPayment,
 	useMarkBookingNoShow,
 	useRejectBooking,
 } from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
+import { getErrorCode, getErrorDetail } from '@booking-core/booking-ui';
 import { Button, ClearableInput, ConfirmationModal, Icon, IconButton } from '@booking-core/ui';
 import { useState } from 'react';
 import { canCancelFromConsole } from './can-cancel-from-console';
@@ -43,6 +46,20 @@ export function BookingActionsCell({
 	const needsApproval = booking.status === 'pending_approval';
 	const canCheckIn = canCheckInFromConsole(booking, new Date());
 	const canComplete = booking.status === 'checked_in';
+	const requiresPaymentToComplete =
+		canComplete && booking.appliedConfig.payment?.mode === 'complete';
+	const paymentQuery = useGetPayment(booking.paymentId ?? '', {
+		query: {
+			queryKey: getGetPaymentQueryKey(booking.paymentId),
+			enabled: requiresPaymentToComplete && Boolean(booking.paymentId),
+			staleTime: 0,
+			refetchOnWindowFocus: true,
+			refetchInterval: requiresPaymentToComplete && booking.paymentId ? 5000 : false,
+		},
+	});
+	const paymentBlocksCompletion =
+		requiresPaymentToComplete &&
+		(!booking.paymentId || paymentQuery.isError || paymentQuery.data?.status !== 'paid');
 	const canMarkNoShow = booking.status === 'confirmed';
 	const canCancel = canCancelFromConsole(booking.status);
 
@@ -86,6 +103,7 @@ export function BookingActionsCell({
 	}
 
 	function handleComplete() {
+		if (paymentBlocksCompletion) return;
 		completeBooking.mutate(
 			{ bookingId: booking.id },
 			{
@@ -162,7 +180,7 @@ export function BookingActionsCell({
 				)}
 				{canComplete && (
 					<Button
-						disabled={completeBooking.isPending}
+						disabled={completeBooking.isPending || paymentBlocksCompletion}
 						onClick={handleComplete}
 						size='sm'
 						type='button'
@@ -199,9 +217,22 @@ export function BookingActionsCell({
 				<IconButton icon='Eye' label='View details' onClick={onView} variant='ghost' />
 			</div>
 
+			{paymentBlocksCompletion && (
+				<p className='text-muted-foreground text-xs'>
+					{!booking.paymentId
+						? 'Payment record missing. Completion is blocked.'
+						: paymentQuery.isError
+							? `Couldn't verify payment (${getErrorCode(paymentQuery.error)}).`
+							: paymentQuery.isPending
+								? 'Checking payment…'
+								: 'Payment required before completion. Open details to view payment.'}
+				</p>
+			)}
+
 			{error && (
 				<p className='text-destructive text-xs'>
-					Couldn't update the booking ({error instanceof ApiError ? error.code : 'UNKNOWN_ERROR'}).
+					{getErrorDetail(error) ??
+						`Couldn't update the booking (${error instanceof ApiError ? error.code : 'UNKNOWN_ERROR'}).`}
 				</p>
 			)}
 

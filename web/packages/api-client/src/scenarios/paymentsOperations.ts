@@ -95,7 +95,11 @@ function invalidTransition(detail: string): OperationResult<unknown> {
  * bookingsOperations.ts (nor does resourceTypesOperations.ts, which this file
  * itself imports), so there's no circular import.
  */
-export function createPaymentForBooking(bookingId: string, policy: PaymentPolicy): Payment {
+export function createPaymentForBooking(
+	bookingId: string,
+	policy: PaymentPolicy,
+	holdSlot = true,
+): Payment {
 	const now = nowInSiteOffset(DEMO_SITE_TIMEZONE_OFFSET);
 	const holdMinutes = policy.holdMinutes ?? 0;
 	const payment: Payment = {
@@ -105,7 +109,9 @@ export function createPaymentForBooking(bookingId: string, policy: PaymentPolicy
 		amountMinor: policy.amountMinor ?? 0,
 		refundedAmountMinor: 0,
 		currency: DEMO_CURRENCY,
-		expiresAt: isoStringAtOffset(Date.now() + holdMinutes * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
+		expiresAt: holdSlot
+			? isoStringAtOffset(Date.now() + holdMinutes * 60_000, DEMO_SITE_TIMEZONE_OFFSET)
+			: undefined,
 		createdAt: now,
 		updatedAt: now,
 	};
@@ -113,18 +119,12 @@ export function createPaymentForBooking(bookingId: string, policy: PaymentPolicy
 	return payment;
 }
 
-/** Looks up a payment without the `OperationResult` wrapper — for other modules that need to read one, e.g. bookingsOperations.ts's `completeOp` checking whether a `mode: "complete"` booking has a payment left to capture. */
+/** Looks up a payment for lifecycle guards without an HTTP response wrapper. */
 export function findPayment(paymentId: string): Payment | undefined {
 	return payments.find((payment) => payment.id === paymentId);
 }
 
-/**
- * Marks a payment `paid`, unconditionally — shared by `markPaymentPaidOp`
- * (the desk-cash HTTP action, which guards against an already-`paid`
- * payment itself) and `capturePaymentOnCompletion` below (`mode: "complete"`'s
- * charge-on-completion, which should just no-op if somehow already paid
- * rather than erroring, since nothing a member does should be able to 409).
- */
+/** Records a received payment. Booking completion never calls this helper. */
 function setPaymentPaid(paymentId: string, method: string): Payment | undefined {
 	const found = payments.find((payment) => payment.id === paymentId);
 	if (!found || found.status === 'paid') return found;
@@ -136,17 +136,6 @@ function setPaymentPaid(paymentId: string, method: string): Payment | undefined 
 	};
 	payments = payments.map((payment) => (payment.id === updated.id ? updated : payment));
 	return updated;
-}
-
-/**
- * `mode: "complete"`'s "charged for actual usage on completion"
- * (docs/domain/booking.md) — called from bookingsOperations.ts's
- * `completeOp` when a booking with this payment mode actually completes.
- * The payment was already created (`pending`) at submission, carrying the
- * card on file; this is the capture.
- */
-export function capturePaymentOnCompletion(paymentId: string): Payment | undefined {
-	return setPaymentPaid(paymentId, 'card_on_file');
 }
 
 /**

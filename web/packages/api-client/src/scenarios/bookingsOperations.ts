@@ -15,11 +15,7 @@ import { currentOffsetFor, isoStringAtOffset, nowInSiteOffset } from '../timezon
 import type { UpcomingBookingSummary } from '../upcoming-bookings';
 import { uuidv7 } from '../uuid';
 import { exceptionsCovering } from './availabilityExceptionsOperations';
-import {
-	capturePaymentOnCompletion,
-	createPaymentForBooking,
-	DEMO_COURT_PAYMENT_ID,
-} from './paymentsOperations';
+import { createPaymentForBooking, DEMO_COURT_PAYMENT_ID, findPayment } from './paymentsOperations';
 import {
 	COURT_1_ID,
 	DEMO_SITE_ID,
@@ -168,7 +164,7 @@ function seedBookings(): Booking[] {
 			memberId: MEMBER_ID,
 			start: isoStringAtOffset(nowMs - 5 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
 			end: isoStringAtOffset(nowMs + 55 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
-			status: 'confirmed',
+			status: 'awaiting_payment',
 			paymentId: DEMO_COURT_PAYMENT_ID,
 			customFieldValues: {},
 			appliedConfig: {
@@ -177,10 +173,11 @@ function seedBookings(): Booking[] {
 				confirmation: 'instant',
 				checkIn: { required: true, opensMinutesBefore: 15, noShowAfterMinutes: 15 },
 				cancellation: { allowedUntilMinutesBefore: 120 },
+				payment: structuredClone(findResourceType(SPORTS_COURT_TYPE_ID)?.flowConfig.payment),
 			},
 			history: [
 				{
-					toStatus: 'confirmed',
+					toStatus: 'awaiting_payment',
 					occurredAt: isoStringAtOffset(nowMs - 20 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
 					actor: { type: 'user', id: MEMBER_ID },
 				},
@@ -192,6 +189,9 @@ function seedBookings(): Booking[] {
 }
 
 let bookings = seedBookings();
+// Save the submission-time approval decision while payment is pending. Rules
+// published later must not change an existing booking's route through review.
+const paymentResumeStatuses = new Map<string, 'pending_approval' | 'confirmed'>();
 
 /**
  * `POST /bookings` idempotency store (contracts/openapi.yaml's `IdempotencyKey`
@@ -209,6 +209,7 @@ const idempotencyKeys = new Map<string, { bodyHash: string; result: OperationRes
 export function resetBookingsState(): void {
 	bookings = seedBookings();
 	idempotencyKeys.clear();
+	paymentResumeStatuses.clear();
 }
 
 /** Plain lookup (not wrapped in an `OperationResult`) for other operations that need the live bookings list, e.g. availabilityExceptionsOperations.ts's `createAvailabilityExceptionOp` reporting which bookings a new block overlaps. */
@@ -676,24 +677,10 @@ export function createBookingOp(
 		? {
 				flowConfigVersion: resourceType.version,
 				ruleSetVersion: 1,
-				...resourceType.flowConfig,
+				...structuredClone(resourceType.flowConfig),
 			}
 		: SEEDED_APPLIED_CONFIG;
-	// Opt-in only: absent for every currently-seeded resource type except the
-	// sports court (resourceTypesOperations.ts), which keeps today's free flow
-	// unchanged for everything else. A matching `require_payment` rule can turn
-	// on a `mode: "none"` policy, but the amount still comes from that policy.
-	//
-	// `mode: "confirm"` is the one timing that gates the booking's own status
-	// (docs/domain/booking.md's move table: submitted -[require_payment]->
-	// awaiting_payment, before approval is even checked — `onPaymentPaid`
-	// below resumes the approval check once paid). `complete`'s payment is
-	// attached here the same way but captured later, in `completeOp`, on
-	// actual completion. `upfront` only attaches a payment row alongside the
-	// normal status — its own capture-on-approve/release-on-reject isn't
-	// wired yet, a pre-existing gap this pass doesn't touch. Refund-on-cancel
-	// isn't wired for any of them.
-	const paymentPolicy = resourceType?.flowConfig.payment;
+	const paymentPolicy = appliedConfig.payment;
 	const paymentIsRequired =
 		decision.requiresPayment || (paymentPolicy !== undefined && paymentPolicy.mode !== 'none');
 	if (paymentIsRequired && !paymentPolicy?.amountMinor) {
@@ -704,19 +691,25 @@ export function createBookingOp(
 			},
 		]);
 	}
-	const ruleAddsPayment = decision.requiresPayment && paymentPolicy?.mode === 'none';
+	const needsApproval = appliedConfig.confirmation === 'approval' || decision.requiresApproval;
+	// Rules may add an early payment gate; otherwise the policy determines
+	// whether payment happens before review, after review, or before completion.
+	const paymentBeforeReview = decision.requiresPayment || paymentPolicy?.mode === 'upfront';
 	const status =
-		paymentPolicy?.mode === 'confirm' || ruleAddsPayment
+		paymentBeforeReview || (paymentPolicy?.mode === 'confirm' && !needsApproval)
 			? 'awaiting_payment'
-			: appliedConfig.confirmation === 'approval' || decision.requiresApproval
+			: needsApproval
 				? 'pending_approval'
 				: 'confirmed';
 	const now = nowInSiteOffset(DEMO_SITE_TIMEZONE_OFFSET);
 	const bookingId = uuidv7();
 	const paymentId =
-		paymentPolicy && (paymentPolicy.mode !== 'none' || ruleAddsPayment)
-			? createPaymentForBooking(bookingId, paymentPolicy).id
+		paymentPolicy && (status === 'awaiting_payment' || paymentPolicy.mode === 'complete')
+			? createPaymentForBooking(bookingId, paymentPolicy, status === 'awaiting_payment').id
 			: undefined;
+	if (status === 'awaiting_payment') {
+		paymentResumeStatuses.set(bookingId, needsApproval ? 'pending_approval' : 'confirmed');
+	}
 	const created: Booking = {
 		id: bookingId,
 		resourceId: body.resourceId,
@@ -750,47 +743,17 @@ export function getBookingOp(bookingId: string): OperationResult<unknown> {
 	return found ? { status: 200, body: found } : notFound('No booking with that id.');
 }
 
-/**
- * `mode: "confirm"`'s other half of the move table row this file's own
- * `createBookingOp` comment points at: `awaiting_payment -[paid]->
- * pending_approval` (if approval is also required) or `-> confirmed`
- * (otherwise). Called once a payment tied to an `awaiting_payment` booking
- * is marked paid — the caller (mock-server/paymentsStore.ts) orchestrates
- * this, since this module can't import paymentsOperations.ts back (it
- * already imports from here, see the top of this file). No-ops for any
- * other status, so an `upfront`/`complete` payment (never a gate) marked
- * paid has no effect here.
- *
- * Re-evaluates the rules decision fresh from the booking's own stored
- * fields rather than persisting `requiresApproval` from submission time —
- * same approach `ruleImpactOp` already uses, and it means a rule published
- * between submit and payment is honoured rather than stale.
- */
+/** Resume the saved lifecycle decision after the transport records payment. */
 export function onPaymentPaid(bookingId: string): void {
 	const found = bookings.find((booking) => booking.id === bookingId);
-	if (found?.status !== 'awaiting_payment') return;
+	if (found?.status !== 'awaiting_payment' || !found.paymentId) return;
+	if (findPayment(found.paymentId)?.status !== 'paid') return;
 
-	const decision = evaluateBooking(
-		bookingToEvalContext({
-			resourceId: found.resourceId,
-			resourceTypeId: found.resourceTypeId,
-			siteId: found.siteId,
-			start: found.start,
-			end: found.end,
-			memberId: found.memberId,
-			memberRoles: DEMO_MEMBER_ROLES,
-			activeBookingStarts: bookings
-				.filter(
-					(booking) => booking.memberId === found.memberId && ACTIVE_STATUSES.has(booking.status),
-				)
-				.map((booking) => booking.start),
-		}),
-	);
 	const toStatus =
-		found.appliedConfig.confirmation === 'approval' || decision.requiresApproval
-			? 'pending_approval'
-			: 'confirmed';
+		paymentResumeStatuses.get(bookingId) ??
+		(found.appliedConfig.confirmation === 'approval' ? 'pending_approval' : 'confirmed');
 	transition(found, toStatus, { type: 'system' });
+	paymentResumeStatuses.delete(bookingId);
 }
 
 export function checkInOp(bookingId: string): OperationResult<unknown> {
@@ -828,14 +791,11 @@ export function completeOp(bookingId: string): OperationResult<unknown> {
 	if (found.status !== 'checked_in') {
 		return invalidTransition(`Cannot complete a booking in status ${found.status}.`);
 	}
-	// `mode: "complete"`'s charge-on-completion (docs/domain/booking.md) — the
-	// payment was created `pending` at submission (createBookingOp), carrying
-	// the card on file; this is where it's actually captured.
 	if (
-		found.paymentId &&
-		findResourceType(found.resourceTypeId)?.flowConfig.payment?.mode === 'complete'
+		found.appliedConfig.payment?.mode === 'complete' &&
+		(!found.paymentId || findPayment(found.paymentId)?.status !== 'paid')
 	) {
-		capturePaymentOnCompletion(found.paymentId);
+		return invalidTransition('Payment must be received before this booking can be completed.');
 	}
 	return {
 		status: 200,
@@ -889,6 +849,21 @@ export function approveOp(bookingId: string): OperationResult<unknown> {
 	if (!found) return notFound('No booking with that id.');
 	if (found.status !== 'pending_approval') {
 		return invalidTransition(`Cannot approve a booking in status ${found.status}.`);
+	}
+	const paymentPolicy = found.appliedConfig.payment;
+	if (
+		paymentPolicy?.mode === 'confirm' &&
+		(!found.paymentId || findPayment(found.paymentId)?.status !== 'paid')
+	) {
+		const paymentId = found.paymentId ?? createPaymentForBooking(found.id, paymentPolicy).id;
+		paymentResumeStatuses.set(found.id, 'confirmed');
+		return {
+			status: 200,
+			body: transition({ ...found, paymentId }, 'awaiting_payment', {
+				type: 'user',
+				id: DEMO_OPERATOR_ID,
+			}),
+		};
 	}
 	return {
 		status: 200,
