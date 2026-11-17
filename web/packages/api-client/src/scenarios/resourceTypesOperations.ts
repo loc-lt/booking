@@ -1,4 +1,5 @@
 import type {
+	AvailabilityException,
 	Booking,
 	CreateResourceRequest,
 	CreateResourceTypeRequest,
@@ -15,6 +16,7 @@ import type {
 	UpdateResourceTypeRequest,
 	UpdateSiteRequest,
 } from '../generated/models';
+import { clockMinutes, localScheduleTime, openingWindowsForDate } from '../opening-windows';
 import { currentOffsetFor, nowInSiteOffset } from '../timezone';
 import { uuidv7 } from '../uuid';
 
@@ -792,42 +794,36 @@ export function effectiveHoursForResource(resourceOrId: Resource | string): Open
 		: { weekly: siteHours.get(resource.siteId) ?? [], inherited: true };
 }
 
-const WEEKDAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
-function localWeekdayAndTime(instant: string, timezone: string): { weekday: number; time: string } {
-	const parts = new Intl.DateTimeFormat('en-US', {
-		timeZone: timezone,
-		weekday: 'short',
-		hour: '2-digit',
-		minute: '2-digit',
-		hourCycle: 'h23',
-	}).formatToParts(new Date(instant));
-	const weekdayName = parts.find((part) => part.type === 'weekday')?.value ?? 'Mon';
-	const hour = parts.find((part) => part.type === 'hour')?.value ?? '00';
-	const minute = parts.find((part) => part.type === 'minute')?.value ?? '00';
-	return { weekday: WEEKDAY_NAMES.indexOf(weekdayName), time: `${hour}:${minute}` };
-}
-
-/** True when the complete booking interval falls inside one effective weekly range. */
-export function isResourceOpen(resourceId: string, start: string, end: string): boolean {
+/** True when weekly hours plus scoped extra openings cover the complete interval. */
+export function isResourceOpen(
+	resourceId: string,
+	start: string,
+	end: string,
+	extraOpenings: AvailabilityException[] = [],
+): boolean {
 	const resource = findResource(resourceId);
 	if (!resource) return false;
 	const site = findSite(resource.siteId);
-	if (site?.status !== 'active') return false;
-	const startLocal = localWeekdayAndTime(start, site.timezone);
-	const endLocal = localWeekdayAndTime(end, site.timezone);
-	if (
-		startLocal.weekday !== endLocal.weekday ||
-		new Date(end).getTime() <= new Date(start).getTime()
-	) {
+	if (site?.status !== 'active' || new Date(end).getTime() <= new Date(start).getTime())
 		return false;
+	const startLocal = localScheduleTime(start, site.timezone);
+	const endLocal = localScheduleTime(end, site.timezone);
+	const weekly = effectiveHoursForResource(resource).weekly;
+	const cursor = new Date(`${startLocal.slice(0, 10)}T00:00:00Z`);
+	while (cursor.toISOString().slice(0, 10) <= endLocal.slice(0, 10)) {
+		const date = cursor.toISOString().slice(0, 10);
+		const from = date === startLocal.slice(0, 10) ? clockMinutes(startLocal.slice(11)) : 0;
+		const to = date === endLocal.slice(0, 10) ? clockMinutes(endLocal.slice(11)) : 1440;
+		if (
+			to > from &&
+			!openingWindowsForDate(date, weekly, extraOpenings, site.timezone).some(
+				(window) => window.startMinutes <= from && window.endMinutes >= to,
+			)
+		)
+			return false;
+		cursor.setUTCDate(cursor.getUTCDate() + 1);
 	}
-	return effectiveHoursForResource(resource).weekly.some(
-		(range) =>
-			range.weekday === startLocal.weekday &&
-			range.opens <= startLocal.time &&
-			endLocal.time <= range.closes,
-	);
+	return true;
 }
 
 /** Plain list for availability, which needs every live resource matching a site/type. */

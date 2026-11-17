@@ -1,4 +1,4 @@
-import type { AvailabilityException, Booking } from '@booking-core/api-client';
+import type { AvailabilityException, Booking, OpeningHoursRange } from '@booking-core/api-client';
 import { Icon } from '@booking-core/ui';
 import { cn } from 'cn';
 import {
@@ -10,8 +10,8 @@ import {
 	useRef,
 	useState,
 } from 'react';
-import type { BlackoutWindow } from './blackout';
-import { blackoutLabelForDate, blackoutWindowsForDate, isDateDisabled } from './blackout';
+import type { UnavailableWindow } from './blackout';
+import { fullDayUnavailableLabel, unavailableWindowsForDate } from './blackout';
 import type { TimeRange } from './booking-occupancy';
 import { isBlockingBooking } from './booking-occupancy';
 import { BOOKING_STATUS_LABELS } from './booking-status-badge';
@@ -57,8 +57,11 @@ export interface BookingTimeGridProps {
 	minSelectionMinutes?: number;
 	/** The resource type's required buffer around each booking — shown as a dashed zone attached to it, and off-limits to a drag, resize or move, same as the booking itself. */
 	bufferMinutes?: number;
-	/** Block exceptions covering this resource (or its site) — each greyed out and disabled on the grid, labelled with its reason. */
+	/** Scoped availability exceptions: blackouts are shaded; extra openings extend weeklyHours. */
 	blackoutDates?: AvailabilityException[];
+	/** Effective weekly hours; omitted means no schedule shading. Empty means normally closed. */
+	weeklyHours?: OpeningHoursRange[];
+	siteTimezone?: string;
 	moveSelectionLabel?: string;
 	resizeStartLabel?: string;
 	resizeEndLabel?: string;
@@ -98,7 +101,7 @@ function toLocalDate(date: string): Date {
 
 function timeLabel(minutes: number): string {
 	const hours = Math.floor(minutes / 60);
-	const remainder = minutes % 60;
+	const remainder = Math.floor(minutes % 60);
 	return `${String(hours).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`;
 }
 
@@ -139,7 +142,7 @@ function blockingWindows(
 	bookings: Booking[],
 	isBlocking: (booking: Booking) => boolean,
 	bufferMinutes: number,
-	blackoutWindows: BlackoutWindow[],
+	blackoutWindows: UnavailableWindow[],
 ): { end: number; start: number }[] {
 	return [
 		...bookings.filter(isBlocking).map((booking) => bufferedWindow(booking, bufferMinutes)),
@@ -161,7 +164,7 @@ export function nudgeOutsideBufferedWindows(
 	minutes: number,
 	isBlocking: (booking: Booking) => boolean,
 	bufferMinutes: number,
-	blackoutWindows: BlackoutWindow[] = [],
+	blackoutWindows: UnavailableWindow[] = [],
 ): number {
 	for (const { start, end } of blockingWindows(
 		bookings,
@@ -188,7 +191,7 @@ export function getDragBounds(
 	anchorMinutes: number,
 	isBlocking: (booking: Booking) => boolean,
 	bufferMinutes: number,
-	blackoutWindows: BlackoutWindow[] = [],
+	blackoutWindows: UnavailableWindow[] = [],
 ): { lower: number; upper: number } {
 	let lower = 0;
 	let upper = MINUTES_PER_DAY;
@@ -224,7 +227,7 @@ export function getMoveBounds(
 	durationMinutes: number,
 	isBlocking: (booking: Booking) => boolean,
 	bufferMinutes: number,
-	blackoutWindows: BlackoutWindow[] = [],
+	blackoutWindows: UnavailableWindow[] = [],
 ): { lower: number; upper: number } {
 	let lower = 0;
 	let upper = MINUTES_PER_DAY - durationMinutes;
@@ -264,7 +267,7 @@ export function getMoveMaxEnd(
 	startMinutes: number,
 	isBlocking: (booking: Booking) => boolean,
 	bufferMinutes: number,
-	blackoutWindows: BlackoutWindow[] = [],
+	blackoutWindows: UnavailableWindow[] = [],
 ): number {
 	let maxEnd = MINUTES_PER_DAY;
 
@@ -316,7 +319,7 @@ function DayColumn({
 }: {
 	/** The reason shown on this column's disabled overlay when it's blacked out — `undefined` for a plain past day. */
 	blackoutLabel?: string;
-	blackoutWindows: BlackoutWindow[];
+	blackoutWindows: UnavailableWindow[];
 	bookings: Booking[];
 	bufferMinutes: number;
 	date: string;
@@ -576,9 +579,9 @@ function DayColumn({
 							: 'bg-muted/60 text-muted-foreground',
 					)}
 					data-testid={`booking-day-disabled-${date}`}
-					style={blackoutLabel ? BLACKOUT_PATTERN_STYLE : undefined}
+					style={blackoutLabel && blackoutWindows.length === 0 ? BLACKOUT_PATTERN_STYLE : undefined}
 				>
-					{blackoutLabel}
+					{blackoutWindows.length === 0 ? blackoutLabel : null}
 				</div>
 			) : pastFloorMinutes > 0 ? (
 				<div
@@ -588,7 +591,7 @@ function DayColumn({
 				/>
 			) : null}
 
-			{!disabled
+			{blackoutWindows.length > 0
 				? blackoutWindows.map((window) => {
 						const height = ((window.endMinutes - window.startMinutes) / 60) * hourHeightPx;
 						const timeRange = `${timeLabel(window.startMinutes)}–${timeLabel(window.endMinutes)}`;
@@ -596,8 +599,12 @@ function DayColumn({
 						return (
 							<div
 								className='border-muted-foreground/40 text-foreground pointer-events-none absolute inset-x-0 flex flex-col items-center justify-center overflow-hidden border-y px-1 text-center text-xs font-medium'
-								data-testid={`booking-blackout-${window.exception.id}`}
-								key={`${window.exception.id}-${window.startMinutes}`}
+								data-testid={
+									window.exception
+										? `booking-blackout-${window.exception.id}`
+										: `booking-closed-${date}-${window.startMinutes}`
+								}
+								key={`${window.exception?.id ?? 'closed'}-${window.startMinutes}`}
 								style={{
 									...BLACKOUT_PATTERN_STYLE,
 									height: Math.max(height, 2),
@@ -790,6 +797,8 @@ export function BookingTimeGrid({
 	minSelectionMinutes = DEFAULT_MIN_SELECTION_MINUTES,
 	bufferMinutes = DEFAULT_BUFFER_MINUTES,
 	blackoutDates = DEFAULT_BLACKOUT_DATES,
+	weeklyHours,
+	siteTimezone,
 	moveSelectionLabel = 'Move selection',
 	resizeStartLabel = 'Resize start',
 	resizeEndLabel = 'Resize end',
@@ -818,7 +827,10 @@ export function BookingTimeGrid({
 	const { dateKey: today, minutes: nowMinutes } = siteNow(siteOffset);
 	// A whole day that can't be dragged on at all — see `pastFloorMinutes` below
 	// for today's own partial (still-draggable) restriction.
-	const isDayDisabled = (date: string): boolean => isDateDisabled(date, today, blackoutDates);
+	const windowsForDate = (date: string) =>
+		unavailableWindowsForDate(date, blackoutDates, weeklyHours, siteTimezone);
+	const isDayDisabled = (date: string): boolean =>
+		date < today || fullDayUnavailableLabel(windowsForDate(date)) !== undefined;
 	const gridTemplateColumns = { gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` };
 	// Only Week view's multiple columns need a scroll floor — Day view's single
 	// column should just fill whatever width it's given, phone included.
@@ -916,7 +928,7 @@ export function BookingTimeGrid({
 		const rawTargetDate = dateFromClientX(event.clientX);
 		const targetDate = isDayDisabled(rawTargetDate) ? moveDrag.date : rawTargetDate;
 		const targetBookings = bookingsByDay.get(targetDate) ?? [];
-		const targetBlackoutWindows = blackoutWindowsForDate(targetDate, blackoutDates);
+		const targetBlackoutWindows = windowsForDate(targetDate);
 		const targetFloorMinutes = targetDate === today ? nowMinutes : 0;
 		const pointerMinutes = minutesFromClientY(event.clientY, targetFloorMinutes);
 		const desiredStart = pointerMinutes - moveGrabOffsetRef.current;
@@ -1016,8 +1028,8 @@ export function BookingTimeGrid({
 						<div className='grid flex-1' ref={columnsRef} style={gridTemplateColumns}>
 							{days.map((day) => (
 								<DayColumn
-									blackoutLabel={blackoutLabelForDate(day, blackoutDates)}
-									blackoutWindows={blackoutWindowsForDate(day, blackoutDates)}
+									blackoutLabel={fullDayUnavailableLabel(windowsForDate(day))}
+									blackoutWindows={windowsForDate(day)}
 									bookings={bookingsByDay.get(day) ?? []}
 									bufferMinutes={bufferMinutes}
 									date={day}

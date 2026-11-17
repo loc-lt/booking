@@ -122,6 +122,8 @@ export function useBookingCalendarData(
 		resourcesQuery,
 		selectedResource,
 		siteOffset,
+		siteTimezone: siteQuery.data?.timezone,
+		siteQuery,
 	};
 }
 

@@ -1,11 +1,13 @@
 import {
 	type Booking,
+	getGetResourceHoursQueryKey,
+	getListAvailabilityExceptionsQueryOptions,
 	getListBookingsQueryKey,
 	UPCOMING_BOOKING_SUMMARY_QUERY_KEY,
 	useApproveBooking,
 	useCancelBooking,
 	useCheckInBooking,
-	useListAvailabilityExceptions,
+	useGetResourceHours,
 	useListResourceTypes,
 	useListSites,
 	useRejectBooking,
@@ -40,6 +42,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ResourceTreeSidebar } from '@/components/resources/resource-tree-sidebar';
+import { useAllPages } from '@/features/scope-workspace';
 import {
 	buildUpcomingBookingBadges,
 	closestUpcomingBookingSelection,
@@ -57,7 +60,9 @@ export function BookingCalendarPage() {
 
 	const resourceTypesQuery = useListResourceTypes();
 	const resourceTypes = resourceTypesQuery.data?.data ?? [];
-	const availabilityExceptionsQuery = useListAvailabilityExceptions();
+	const availabilityExceptionsQuery = useAllPages((cursor) =>
+		getListAvailabilityExceptionsQueryOptions({ limit: 100, cursor }),
+	);
 	const upcomingSummaryQuery = useUpcomingBookingSummary();
 	const sitesQuery = useListSites({ limit: 100 });
 	const activeSites = (sitesQuery.data?.data ?? []).filter((site) => site.status === 'active');
@@ -92,9 +97,18 @@ export function BookingCalendarPage() {
 		siteId: selectedSiteId ?? '',
 	});
 
+	const hoursQuery = useGetResourceHours(selectedResourceId ?? '', {
+		query: {
+			enabled: !!selectedResourceId,
+			// Site edits can change inherited hours without touching the resource cache.
+			refetchOnMount: 'always',
+			queryKey: getGetResourceHoursQueryKey(selectedResourceId ?? ''),
+		},
+	});
+	const siteTimezone = activeSites.find((site) => site.id === selectedSiteId)?.timezone;
 	const isMobile = useIsMobile(MOBILE_BREAKPOINT);
 	const blackoutDates = availabilityExceptionsForResource(
-		availabilityExceptionsQuery.data?.data ?? [],
+		[...availabilityExceptionsQuery.items],
 		selectedResource,
 	);
 
@@ -313,7 +327,8 @@ export function BookingCalendarPage() {
 					<CardContent className='flex min-h-0 flex-1 flex-col'>
 						{isLoading ||
 						(upcomingSummaryQuery.isPending && !selectedResource) ||
-						(selectedResource && availabilityExceptionsQuery.isPending) ? (
+						(selectedResource &&
+							(availabilityExceptionsQuery.isPending || hoursQuery.isPending)) ? (
 							<Skeleton className='h-full w-full' />
 						) : activeSites.length === 0 ? (
 							<div className='flex h-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed text-center'>
@@ -337,14 +352,22 @@ export function BookingCalendarPage() {
 									Choose a resource from the hierarchy to view its bookings.
 								</p>
 							</div>
-						) : availabilityExceptionsQuery.error ? (
+						) : availabilityExceptionsQuery.errorCode ||
+							!availabilityExceptionsQuery.isComplete ||
+							hoursQuery.error ? (
 							<div className='flex h-full items-center justify-center rounded-xl border border-dashed p-6 text-center'>
 								<p className='text-destructive text-sm'>
-									Couldn't load blackouts ({getErrorCode(availabilityExceptionsQuery.error)}).
+									Couldn't load the complete opening schedule (
+									{availabilityExceptionsQuery.errorCode ??
+										(hoursQuery.error ? getErrorCode(hoursQuery.error) : 'TOO_MANY_EXCEPTIONS')}
+									).
 								</p>
 							</div>
 						) : viewMode === 'month' ? (
 							<BookingMonthGrid
+								blackoutDates={blackoutDates}
+								weeklyHours={hoursQuery.data?.weekly}
+								siteTimezone={siteTimezone}
 								bookingsByDay={bookingsByDay}
 								onNavigateMonth={handleNavigate}
 								onSelectBooking={handleSelectBooking}
@@ -354,6 +377,8 @@ export function BookingCalendarPage() {
 							/>
 						) : (
 							<BookingTimeGrid
+								weeklyHours={hoursQuery.data?.weekly}
+								siteTimezone={siteTimezone}
 								blackoutDates={blackoutDates}
 								bookingsByDay={bookingsByDay}
 								days={visibleDays}

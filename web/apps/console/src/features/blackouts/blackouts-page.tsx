@@ -4,9 +4,9 @@ import {
 	type Booking,
 	currentOffsetFor,
 	getListAvailabilityExceptionsQueryKey,
+	getListAvailabilityExceptionsQueryOptions,
 	useCreateAvailabilityException,
 	useDeleteAvailabilityException,
-	useListAvailabilityExceptions,
 	useListResources,
 	useListResourceTypes,
 	useListSites,
@@ -27,10 +27,11 @@ import {
 } from '@booking-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useAllPages } from '@/features/scope-workspace';
 import { BlackoutForm, type BlackoutFormValues } from './blackout-form';
 
 /**
- * Manages `block` availability exceptions — blackouts — for a site, one
+ * Manages blackouts and extra openings for a site, one
  * resource type within a site, or one resource, over a clock-time range
  * (docs/domain/booking.md). Creating one never cancels bookings: the API
  * reports the bookings it overlaps and this page shows them so an admin
@@ -41,7 +42,9 @@ export function BlackoutsPage() {
 	const sitesQuery = useListSites({ limit: 100 });
 	const resourceTypesQuery = useListResourceTypes({ limit: 100 });
 	const resourcesQuery = useListResources({ limit: 100 });
-	const exceptionsQuery = useListAvailabilityExceptions();
+	const exceptionsQuery = useAllPages((cursor) =>
+		getListAvailabilityExceptionsQueryOptions({ limit: 100, cursor }),
+	);
 	const createException = useCreateAvailabilityException();
 	const deleteException = useDeleteAvailabilityException();
 	// BlackoutForm only applies its default values on mount, so a successful
@@ -73,11 +76,6 @@ export function BlackoutsPage() {
 			label: `${siteLabelsById.get(resource.siteId) ?? 'Unknown site'} · ${resource.label}`,
 		}));
 
-	// Only `block` exceptions are managed here; `open` (extra openings) stays API-only for now.
-	const blackouts = (exceptionsQuery.data?.data ?? []).filter(
-		(exception) => exception.kind === 'block',
-	);
-
 	function invalidate() {
 		queryClient.invalidateQueries({ queryKey: getListAvailabilityExceptionsQueryKey() });
 	}
@@ -106,7 +104,7 @@ export function BlackoutsPage() {
 						: values.scopeKind === 'site_resource_type'
 							? { siteId: values.siteId, resourceTypeId: values.resourceTypeId }
 							: { resourceId: values.resourceId }),
-					kind: 'block',
+					kind: values.kind,
 					start: toIso(values.start),
 					end: toIso(values.end),
 					...(values.note ? { note: values.note } : {}),
@@ -114,7 +112,7 @@ export function BlackoutsPage() {
 			},
 			{
 				onSuccess: (response) => {
-					trackEvent('blackout_created', {
+					trackEvent(values.kind === 'open' ? 'extra_opening_created' : 'blackout_created', {
 						scope: values.scopeKind,
 						affectedBookingsCount: response.affectedBookings.length,
 					});
@@ -134,7 +132,7 @@ export function BlackoutsPage() {
 			{ exceptionId: deleting.id },
 			{
 				onSuccess: () => {
-					trackEvent('blackout_deleted', {
+					trackEvent(deleting.kind === 'open' ? 'extra_opening_deleted' : 'blackout_deleted', {
 						scope: deleting.resourceId
 							? 'resource'
 							: deleting.resourceTypeId
@@ -149,6 +147,11 @@ export function BlackoutsPage() {
 	}
 
 	const columns: DataTableColumn<AvailabilityException>[] = [
+		{
+			id: 'kind',
+			header: 'Change',
+			cell: (exception) => (exception.kind === 'open' ? 'Extra opening' : 'Blackout'),
+		},
 		{
 			id: 'scope',
 			header: 'Applies to',
@@ -174,23 +177,27 @@ export function BlackoutsPage() {
 			header: 'Actions',
 			align: 'right',
 			cell: (exception) => (
-				<IconButton icon='Trash' label='Delete blackout' onClick={() => setDeleting(exception)} />
+				<IconButton
+					icon='Trash'
+					label={exception.kind === 'open' ? 'Delete extra opening' : 'Delete blackout'}
+					onClick={() => setDeleting(exception)}
+				/>
 			),
 		},
 	];
 
 	return (
-		<div className='mx-auto flex max-w-3xl flex-col gap-6'>
-			<h1 className='text-xl font-semibold'>Blackouts</h1>
+		<div className='mx-auto flex max-w-5xl flex-col gap-6'>
+			<h1 className='text-xl font-semibold'>Blackouts & extra openings</h1>
 
 			<Card>
 				<CardHeader>
-					<CardTitle>New blackout</CardTitle>
+					<CardTitle>New schedule change</CardTitle>
 				</CardHeader>
 				<CardContent>
 					{sitesQuery.error || resourceTypesQuery.error || resourcesQuery.error ? (
 						<p className='text-destructive text-sm'>
-							Couldn't load blackout options (
+							Couldn't load schedule options (
 							{sitesQuery.error instanceof ApiError
 								? sitesQuery.error.code
 								: resourceTypesQuery.error instanceof ApiError
@@ -212,8 +219,8 @@ export function BlackoutsPage() {
 							resourceTypeOptions={resourceTypeOptions}
 							siteOptions={siteOptions}
 							submitError={
-								createException.error instanceof ApiError
-									? `Couldn't create the blackout (${createException.error.code}).`
+								createException.error
+									? `Couldn't save the schedule change (${createException.error instanceof ApiError ? createException.error.code : 'UNKNOWN_ERROR'}).`
 									: undefined
 							}
 						/>
@@ -221,18 +228,29 @@ export function BlackoutsPage() {
 				</CardContent>
 			</Card>
 
-			{exceptionsQuery.error && (
+			{exceptionsQuery.errorCode && (
 				<p className='text-destructive text-sm'>
-					Couldn't load blackouts (
-					{exceptionsQuery.error instanceof ApiError ? exceptionsQuery.error.code : 'UNKNOWN_ERROR'}
+					Couldn't load schedule changes ({exceptionsQuery.errorCode}
 					).
 				</p>
 			)}
 
+			{!exceptionsQuery.isPending && !exceptionsQuery.isComplete && (
+				<p className='text-destructive text-sm'>
+					Too many schedule changes to display. Some entries are missing.
+				</p>
+			)}
+			{deleteException.error && (
+				<p className='text-destructive text-sm'>
+					Couldn't delete the schedule change (
+					{deleteException.error instanceof ApiError ? deleteException.error.code : 'UNKNOWN_ERROR'}
+					).
+				</p>
+			)}
 			<DataTable
 				columns={columns}
-				data={blackouts}
-				emptyLabel='No blackouts yet.'
+				data={[...exceptionsQuery.items]}
+				emptyLabel='No schedule changes yet.'
 				getRowId={(exception) => exception.id}
 				isLoading={exceptionsQuery.isPending}
 				rowHeight={52}
@@ -258,15 +276,19 @@ export function BlackoutsPage() {
 			</Modal>
 
 			<ConfirmationModal
-				cancelLabel='Keep blackout'
+				cancelLabel='Keep'
 				confirmLabel='Delete'
 				dangerous
-				description="Time inside it becomes bookable again. Bookings made or denied while it was in effect aren't changed."
+				description={
+					deleting?.kind === 'open'
+						? 'This time will follow weekly hours and any other schedule changes again. Existing bookings are unchanged.'
+						: 'This blackout will stop blocking bookings. Weekly hours and other schedule changes still apply. Existing bookings are unchanged.'
+				}
 				isConfirming={deleteException.isPending}
 				onConfirm={handleDelete}
 				onOpenChange={(open) => !open && setDeleting(undefined)}
 				open={Boolean(deleting)}
-				title='Remove this blackout?'
+				title={deleting?.kind === 'open' ? 'Remove this extra opening?' : 'Remove this blackout?'}
 			/>
 		</div>
 	);

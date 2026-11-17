@@ -1,7 +1,7 @@
 export { getErrorCode, getErrorDetail } from './api-error';
 export type { AvailabilityGridProps } from './availability-grid';
 export { AvailabilityGrid } from './availability-grid';
-export type { BlackoutWindow } from './blackout';
+export type { BlackoutWindow, UnavailableWindow } from './blackout';
 export {
 	availabilityExceptionsForResource,
 	blackoutLabelForDate,

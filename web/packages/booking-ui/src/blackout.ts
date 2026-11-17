@@ -1,12 +1,23 @@
-import type { AvailabilityException } from '@booking-core/api-client';
+import {
+	type AvailabilityException,
+	localScheduleTime,
+	mergeOpeningWindows,
+	type OpeningHoursRange,
+	openingWindowsForDate,
+} from '@booking-core/api-client';
 
 const MINUTES_PER_DAY = 24 * 60;
 
-export interface BlackoutWindow {
+export interface UnavailableWindow {
 	endMinutes: number;
-	exception: AvailabilityException;
+	exception?: AvailabilityException;
 	label: string;
 	startMinutes: number;
+}
+
+/** A blackout always retains its source exception; a weekly closure has none. */
+export interface BlackoutWindow extends UnavailableWindow {
+	exception: AvailabilityException;
 }
 
 interface ResourceScope {
@@ -58,17 +69,20 @@ export function availabilityExceptionsForResource(
 export function blackoutWindowsForDate(
 	date: string,
 	exceptions: AvailabilityException[],
+	timezone?: string,
 ): BlackoutWindow[] {
 	return exceptions
 		.flatMap((exception): BlackoutWindow[] => {
 			if (exception.kind !== 'block') return [];
 
-			const startDate = dateKey(exception.start);
-			const endDate = dateKey(exception.end);
+			const start = localScheduleTime(exception.start, timezone);
+			const end = localScheduleTime(exception.end, timezone);
+			const startDate = dateKey(start);
+			const endDate = dateKey(end);
 			if (date < startDate || date > endDate) return [];
 
-			const startMinutes = date === startDate ? minutesFromMidnight(exception.start) : 0;
-			const endMinutes = date === endDate ? endMinutesFromMidnight(exception.end) : MINUTES_PER_DAY;
+			const startMinutes = date === startDate ? minutesFromMidnight(start) : 0;
+			const endMinutes = date === endDate ? endMinutesFromMidnight(end) : MINUTES_PER_DAY;
 			if (endMinutes <= startMinutes) return [];
 
 			return [
@@ -116,4 +130,44 @@ export function isDateDisabled(
 	exceptions: AvailabilityException[],
 ): boolean {
 	return date < today || blackoutLabelForDate(date, exceptions) !== undefined;
+}
+
+/** Closed schedule gaps plus explicit blackouts; extra openings never remove a blackout. */
+export function unavailableWindowsForDate(
+	date: string,
+	exceptions: AvailabilityException[],
+	weekly?: readonly OpeningHoursRange[],
+	timezone?: string,
+): UnavailableWindow[] {
+	const blocks = blackoutWindowsForDate(date, exceptions, timezone);
+	if (!weekly) return blocks;
+	// Exclude blocks from the closed shading so their own reason remains readable.
+	const covered = mergeOpeningWindows([
+		...openingWindowsForDate(date, weekly, exceptions, timezone),
+		...blocks,
+	]);
+	const closed: UnavailableWindow[] = [];
+	let cursor = 0;
+	for (const window of covered) {
+		if (window.startMinutes > cursor)
+			closed.push({ startMinutes: cursor, endMinutes: window.startMinutes, label: 'Closed' });
+		cursor = Math.max(cursor, window.endMinutes);
+	}
+	if (cursor < MINUTES_PER_DAY)
+		closed.push({ startMinutes: cursor, endMinutes: MINUTES_PER_DAY, label: 'Closed' });
+	return [...closed, ...blocks];
+}
+
+export function fullDayUnavailableLabel(windows: UnavailableWindow[]): string | undefined {
+	const merged = mergeOpeningWindows(windows);
+	if (
+		merged.length !== 1 ||
+		merged[0]?.startMinutes !== 0 ||
+		merged[0]?.endMinutes !== MINUTES_PER_DAY
+	)
+		return undefined;
+	return (
+		windows.find((window) => window.startMinutes === 0 && window.endMinutes === MINUTES_PER_DAY)
+			?.label ?? 'Closed'
+	);
 }

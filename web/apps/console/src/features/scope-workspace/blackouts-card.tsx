@@ -46,7 +46,7 @@ export function BlackoutsCard({
 					))
 				)}
 				<Link className='text-primary text-sm underline-offset-4 hover:underline' to='/blackouts'>
-					Manage on the Blackouts page
+					Manage blackouts & extra openings
 				</Link>
 			</CardContent>
 		</Card>

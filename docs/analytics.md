@@ -66,3 +66,5 @@ We build product and UX analytics first, to answer: how many people use our prod
 | `payment_marked_paid` | Admin records an off-gateway payment as received | source (`booking_details` or `reconciliation`) | — |
 | `blackout_created` | Admin saves a blackout (a `block` availability exception) | scope (`site`, `site_resource_type`, or `resource`), affectedBookingsCount | — |
 | `blackout_deleted` | Admin removes a blackout | scope (`site`, `site_resource_type`, or `resource`) | — |
+| `extra_opening_created` | Admin saves an extra opening (`open` availability exception) | scope (`site`, `site_resource_type`, or `resource`), affectedBookingsCount | — |
+| `extra_opening_deleted` | Admin removes an extra opening | scope (`site`, `site_resource_type`, or `resource`) | — |

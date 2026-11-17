@@ -10,6 +10,7 @@ import type {
 	RuleImpactResult,
 	RuleReason,
 } from '../generated/models';
+import { openingWindowsForDate } from '../opening-windows';
 import { currentOffsetFor, isoStringAtOffset, nowInSiteOffset } from '../timezone';
 import type { UpcomingBookingSummary } from '../upcoming-bookings';
 import { uuidv7 } from '../uuid';
@@ -338,9 +339,25 @@ function closedReasonFor(exception: { note?: string; reasonCode?: string }): str
 	return exception.note ?? exception.reasonCode ?? 'This resource is closed for this time.';
 }
 
+function extraOpeningsForResource(resourceId: string, start: string, end: string) {
+	const resource = findResource(resourceId);
+	return exceptionsCovering({
+		resourceId,
+		siteId: resource?.siteId,
+		resourceTypeId: resource?.resourceTypeId,
+		start,
+		end,
+		kind: 'open',
+	});
+}
+
 function isResourceFree(resourceId: string, start: string, end: string): boolean {
 	const resource = findResource(resourceId);
-	if (resource && (resource.status !== 'active' || !isResourceOpen(resourceId, start, end))) {
+	if (
+		resource &&
+		(resource.status !== 'active' ||
+			!isResourceOpen(resourceId, start, end, extraOpeningsForResource(resourceId, start, end)))
+	) {
 		return false;
 	}
 	const resourceTypeId = resource?.resourceTypeId ?? MEETING_ROOM_TYPE_ID;
@@ -416,33 +433,43 @@ export function searchAvailabilityOp(query: {
 	const resourceIds = eligibleResources.map((resource) => resource.id);
 
 	const slotMinutes = findResourceType(resourceTypeId)?.availabilityConfig?.slotMinutes ?? 30;
-	const weekday = (new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7;
 	const offset = currentOffsetFor(site.timezone, new Date(`${date}T12:00:00Z`));
-	const minuteValue = (time: string) => {
-		const [hour = 0, minute = 0] = time.split(':').map(Number);
-		return hour * 60 + minute;
-	};
 	const formatTime = (minutes: number) =>
 		`${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 	const candidateStarts = new Set<number>();
+	const nextDay = new Date(`${date}T00:00:00Z`);
+	nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+	const nextDate = nextDay.toISOString().slice(0, 10);
 	for (const resource of eligibleResources) {
-		for (const range of effectiveHoursForResource(resource).weekly) {
-			if (range.weekday !== weekday) continue;
-			const closes = minuteValue(range.closes);
+		const extraOpenings = extraOpeningsForResource(
+			resource.id,
+			`${date}T00:00:00${offset}`,
+			`${nextDate}T00:00:00${offset}`,
+		);
+		for (const range of openingWindowsForDate(
+			date,
+			effectiveHoursForResource(resource).weekly,
+			extraOpenings,
+			site.timezone,
+		)) {
 			for (
-				let start = minuteValue(range.opens);
-				start + slotMinutes <= closes;
+				let start = Math.ceil(range.startMinutes);
+				start + slotMinutes <= range.endMinutes;
 				start += slotMinutes
-			) {
+			)
 				candidateStarts.add(start);
-			}
 		}
 	}
+
 	const slots = [...candidateStarts]
 		.sort((a, b) => a - b)
 		.map((startMinutes) => {
 			const start = `${date}T${formatTime(startMinutes)}:00${offset}`;
-			const end = `${date}T${formatTime(startMinutes + slotMinutes)}:00${offset}`;
+			const endMinutes = startMinutes + slotMinutes;
+			const end =
+				endMinutes === 1440
+					? `${nextDate}T00:00:00${offset}`
+					: `${date}T${formatTime(endMinutes)}:00${offset}`;
 			return {
 				start,
 				end,
@@ -599,7 +626,15 @@ export function createBookingOp(
 	const resourceTypeId = resource?.resourceTypeId ?? MEETING_ROOM_TYPE_ID;
 	const resourceType = findResourceType(resourceTypeId);
 	const memberId = body.memberId ?? MEMBER_ID;
-	if (resource && !isResourceOpen(resource.id, body.start, body.end)) {
+	if (
+		resource &&
+		!isResourceOpen(
+			resource.id,
+			body.start,
+			body.end,
+			extraOpeningsForResource(resource.id, body.start, body.end),
+		)
+	) {
 		return bookingDenied([
 			{ ruleId: 'availability.hours', message: 'This resource is closed at the requested time.' },
 		]);

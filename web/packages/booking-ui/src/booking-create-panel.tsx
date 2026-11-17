@@ -1,4 +1,11 @@
-import type { AvailabilityException, Booking, FieldDefinition } from '@booking-core/api-client';
+import {
+	type AvailabilityException,
+	type Booking,
+	clockMinutes,
+	type FieldDefinition,
+	type OpeningHoursRange,
+	openingWindowsForDate,
+} from '@booking-core/api-client';
 import { CustomFieldValuesEditor, type ReferenceOption } from '@booking-core/custom-fields';
 import {
 	Button,
@@ -12,7 +19,11 @@ import {
 } from '@booking-core/ui';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
-import { findOverlappingBlackout, isDateDisabled } from './blackout';
+import {
+	findOverlappingBlackout,
+	fullDayUnavailableLabel,
+	unavailableWindowsForDate,
+} from './blackout';
 import type { TimeRange } from './booking-occupancy';
 import { findOverlappingBooking, isBlockingBooking } from './booking-occupancy';
 import { toDateKey } from './calendar-navigation';
@@ -46,8 +57,11 @@ export interface BookingCreatePanelProps {
 	siteOffset?: string;
 	/** The resource type's slot size — Start/End options step by this instead of a fixed 15 minutes. */
 	stepMinutes?: number;
-	/** Block exceptions covering this resource (or its site). Full-day blocks disable the date; partial blocks are validated as time ranges. */
+	/** Scoped exceptions: blackouts close ranges and extra openings extend weeklyHours. */
 	blackoutDates?: AvailabilityException[];
+	/** Effective weekly hours, extended by scoped extra openings. Omit to skip schedule checks. */
+	weeklyHours?: OpeningHoursRange[];
+	siteTimezone?: string;
 }
 
 const DEFAULT_STEP_MINUTES = 15;
@@ -121,6 +135,8 @@ export function BookingCreatePanel({
 	siteOffset = '+00:00',
 	stepMinutes = DEFAULT_STEP_MINUTES,
 	blackoutDates = [],
+	weeklyHours,
+	siteTimezone,
 }: BookingCreatePanelProps) {
 	const [date, setDate] = useState(() => siteDateKey(initialRange.start));
 	const [startTime, setStartTime] = useState(() => siteTimeKey(initialRange.start));
@@ -129,7 +145,10 @@ export function BookingCreatePanel({
 	const timeOptions = buildTimeOptions(stepMinutes);
 	const today = siteNow(siteOffset).dateKey;
 	const isCalendarDateDisabled = (candidate: Date): boolean =>
-		isDateDisabled(toDateKey(candidate), today, blackoutDates);
+		toDateKey(candidate) < today ||
+		fullDayUnavailableLabel(
+			unavailableWindowsForDate(toDateKey(candidate), blackoutDates, weeklyHours, siteTimezone),
+		) !== undefined;
 
 	// Re-dragging on the grid while this panel is already open should only
 	// update the time/date fields — a genuinely fresh attempt gets a new
@@ -185,6 +204,18 @@ export function BookingCreatePanel({
 			return;
 		}
 
+		if (
+			weeklyHours &&
+			!openingWindowsForDate(date, weeklyHours, blackoutDates, siteTimezone).some(
+				(window) =>
+					window.startMinutes <= clockMinutes(startTime) &&
+					window.endMinutes >= clockMinutes(endTime) &&
+					endTime > startTime,
+			)
+		) {
+			setOverlapError('This time is outside opening hours. Choose an open time on the calendar.');
+			return;
+		}
 		onSubmit(range);
 	};
 

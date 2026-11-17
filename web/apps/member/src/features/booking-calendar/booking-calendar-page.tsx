@@ -1,10 +1,14 @@
 import {
 	type Booking,
 	createBookingWithIdempotencyKey,
+	getGetResourceHoursQueryKey,
+	getListAvailabilityExceptionsQueryKey,
+	getListAvailabilityExceptionsQueryOptions,
 	getListBookingsQueryKey,
+	useAllPages,
 	useCancelBooking,
 	useCreateBooking,
-	useListAvailabilityExceptions,
+	useGetResourceHours,
 	useListResourceTypes,
 } from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
@@ -93,6 +97,8 @@ export function BookingCalendarPage() {
 		selectedResource,
 		selectedResourceId,
 		siteOffset,
+		siteTimezone,
+		siteQuery,
 		viewMode,
 		referenceDate,
 		setReferenceDate,
@@ -136,9 +142,42 @@ export function BookingCalendarPage() {
 	// Falls back to the grid/panel's own default (15) until the resource type loads.
 	const slotMinutes = selectedResourceType?.availabilityConfig.slotMinutes;
 	const bufferMinutes = selectedResourceType?.availabilityConfig.bufferMinutes;
-	const availabilityExceptionsQuery = useListAvailabilityExceptions();
+	const availabilityExceptionsQuery = useAllPages((cursor) =>
+		getListAvailabilityExceptionsQueryOptions(
+			{ limit: 100, cursor },
+			{
+				query: {
+					queryKey: getListAvailabilityExceptionsQueryKey({ limit: 100, cursor }),
+					refetchOnMount: 'always',
+					refetchOnWindowFocus: 'always',
+				},
+			},
+		),
+	);
+	const hoursQuery = useGetResourceHours(selectedResourceId ?? '', {
+		query: {
+			enabled: !!selectedResourceId,
+			queryKey: getGetResourceHoursQueryKey(selectedResourceId ?? ''),
+			refetchOnMount: 'always',
+			refetchOnWindowFocus: 'always',
+		},
+	});
+	const schedulePending =
+		availabilityExceptionsQuery.isPending ||
+		(!!selectedResource && (hoursQuery.isPending || siteQuery.isPending));
+	const scheduleError =
+		availabilityExceptionsQuery.errorCode ??
+		(hoursQuery.error
+			? getErrorCode(hoursQuery.error)
+			: siteQuery.error
+				? getErrorCode(siteQuery.error)
+				: !schedulePending && !availabilityExceptionsQuery.isComplete
+					? 'TOO_MANY_EXCEPTIONS'
+					: undefined);
+	const scheduleReady = !!selectedResource && !schedulePending && !scheduleError;
+
 	const blackoutDates = availabilityExceptionsForResource(
-		availabilityExceptionsQuery.data?.data ?? [],
+		[...availabilityExceptionsQuery.items],
 		selectedResource,
 	);
 
@@ -191,7 +230,7 @@ export function BookingCalendarPage() {
 	}, []);
 
 	const handleCreateSubmit = (range: TimeRange) => {
-		if (!selectedResourceId) return;
+		if (!selectedResourceId || !scheduleReady) return;
 
 		createBooking.mutate(
 			{
@@ -301,22 +340,25 @@ export function BookingCalendarPage() {
 						/>
 					</CardHeader>
 					<CardContent className='flex min-h-0 flex-1 flex-col'>
-						{isLoading || availabilityExceptionsQuery.isPending ? (
+						{isLoading || schedulePending ? (
 							<Skeleton className='h-full w-full' />
-						) : resources.length === 0 ? (
+						) : !selectedResource ? (
 							<div className='flex h-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed text-center'>
 								<Icon className='text-muted-foreground size-8' name='DoorClosed' />
-								<p className='font-medium'>No resources yet</p>
+								<p className='font-medium'>No resources available</p>
 								<p className='text-muted-foreground text-sm'>Check back once one's set up.</p>
 							</div>
-						) : availabilityExceptionsQuery.error ? (
+						) : scheduleError ? (
 							<div className='flex h-full items-center justify-center rounded-xl border border-dashed p-6 text-center'>
 								<p className='text-destructive text-sm'>
-									Couldn't load blackouts ({getErrorCode(availabilityExceptionsQuery.error)}).
+									Couldn't load the complete opening schedule ({scheduleError}).
 								</p>
 							</div>
 						) : viewMode === 'month' ? (
 							<BookingMonthGrid
+								blackoutDates={blackoutDates}
+								weeklyHours={hoursQuery.data?.weekly}
+								siteTimezone={siteTimezone}
 								bookingsByDay={bookingsByDay}
 								onNavigateMonth={handleNavigate}
 								onSelectBooking={handleSelectBooking}
@@ -326,6 +368,8 @@ export function BookingCalendarPage() {
 							/>
 						) : (
 							<BookingTimeGrid
+								weeklyHours={hoursQuery.data?.weekly}
+								siteTimezone={siteTimezone}
 								blackoutDates={blackoutDates}
 								bookingsByDay={bookingsByDay}
 								bufferMinutes={bufferMinutes}
@@ -361,8 +405,20 @@ export function BookingCalendarPage() {
 
 				<Card className='order-4 shrink-0 lg:order-none'>
 					<CardContent>
-						{panel?.mode === 'create' ? (
+						{panel?.mode === 'create' && !scheduleReady ? (
+							<p
+								className={
+									scheduleError ? 'text-destructive text-sm' : 'text-muted-foreground text-sm'
+								}
+							>
+								{scheduleError
+									? `Couldn't load the complete opening schedule (${scheduleError}).`
+									: 'Loading opening schedule…'}
+							</p>
+						) : panel?.mode === 'create' ? (
 							<BookingCreatePanel
+								weeklyHours={hoursQuery.data?.weekly}
+								siteTimezone={siteTimezone}
 								blackoutDates={blackoutDates}
 								bookingsByDay={bookingsByDay}
 								error={

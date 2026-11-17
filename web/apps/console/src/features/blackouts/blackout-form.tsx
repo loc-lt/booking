@@ -21,12 +21,13 @@ export interface BlackoutScopeOption {
 
 const formSchema = z
 	.object({
+		kind: z.enum(['block', 'open']),
 		scopeKind: z.enum(['site', 'site_resource_type', 'resource']),
 		siteId: z.string(),
 		resourceTypeId: z.string(),
 		resourceId: z.string(),
-		start: z.string().min(1, 'Pick when the blackout starts.'),
-		end: z.string().min(1, 'Pick when the blackout ends.'),
+		start: z.string().min(1, 'Pick a start date and time.'),
+		end: z.string().min(1, 'Pick an end date and time.'),
 		note: z.string(),
 	})
 	.superRefine((values, context) => {
@@ -64,9 +65,9 @@ const formSchema = z
 export type BlackoutFormValues = z.infer<typeof formSchema>;
 
 /**
- * Creates one `block` availability exception (docs/domain/booking.md): a
- * clock-time range during which a whole site, one resource type at that site,
- * or one resource can't be booked. Start/end are the site's local wall-clock
+ * Creates a block or extra-opening availability exception (docs/domain/booking.md): a
+ * clock-time range that closes or opens a whole site, one resource type at that site,
+ * or one resource. Start/end are the site's local wall-clock
  * time; the page converts them to the API's offset timestamps.
  */
 export function BlackoutForm({
@@ -96,6 +97,7 @@ export function BlackoutForm({
 	} = useForm<BlackoutFormValues>({
 		resolver: zodResolver(formSchema),
 		defaultValues: {
+			kind: 'block',
 			scopeKind: 'site',
 			siteId: defaultSiteId,
 			resourceTypeId: resourceTypeOptions[0]?.value ?? '',
@@ -106,9 +108,33 @@ export function BlackoutForm({
 		},
 	});
 	const scopeKind = watch('scopeKind');
+	const kind = watch('kind');
 
 	return (
 		<form className='flex flex-col gap-4' onSubmit={handleSubmit(onSubmit)}>
+			<div className='space-y-1'>
+				<Label htmlFor='exception-kind'>Schedule change</Label>
+				<Controller
+					control={control}
+					name='kind'
+					render={({ field }) => (
+						<Select value={field.value} onValueChange={field.onChange}>
+							<SelectTrigger id='exception-kind' className='w-full'>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value='block'>Blackout</SelectItem>
+								<SelectItem value='open'>Extra opening</SelectItem>
+							</SelectContent>
+						</Select>
+					)}
+				/>
+				<p className='text-muted-foreground text-sm'>
+					{kind === 'open'
+						? 'Open these dates and times in addition to weekly hours, including normally closed days. Blackouts still apply.'
+						: 'Close these dates and times, even during an extra opening.'}
+				</p>
+			</div>
 			<div
 				className={`grid gap-4 ${scopeKind === 'site_resource_type' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}
 			>
@@ -276,7 +302,11 @@ export function BlackoutForm({
 
 			<div className='min-w-0 space-y-1'>
 				<Label htmlFor='blackout-note'>Note (optional)</Label>
-				<Input id='blackout-note' placeholder='e.g. HVAC replacement' {...register('note')} />
+				<Input
+					id='blackout-note'
+					placeholder={kind === 'open' ? 'e.g. Special weekend opening' : 'e.g. HVAC replacement'}
+					{...register('note')}
+				/>
 			</div>
 
 			{submitError && <p className='text-destructive text-sm'>{submitError}</p>}
@@ -284,7 +314,7 @@ export function BlackoutForm({
 			<div>
 				<Button disabled={isSubmitting} type='submit'>
 					<Icon isLoading={isSubmitting} name='Plus' />
-					{isSubmitting ? 'Saving…' : 'Add blackout'}
+					{isSubmitting ? 'Saving…' : kind === 'open' ? 'Add extra opening' : 'Add blackout'}
 				</Button>
 			</div>
 		</form>

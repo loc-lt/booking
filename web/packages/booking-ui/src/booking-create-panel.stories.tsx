@@ -70,3 +70,22 @@ export const DeniedByRule: Story = {
 	},
 	render: (args) => <BookingCreatePanelDemo {...args} />,
 };
+
+/** Try changing End past 16:00: the panel rejects time outside this dated opening. */
+export const ExtraOpeningOnClosedDay: Story = {
+	args: {
+		weeklyHours: [],
+		siteOffset: '+07:00',
+		blackoutDates: [
+			{
+				id: 'extra-opening',
+				resourceId: 'resource-1',
+				kind: 'open',
+				start: '2026-12-15T14:00:00+07:00',
+				end: '2026-12-15T16:00:00+07:00',
+				createdAt: '2026-11-01T00:00:00+07:00',
+			},
+		],
+	},
+	render: (args) => <BookingCreatePanelDemo {...args} />,
+};

@@ -112,3 +112,11 @@ The developer can ask for tests first when it helps, e.g. a tricky pure function
 | Rule editor | Impact check matches the shared rule examples |
 | Errors | A clear message for each error code a screen handles |
 | Key flows | Search → book → confirm; check in; cancel; approve |
+
+## Calendar opening schedules
+
+The console and member calendars use the selected resource's effective weekly hours (its override, or inherited site hours). Day and Week shade closed periods and show blackout reasons; Month labels fully unavailable days. Extra openings add time to the weekly schedule, including normally closed days, while explicit blackouts still take precedence. These overlays describe the schedule, not booking occupancy.
+
+Operators manage both kinds of exception on **Blackouts & extra openings** (`/blackouts`), scoped to a site, a resource type at a site, or a resource. Removing an extra opening restores the remaining schedule without modifying existing bookings. The shared mock service applies the same opening ranges to availability searches and booking checks.
+
+The member calendar prevents selection, dragging, or resizing into closed periods. Its booking form also validates manually edited times against weekly hours plus extra openings, and disables fully unavailable dates. Schedule queries refresh when the member returns to the tab so console changes are picked up.

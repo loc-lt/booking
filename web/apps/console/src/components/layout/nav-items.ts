@@ -32,5 +32,5 @@ export const NAV_ITEMS: NavItem[] = [
 	{ icon: MapPinned, label: 'Sites', to: '/sites' },
 	{ icon: Boxes, label: 'Resource', to: '/resource-types' },
 	{ icon: ShieldCheck, label: 'Rules', to: '/rules' },
-	{ icon: CalendarOff, label: 'Blackouts', to: '/blackouts' },
+	{ icon: CalendarOff, label: 'Blackouts & openings', to: '/blackouts' },
 ];

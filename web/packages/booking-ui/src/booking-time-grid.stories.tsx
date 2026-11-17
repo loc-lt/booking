@@ -134,3 +134,27 @@ export const PartialBlackout: Story = {
 	args: { blackoutDates: [PARTIAL_BLACKOUT] },
 	render: (args) => <BookingTimeGridDemo {...args} />,
 };
+
+/** Missing weekdays are closed; a dated opening reopens part of Saturday. */
+export const WeeklyHoursWithExtraOpening: Story = {
+	args: {
+		weeklyHours: Array.from({ length: 5 }, (_, weekday) => ({
+			weekday,
+			opens: '09:00',
+			closes: '17:00',
+		})),
+		blackoutDates: [
+			{
+				...PARTIAL_BLACKOUT,
+				id: 'weekend-opening',
+				kind: 'open',
+				start: '2026-12-19T10:00:00+07:00',
+				end: '2026-12-19T14:00:00+07:00',
+				note: 'Extra opening',
+			},
+			{ ...PARTIAL_BLACKOUT, start: '2026-12-19T12:00:00+07:00', end: '2026-12-19T13:00:00+07:00' },
+		],
+		siteOffset: '+07:00',
+	},
+	render: (args) => <BookingTimeGridDemo {...args} />,
+};
