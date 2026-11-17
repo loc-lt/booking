@@ -1,4 +1,4 @@
-import type { FlowConfig } from '@booking-core/api-client';
+import type { FlowConfig, PaymentPolicy } from '@booking-core/api-client';
 import {
 	Checkbox,
 	Input,
@@ -26,6 +26,13 @@ const CONFIRMATION_ITEMS = [
 	{ value: 'approval', label: 'Needs approval' },
 ];
 
+const PAYMENT_MODE_ITEMS: { value: PaymentPolicy['mode']; label: string }[] = [
+	{ value: 'none', label: 'Free by default (rules may require payment)' },
+	{ value: 'upfront', label: 'Pay before review' },
+	{ value: 'confirm', label: 'Pay after approval' },
+	{ value: 'complete', label: 'Pay after use' },
+];
+
 export function FlowConfigFields({
 	value,
 	onChange,
@@ -35,6 +42,19 @@ export function FlowConfigFields({
 	onChange: (next: FlowConfig) => void;
 	idPrefix: string;
 }) {
+	function updatePayment(patch: Partial<PaymentPolicy>) {
+		onChange({
+			...value,
+			payment: {
+				mode: 'none',
+				per: 'booking',
+				holdMinutes: 1,
+				...value.payment,
+				...patch,
+			},
+		});
+	}
+
 	return (
 		<div className='space-y-6'>
 			<div className='min-w-0 space-y-1'>
@@ -140,6 +160,65 @@ export function FlowConfigFields({
 						})
 					}
 				/>
+			</div>
+
+			<div className='space-y-3 rounded-lg border p-3'>
+				<div>
+					<p className='text-sm font-medium'>Payment</p>
+					<p className='text-muted-foreground text-xs'>
+						Keep the default free and set a price when only matching rules should charge.
+					</p>
+				</div>
+
+				<div className='min-w-0 space-y-1'>
+					<Label htmlFor={`${idPrefix}-payment-mode`}>Timing</Label>
+					<Select
+						items={PAYMENT_MODE_ITEMS}
+						onValueChange={(next) =>
+							updatePayment({ mode: (next ?? 'none') as PaymentPolicy['mode'] })
+						}
+						value={value.payment?.mode ?? 'none'}
+					>
+						<SelectTrigger className='w-full' id={`${idPrefix}-payment-mode`}>
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{PAYMENT_MODE_ITEMS.map((item) => (
+								<SelectItem key={item.value} value={item.value}>
+									{item.label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				</div>
+
+				<div className='grid grid-cols-2 gap-4'>
+					<div className='min-w-0 space-y-1'>
+						<Label htmlFor={`${idPrefix}-payment-amount`}>Price (minor currency unit)</Label>
+						<Input
+							id={`${idPrefix}-payment-amount`}
+							min={1}
+							onChange={(event) =>
+								updatePayment({
+									amountMinor: event.target.value ? Number(event.target.value) : undefined,
+								})
+							}
+							placeholder='50000'
+							type='number'
+							value={value.payment?.amountMinor ?? ''}
+						/>
+					</div>
+					<div className='min-w-0 space-y-1'>
+						<Label htmlFor={`${idPrefix}-payment-hold`}>Unpaid hold (minutes)</Label>
+						<Input
+							id={`${idPrefix}-payment-hold`}
+							min={1}
+							onChange={(event) => updatePayment({ holdMinutes: Number(event.target.value) || 1 })}
+							type='number'
+							value={value.payment?.holdMinutes ?? 1}
+						/>
+					</div>
+				</div>
 			</div>
 		</div>
 	);

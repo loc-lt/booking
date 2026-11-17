@@ -101,6 +101,7 @@ export const MEETING_ROOM_A_ID = '0193f4c4-3e7f-7a7c-ab6e-5d3f0a9b8c7d';
 export const SPORTS_COURT_TYPE_ID = 'cc495f34-379b-41ff-92c7-c555a590ea31';
 export const COURT_1_ID = 'e46c3bab-42e4-4297-9dc0-a30a3971af1f';
 export const COURT_2_ID = '3dd784fb-3be2-4b24-9a4a-19e751f2b72d';
+export const DEMO_PAYMENT_HOLD_MINUTES = 1;
 
 function seedResourceTypes(): ResourceType[] {
 	return [
@@ -222,7 +223,7 @@ function seedResourceTypes(): ResourceType[] {
 					mode: 'upfront',
 					amountMinor: 50000,
 					per: 'booking',
-					holdMinutes: 15,
+					holdMinutes: DEMO_PAYMENT_HOLD_MINUTES,
 					refundRules: [
 						{ minutesBefore: 1440, percent: 100 },
 						{ minutesBefore: 0, percent: 50 },
@@ -832,6 +833,11 @@ export function isResourceOpen(resourceId: string, start: string, end: string): 
 /** Plain list for availability, which needs every live resource matching a site/type. */
 export function listAllResources(): Resource[] {
 	return resources;
+}
+
+/** Plain list for cross-config validation, e.g. ensuring a payment rule's matched resource types all have a price. */
+export function listAllResourceTypes(): ResourceType[] {
+	return resourceTypes;
 }
 
 /** Plain lookup (not wrapped in an OperationResult) for other operations that need a resource's own type/site, e.g. when creating a booking. */

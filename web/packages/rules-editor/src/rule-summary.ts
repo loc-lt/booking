@@ -49,6 +49,7 @@ export function formatRuleCondition(when: RuleWhen | undefined): string {
 const RULE_CONSEQUENCE_LABELS: Record<RuleConsequence, string> = {
 	deny: 'Deny the booking',
 	require_approval: 'Require approval',
+	require_payment: 'Require payment',
 };
 
 /** What matching this rule does (docs/domain/rules.md). */

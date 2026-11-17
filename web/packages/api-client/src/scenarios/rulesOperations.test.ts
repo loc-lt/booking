@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Rule } from '../generated/models';
 import {
+	COURT_1_ID,
+	resetResourceTypesState,
+	SPORTS_COURT_TYPE_ID,
+} from './resourceTypesOperations';
+import {
 	bookingToEvalContext,
 	createRuleOp,
 	deleteRuleOp,
@@ -44,6 +49,7 @@ function addRule(overrides: Partial<Parameters<typeof createRuleOp>[0]> = {}): R
 }
 
 beforeEach(() => {
+	resetResourceTypesState();
 	resetRulesState();
 });
 
@@ -145,6 +151,31 @@ describe('consequence (docs/domain/rules.md)', () => {
 		expect(decision.reasons.map((r) => r.message)).toEqual(['deny reason']);
 		expect(decision.requiresApproval).toBe(true);
 	});
+
+	it('sets the payment flag without denying when a matching require_payment rule applies', () => {
+		addRule({
+			consequence: 'require_payment',
+			scope: { resourceId: COURT_1_ID },
+			when: { in: ['guest', { var: 'user.roles' }] },
+		});
+		const decision = evaluateBooking(
+			baseContext({ resourceId: COURT_1_ID, resourceTypeId: SPORTS_COURT_TYPE_ID }),
+		);
+		expect(decision.requiresPayment).toBe(true);
+		expect(decision.reasons).toHaveLength(0);
+	});
+
+	it('does not set the payment flag when the require_payment condition does not match', () => {
+		addRule({
+			consequence: 'require_payment',
+			scope: { resourceId: COURT_1_ID },
+			when: { in: ['staff', { var: 'user.roles' }] },
+		});
+		expect(
+			evaluateBooking(baseContext({ resourceId: COURT_1_ID, resourceTypeId: SPORTS_COURT_TYPE_ID }))
+				.requiresPayment,
+		).toBe(false);
+	});
 });
 
 describe('the "Member\'s active bookings" condition clause', () => {
@@ -212,6 +243,39 @@ describe('rule CRUD', () => {
 		expect(result.status).toBe(201);
 		expect((result.body as Rule).version).toBe(1);
 		expect((result.body as Rule).enabled).toBe(true);
+	});
+
+	it('rejects an enabled require_payment rule whose resource type has no price', () => {
+		const result = createRuleOp({
+			label: 'Meeting room must be paid',
+			scope: { resourceTypeId: MEETING_ROOM_TYPE_ID },
+			consequence: 'require_payment',
+			priority: 0,
+		});
+		expect(result.status).toBe(422);
+		expect(result.body).toMatchObject({
+			code: 'VALIDATION_FAILED',
+			errors: [{ field: 'consequence', message: expect.stringContaining('payment amount') }],
+		});
+	});
+
+	it('allows an unpriced require_payment draft while disabled, then rejects enabling it', () => {
+		const created = addRule({
+			consequence: 'require_payment',
+			enabled: false,
+			scope: { resourceTypeId: MEETING_ROOM_TYPE_ID },
+		});
+		expect(created.enabled).toBe(false);
+
+		const enabled = updateRuleOp(created.id, {
+			baseVersion: created.version,
+			label: created.label,
+			priority: created.priority,
+			when: created.when ?? null,
+			enabled: true,
+		});
+		expect(enabled.status).toBe(422);
+		expect((enabled.body as { code: string }).code).toBe('VALIDATION_FAILED');
 	});
 
 	it('updates a rule and bumps its version', () => {

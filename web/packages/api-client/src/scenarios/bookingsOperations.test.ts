@@ -86,6 +86,7 @@ describe('ruleImpactOp', () => {
 	it("decision mirrors the candidate rule's own consequence", () => {
 		expect(impact({ consequence: 'deny' }).decision).toBe('deny');
 		expect(impact({ consequence: 'require_approval' }).decision).toBe('require_approval');
+		expect(impact({ consequence: 'require_payment' }).decision).toBe('require_payment');
 	});
 });
 

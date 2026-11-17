@@ -128,7 +128,9 @@ export function RuleImpactPanel({
 						{result.bookingsInRange === 1 ? '' : 's'} in this range{' '}
 						{result.decision === 'require_approval'
 							? 'would newly require approval.'
-							: 'would be rejected.'}
+							: result.decision === 'require_payment'
+								? 'would newly require payment.'
+								: 'would be rejected.'}
 					</p>
 				)}
 			</div>

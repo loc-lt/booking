@@ -40,6 +40,7 @@ import { z } from 'zod';
 const CONSEQUENCE_ITEMS: { value: RuleConsequence; label: string }[] = [
 	{ value: 'deny', label: 'Deny the booking' },
 	{ value: 'require_approval', label: 'Require approval' },
+	{ value: 'require_payment', label: 'Require payment' },
 ];
 
 const formSchema = schemas.createRuleBody.omit({ when: true }).extend({
@@ -68,8 +69,9 @@ export function defaultValuesFor(
 
 /**
  * Creates or edits one rule: scope + condition + consequence + priority — a
- * matching condition either denies the booking or requires approval, chosen
- * directly rather than through a pipeline "stage" (docs/domain/rules.md).
+ * matching condition denies the booking, requires approval, or requires
+ * payment, chosen directly rather than through a pipeline "stage"
+ * (docs/domain/rules.md).
  * Scope and consequence are fixed once a rule exists, so editing shows them
  * as plain text instead of the create-time pickers.
  */

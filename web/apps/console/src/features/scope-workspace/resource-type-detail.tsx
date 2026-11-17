@@ -213,6 +213,15 @@ export function PolicyFacts({ resourceType }: { resourceType: ResourceType }) {
 			label: 'Cancellation',
 			value: `Until ${flowConfig.cancellation.allowedUntilMinutesBefore} min before start`,
 		},
+		{
+			label: 'Payment',
+			value:
+				flowConfig.payment?.mode === 'none' && flowConfig.payment.amountMinor
+					? `Free by default · rules may charge ${flowConfig.payment.amountMinor.toLocaleString()} minor units · ${flowConfig.payment.holdMinutes ?? 1}-min hold`
+					: flowConfig.payment
+						? `${flowConfig.payment.mode} · ${(flowConfig.payment.amountMinor ?? 0).toLocaleString()} minor units · ${flowConfig.payment.holdMinutes ?? 1}-min hold`
+						: 'Free',
+		},
 	];
 
 	return (

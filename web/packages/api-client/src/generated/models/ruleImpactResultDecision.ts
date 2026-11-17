@@ -17,4 +17,5 @@ export type RuleImpactResultDecision =
 export const RuleImpactResultDecision = {
   deny: "deny",
   require_approval: "require_approval",
+  require_payment: "require_payment",
 } as const;

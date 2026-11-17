@@ -92,7 +92,11 @@ export const getRuleImpactResponseMock = (
 ): RuleImpactResult => ({
   bookingsInRange: faker.number.int({ min: undefined, max: undefined }),
   affectedCount: faker.number.int({ min: undefined, max: undefined }),
-  decision: faker.helpers.arrayElement(["deny", "require_approval"] as const),
+  decision: faker.helpers.arrayElement([
+    "deny",
+    "require_approval",
+    "require_payment",
+  ] as const),
   ...overrideResponse,
 });
 

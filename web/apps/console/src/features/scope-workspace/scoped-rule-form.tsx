@@ -1,7 +1,7 @@
-import { ApiError, useCreateRule } from '@booking-core/api-client';
+import { useCreateRule } from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
 import { useQueryClient } from '@tanstack/react-query';
-import { RuleForm } from '@/features/rules';
+import { RuleForm, ruleMutationError } from '@/features/rules';
 import { type ScopeIndex, type ScopeNode, scopeOf } from './scope-model';
 import { SCOPE_WORKSPACE_KEYS } from './use-scope-workspace-data';
 
@@ -43,11 +43,7 @@ export function ScopedRuleForm({
 				label: type.label,
 			}))}
 			siteOptions={[{ value: index.site.id, label: index.site.name }]}
-			submitError={
-				createRule.error instanceof ApiError
-					? `Couldn't create the rule (${createRule.error.code}).`
-					: undefined
-			}
+			submitError={ruleMutationError(createRule.error, "Couldn't create the rule")}
 		/>
 	);
 }

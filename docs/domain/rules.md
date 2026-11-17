@@ -19,6 +19,8 @@ A rule is **scope + condition + consequence + priority**: what the condition com
 
 `require_payment` sits alongside the resource type's payment policy ([booking.md](booking.md)), not instead of it: it can push a booking the policy wouldn't otherwise gate into `awaiting_payment`, the same way `require_approval` can add approval on top of a policy that doesn't ask for it. It never skips a payment the policy already takes earlier (e.g. `upfront`'s hold at submit).
 
+An enabled `require_payment` rule can only be published when every resource type its current scope reaches has a positive `flowConfig.payment.amountMinor`. The console rejects an unpriced scope immediately instead of publishing a rule that would silently make no difference. Disabled drafts may be saved first, but the same validation runs when they are enabled.
+
 The same rules run in Python (the server's decision) and in the browser (admin impact checks). A shared file of example rules and expected results runs against both evaluators in the pipeline, so they can never disagree silently.
 
 ## The condition builder's clause types

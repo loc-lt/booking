@@ -8,7 +8,17 @@ export function availabilitySummary(config: AvailabilityConfig): string {
 export function flowSummary(config: FlowConfig): string {
 	const confirmation = config.confirmation === 'instant' ? 'Instant' : 'Needs approval';
 	const checkIn = config.checkIn.required ? 'check-in required' : 'no check-in';
-	return `${confirmation} · ${checkIn}`;
+	const payment =
+		config.payment?.mode === 'upfront'
+			? 'pay before review'
+			: config.payment?.mode === 'confirm'
+				? 'pay after approval'
+				: config.payment?.mode === 'complete'
+					? 'pay after use'
+					: config.payment?.amountMinor
+						? 'conditional payment ready'
+						: 'free';
+	return `${confirmation} · ${checkIn} · ${payment}`;
 }
 
 export function fieldsSummary(count: number): string {

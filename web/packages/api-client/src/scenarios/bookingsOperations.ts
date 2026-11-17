@@ -14,7 +14,11 @@ import { currentOffsetFor, isoStringAtOffset, nowInSiteOffset } from '../timezon
 import type { UpcomingBookingSummary } from '../upcoming-bookings';
 import { uuidv7 } from '../uuid';
 import { exceptionsCovering } from './availabilityExceptionsOperations';
-import { capturePaymentOnCompletion, createPaymentForBooking } from './paymentsOperations';
+import {
+	capturePaymentOnCompletion,
+	createPaymentForBooking,
+	DEMO_COURT_PAYMENT_ID,
+} from './paymentsOperations';
 import {
 	COURT_1_ID,
 	DEMO_SITE_ID,
@@ -164,6 +168,7 @@ function seedBookings(): Booking[] {
 			start: isoStringAtOffset(nowMs - 5 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
 			end: isoStringAtOffset(nowMs + 55 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
 			status: 'confirmed',
+			paymentId: DEMO_COURT_PAYMENT_ID,
 			customFieldValues: {},
 			appliedConfig: {
 				flowConfigVersion: 1,
@@ -632,7 +637,8 @@ export function createBookingOp(
 		: SEEDED_APPLIED_CONFIG;
 	// Opt-in only: absent for every currently-seeded resource type except the
 	// sports court (resourceTypesOperations.ts), which keeps today's free flow
-	// unchanged for everything else.
+	// unchanged for everything else. A matching `require_payment` rule can turn
+	// on a `mode: "none"` policy, but the amount still comes from that policy.
 	//
 	// `mode: "confirm"` is the one timing that gates the booking's own status
 	// (docs/domain/booking.md's move table: submitted -[require_payment]->
@@ -644,8 +650,19 @@ export function createBookingOp(
 	// wired yet, a pre-existing gap this pass doesn't touch. Refund-on-cancel
 	// isn't wired for any of them.
 	const paymentPolicy = resourceType?.flowConfig.payment;
+	const paymentIsRequired =
+		decision.requiresPayment || (paymentPolicy !== undefined && paymentPolicy.mode !== 'none');
+	if (paymentIsRequired && !paymentPolicy?.amountMinor) {
+		return bookingDenied([
+			{
+				ruleId: 'payment.configuration',
+				message: 'Payment is required, but this resource type has no payment amount configured.',
+			},
+		]);
+	}
+	const ruleAddsPayment = decision.requiresPayment && paymentPolicy?.mode === 'none';
 	const status =
-		paymentPolicy?.mode === 'confirm'
+		paymentPolicy?.mode === 'confirm' || ruleAddsPayment
 			? 'awaiting_payment'
 			: appliedConfig.confirmation === 'approval' || decision.requiresApproval
 				? 'pending_approval'
@@ -653,7 +670,7 @@ export function createBookingOp(
 	const now = nowInSiteOffset(DEMO_SITE_TIMEZONE_OFFSET);
 	const bookingId = uuidv7();
 	const paymentId =
-		paymentPolicy && paymentPolicy.mode !== 'none'
+		paymentPolicy && (paymentPolicy.mode !== 'none' || ruleAddsPayment)
 			? createPaymentForBooking(bookingId, paymentPolicy).id
 			: undefined;
 	const created: Booking = {

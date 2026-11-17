@@ -8,6 +8,7 @@ import type {
 import { isoStringAtOffset, nowInSiteOffset } from '../timezone';
 import { uuidv7 } from '../uuid';
 import {
+	DEMO_PAYMENT_HOLD_MINUTES,
 	DEMO_SITE_TIMEZONE_OFFSET,
 	type OperationResult,
 	paginate,
@@ -23,21 +24,45 @@ import {
  * module, built before any backend exists for it) — no seed data, since no
  * existing seeded resource type carried a payment policy until this pass
  * added one to the sports court's (see resourceTypesOperations.ts's
- * SPORTS_COURT_TYPE_ID seed). Every payment/refund that exists in this mock
- * is created either by `createPaymentForBooking` (wired into
- * bookingsOperations.ts's createBookingOp) or, for refunds, by
+ * SPORTS_COURT_TYPE_ID seed). The seeded Court 1 booking carries one pending
+ * payment so payment details are visible before a member creates another;
+ * all later payments/refunds come from `createPaymentForBooking` or
  * `createRefundForPayment` below.
  */
 
 /** This tenant's seeded site is in Vietnam (resourceTypesOperations.ts's DEMO_SITE_TIMEZONE) — VND is the natural currency for amounts quoted in minor units here. */
 const DEMO_CURRENCY = 'VND';
 
-let payments: Payment[] = [];
+/** Shared with bookingsOperations.ts's seeded Court 1 booking. */
+export const DEMO_COURT_PAYMENT_ID = 'e5ff5c7b-d3ea-4df8-9c28-ae433c8dd5da';
+const DEMO_COURT_BOOKING_ID = '06364cc3-eea0-474a-af58-c86c15e8f0cf';
+
+function seedPayments(): Payment[] {
+	const nowMs = Date.now();
+	return [
+		{
+			id: DEMO_COURT_PAYMENT_ID,
+			bookingId: DEMO_COURT_BOOKING_ID,
+			status: 'pending',
+			amountMinor: 50000,
+			refundedAmountMinor: 0,
+			currency: DEMO_CURRENCY,
+			expiresAt: isoStringAtOffset(
+				nowMs + DEMO_PAYMENT_HOLD_MINUTES * 60_000,
+				DEMO_SITE_TIMEZONE_OFFSET,
+			),
+			createdAt: isoStringAtOffset(nowMs - 20 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
+			updatedAt: isoStringAtOffset(nowMs - 20 * 60_000, DEMO_SITE_TIMEZONE_OFFSET),
+		},
+	];
+}
+
+let payments: Payment[] = seedPayments();
 let refunds: Refund[] = [];
 
-/** Restores the (empty) payment/refund state. Call between tests. */
+/** Restores the seeded payment/refund state. Call between tests. */
 export function resetPaymentsState(): void {
-	payments = [];
+	payments = seedPayments();
 	refunds = [];
 }
 
@@ -62,8 +87,8 @@ function invalidTransition(detail: string): OperationResult<unknown> {
 }
 
 /**
- * Creates a `PENDING` payment for a booking made against a resource type
- * whose `flowConfig.payment.mode` isn't `none`. Plain (non-`OperationResult`)
+ * Creates a `PENDING` payment for a booking whose resource-type policy or a
+ * matching `require_payment` rule requires one. Plain (non-`OperationResult`)
  * export, like `findResource`/`findResourceType` in resourceTypesOperations.ts,
  * so bookingsOperations.ts's createBookingOp can call it directly without
  * going through an HTTP-shaped function. This module doesn't import

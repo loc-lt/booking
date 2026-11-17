@@ -20,6 +20,7 @@ import {
 } from '@booking-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { ruleMutationError } from './rule-error';
 import { RuleForm } from './rule-form';
 
 export function RulesList({ siteOptions }: { siteOptions: SiteOption[] }) {
@@ -102,6 +103,13 @@ export function RulesList({ siteOptions }: { siteOptions: SiteOption[] }) {
 
 	return (
 		<div className='flex flex-col gap-3'>
+			{updateRule.error && !editingRuleId && (
+				<p className='text-destructive text-sm'>
+					{updateRule.error instanceof ApiError && updateRule.error.code === 'STALE_VERSION'
+						? 'Someone else changed this rule — reload to see their change.'
+						: ruleMutationError(updateRule.error, "Couldn't update the rule")}
+				</p>
+			)}
 			{rulesQuery.data.data.map((rule) =>
 				editingRuleId === rule.id ? (
 					<Card key={rule.id}>
@@ -135,7 +143,7 @@ export function RulesList({ siteOptions }: { siteOptions: SiteOption[] }) {
 									updateRule.error instanceof ApiError
 										? updateRule.error.code === 'STALE_VERSION'
 											? 'Someone else changed this rule — reload to see their change.'
-											: `Couldn't save the rule (${updateRule.error.code}).`
+											: ruleMutationError(updateRule.error, "Couldn't save the rule")
 										: undefined
 								}
 							/>

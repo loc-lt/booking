@@ -62,5 +62,7 @@ We build product and UX analytics first, to answer: how many people use our prod
 | `booking_rejected` | Admin rejects a pending booking | resourceTypeId | Admin approvals |
 | `booking_completed` | Admin ends a checked-in booking early | resourceTypeId | — |
 | `booking_no_show` | Admin marks a confirmed booking as no-show | resourceTypeId | What blocks them |
+| `payments_reconciliation_viewed` | Admin opens payment reconciliation | resultsCount | — |
+| `payment_marked_paid` | Admin records an off-gateway payment as received | source (`booking_details` or `reconciliation`) | — |
 | `blackout_created` | Admin saves a blackout (a `block` availability exception) | scope (site or resource), affectedBookingsCount | — |
 | `blackout_deleted` | Admin removes a blackout | scope | — |

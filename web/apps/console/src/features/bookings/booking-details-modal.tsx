@@ -14,6 +14,7 @@ import {
 	renderBookingActor,
 } from '@booking-core/booking-ui';
 import { Modal } from '@booking-core/ui';
+import { BookingPaymentSummary } from '../payments';
 import { canCancelFromConsole } from './can-cancel-from-console';
 
 export function BookingDetailsModal({
@@ -110,6 +111,10 @@ export function BookingDetailsModal({
 					onReject={handleReject}
 					resourceLabel={resourceLabel}
 				/>
+
+				{booking.paymentId ? (
+					<BookingPaymentSummary onBookingChanged={onChanged} paymentId={booking.paymentId} />
+				) : null}
 
 				<div className='border-border flex flex-col gap-3 border-t pt-4'>
 					<h4 className='text-sm font-medium'>Timeline</h4>

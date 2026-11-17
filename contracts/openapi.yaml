@@ -1775,7 +1775,8 @@ components:
           default: none
         amountMinor:
           type: integer
-          description: Required when `mode` is `upfront`. The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents).
+          minimum: 1
+          description: The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents). Required for a paid mode and whenever an enabled `require_payment` rule can match this resource type, including when `mode` is `none` and the rule conditionally turns payment on.
         per:
           type: string
           enum: [booking]
@@ -2499,11 +2500,15 @@ components:
 
     RuleConsequence:
       type: string
-      enum: [deny, require_approval]
+      enum: [deny, require_approval, require_payment]
       description: >
         What happens when a rule's condition matches — `deny` blocks the
         booking outright, `require_approval` lets it through but routes it to
-        `pending_approval` instead of auto-confirming. Replaces the old
+        `pending_approval` instead of auto-confirming, and `require_payment`
+        conditionally turns on the resource type's configured payment without
+        changing its price. An enabled payment rule is rejected at publish
+        time when its scope includes a resource type without `amountMinor`.
+        Replaces the old
         three-value `stage` (`eligibility`/`limits`/`approval`):
         `eligibility` and `limits` were never functionally different, so this
         names the one real choice directly.
@@ -2647,7 +2652,7 @@ components:
           description: Of those, how many the rule's `when` condition matches.
         decision:
           type: string
-          enum: [deny, require_approval]
+          enum: [deny, require_approval, require_payment]
           description: What happens to an affected booking — the candidate rule's own consequence.
 
   examples:

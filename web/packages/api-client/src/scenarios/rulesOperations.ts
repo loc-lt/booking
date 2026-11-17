@@ -1,6 +1,7 @@
 import jsonLogic from 'json-logic-js';
 import type {
 	CreateRuleRequest,
+	FieldError,
 	Rule,
 	RuleConsequence,
 	RuleReason,
@@ -11,6 +12,10 @@ import { nowInSiteOffset } from '../timezone';
 import { uuidv7 } from '../uuid';
 import {
 	DEMO_SITE_TIMEZONE_OFFSET,
+	findResource,
+	findResourceType,
+	listAllResources,
+	listAllResourceTypes,
 	MEETING_ROOM_TYPE_ID,
 	type OperationResult,
 	paginate,
@@ -149,6 +154,62 @@ function staleVersion(detail: string): OperationResult<unknown> {
 	};
 }
 
+function validationFailed(errors: FieldError[]): OperationResult<unknown> {
+	return {
+		status: 422,
+		body: {
+			type: 'about:blank',
+			title: 'Validation failed',
+			status: 422,
+			code: 'VALIDATION_FAILED',
+			errors,
+		},
+	};
+}
+
+/**
+ * Resolves the resource types an enabled `require_payment` rule can currently
+ * reach. The rule decides whether payment is required; the amount remains on
+ * each matched resource type (docs/drift-report.html's approved proposal).
+ */
+function resourceTypesForPaymentScope(scope: RuleScope) {
+	if (scope.resourceId) {
+		const resource = findResource(scope.resourceId);
+		const resourceType = resource ? findResourceType(resource.resourceTypeId) : undefined;
+		return resourceType ? [resourceType] : [];
+	}
+	if (scope.resourceTypeId) {
+		const resourceType = findResourceType(scope.resourceTypeId);
+		return resourceType ? [resourceType] : [];
+	}
+
+	const typeIds = new Set(
+		listAllResources()
+			.filter((resource) => !scope.siteId || resource.siteId === scope.siteId)
+			.map((resource) => resource.resourceTypeId),
+	);
+	return listAllResourceTypes().filter((resourceType) => typeIds.has(resourceType.id));
+}
+
+function paymentRuleValidationError(
+	scope: RuleScope,
+	consequence: RuleConsequence,
+	enabled: boolean,
+): OperationResult<unknown> | undefined {
+	if (consequence !== 'require_payment' || !enabled) return undefined;
+	const matchedTypes = resourceTypesForPaymentScope(scope);
+	const missingPrice = matchedTypes.filter(
+		(resourceType) => !resourceType.flowConfig.payment?.amountMinor,
+	);
+	if (matchedTypes.length > 0 && missingPrice.length === 0) return undefined;
+
+	const message =
+		matchedTypes.length === 0
+			? 'Choose a scope containing at least one existing resource with a configured payment amount.'
+			: `Configure a payment amount for: ${missingPrice.map((type) => type.label).join(', ')}.`;
+	return validationFailed([{ field: 'consequence', message }]);
+}
+
 export function listRulesOp(query: {
 	consequence?: string | null;
 	siteId?: string | null;
@@ -168,6 +229,9 @@ export function listRulesOp(query: {
 }
 
 export function createRuleOp(body: CreateRuleRequest): OperationResult<unknown> {
+	const enabled = body.enabled ?? true;
+	const paymentError = paymentRuleValidationError(body.scope, body.consequence, enabled);
+	if (paymentError) return paymentError;
 	const now = nowInSiteOffset(DEMO_SITE_TIMEZONE_OFFSET);
 	const created: Rule = {
 		id: uuidv7(),
@@ -176,7 +240,7 @@ export function createRuleOp(body: CreateRuleRequest): OperationResult<unknown> 
 		consequence: body.consequence,
 		priority: body.priority,
 		when: body.when ?? undefined,
-		enabled: body.enabled ?? true,
+		enabled,
 		version: 1,
 		createdAt: now,
 		updatedAt: now,
@@ -191,6 +255,8 @@ export function updateRuleOp(ruleId: string, body: UpdateRuleRequest): Operation
 	if (found.version !== body.baseVersion) {
 		return staleVersion('Someone else changed this rule since you loaded it.');
 	}
+	const paymentError = paymentRuleValidationError(found.scope, found.consequence, body.enabled);
+	if (paymentError) return paymentError;
 
 	const now = nowInSiteOffset(DEMO_SITE_TIMEZONE_OFFSET);
 	const updated: Rule = {
@@ -302,6 +368,7 @@ export function conditionMatches(when: Rule['when'], context: RuleEvalInput): bo
 export interface RuleDecision {
 	reasons: RuleReason[];
 	requiresApproval: boolean;
+	requiresPayment: boolean;
 }
 
 /**
@@ -323,8 +390,10 @@ function matchingRules(consequence: RuleConsequence, context: RuleEvalInput): Ru
 export function evaluateBooking(context: RuleEvalInput): RuleDecision {
 	const denyMatches = matchingRules('deny', context);
 	const approvalMatches = matchingRules('require_approval', context);
+	const paymentMatches = matchingRules('require_payment', context);
 	return {
 		reasons: denyMatches.map((rule) => ({ ruleId: rule.id, message: rule.label })),
 		requiresApproval: approvalMatches.length > 0,
+		requiresPayment: paymentMatches.length > 0,
 	};
 }

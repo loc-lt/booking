@@ -35,6 +35,7 @@ import {
 	PHONE_BOOTH_1_ID,
 	resetResourceTypesState,
 } from './resourceTypesOperations';
+import { createRuleOp, resetRulesState } from './rulesOperations';
 
 function createPaidResourceType(
 	payment: PaymentPolicy,
@@ -76,6 +77,7 @@ function samplePolicy(overrides: Partial<PaymentPolicy> = {}): PaymentPolicy {
 
 beforeEach(() => {
 	resetResourceTypesState();
+	resetRulesState();
 	resetBookingsState();
 	resetPaymentsState();
 });
@@ -216,6 +218,10 @@ describe('booking creation wiring (bookingsOperations.ts createBookingOp)', () =
 		expect(payment.status).toBe('pending');
 		expect(payment.amountMinor).toBe(50000);
 		expect(payment.bookingId).toBe(booking.id);
+		const holdMs =
+			new Date(payment.expiresAt as string).getTime() - new Date(payment.createdAt).getTime();
+		expect(holdMs).toBeGreaterThanOrEqual(60_000);
+		expect(holdMs).toBeLessThan(60_100);
 	});
 
 	it('does not create a payment for a resource type with no payment policy (unchanged from today)', () => {
@@ -231,6 +237,58 @@ describe('booking creation wiring (bookingsOperations.ts createBookingOp)', () =
 
 		const booking = result.body as Booking;
 		expect(booking.paymentId).toBeUndefined();
+	});
+});
+
+describe('require_payment rule — conditional payment gate', () => {
+	it('turns on payment for a normally free resource and resumes to confirmed once paid', () => {
+		const { resourceId } = createPaidResourceType({
+			mode: 'none',
+			amountMinor: 25000,
+			holdMinutes: 1,
+		});
+		const rule = createRuleOp({
+			label: 'This resource requires payment',
+			scope: { resourceId },
+			consequence: 'require_payment',
+			priority: 10,
+		});
+		expect(rule.status).toBe(201);
+
+		const created = createBookingOp(
+			{ resourceId, start: '2026-12-22T09:00:00+07:00', end: '2026-12-22T10:00:00+07:00' },
+			'require-payment-free-default',
+		).body as Booking;
+		expect(created.status).toBe('awaiting_payment');
+		expect(created.paymentId).toBeTruthy();
+		const payment = getPaymentOp(created.paymentId as string).body as Payment;
+		expect(payment).toMatchObject({ amountMinor: 25000, status: 'pending' });
+
+		markPaymentPaidOp(payment.id, {});
+		onPaymentPaid(created.id);
+		expect((getBookingOp(created.id).body as Booking).status).toBe('confirmed');
+	});
+
+	it('does not override the timing of a payment policy that already requires payment', () => {
+		expect(
+			createRuleOp({
+				label: 'Court requires payment',
+				scope: { resourceId: COURT_1_ID },
+				consequence: 'require_payment',
+				priority: 10,
+			}).status,
+		).toBe(201);
+
+		const created = createBookingOp(
+			{
+				resourceId: COURT_1_ID,
+				start: '2026-12-24T09:00:00+07:00',
+				end: '2026-12-24T10:00:00+07:00',
+			},
+			'require-payment-existing-policy',
+		).body as Booking;
+		expect(created.status).toBe('confirmed');
+		expect(created.paymentId).toBeTruthy();
 	});
 });
 

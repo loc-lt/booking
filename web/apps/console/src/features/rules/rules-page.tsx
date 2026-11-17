@@ -1,5 +1,4 @@
 import {
-	ApiError,
 	getListRulesQueryKey,
 	useCreateRule,
 	useListResources,
@@ -11,6 +10,7 @@ import { AiRuleAssistant, type ParsedRuleDraft } from '@booking-core/rules-edito
 import { Card, CardContent, CardHeader, CardTitle } from '@booking-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { ruleMutationError } from './rule-error';
 import { RuleForm } from './rule-form';
 import { RulesList } from './rules-list';
 
@@ -77,11 +77,7 @@ export function RulesPage() {
 						resourceOptions={resourceOptions}
 						resourceTypeOptions={resourceTypeOptions}
 						siteOptions={siteOptions}
-						submitError={
-							createRule.error instanceof ApiError
-								? `Couldn't create the rule (${createRule.error.code}).`
-								: undefined
-						}
+						submitError={ruleMutationError(createRule.error, "Couldn't create the rule")}
 					/>
 				</CardContent>
 			</Card>

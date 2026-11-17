@@ -175,9 +175,10 @@ export const listResourceTypesResponse = zod.object({
               mode: zod.enum(["none", "upfront", "confirm", "complete"]),
               amountMinor: zod
                 .number()
+                .min(1)
                 .optional()
                 .describe(
-                  "Required when `mode` is `upfront`. The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents).",
+                  "The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents). Required for a paid mode and whenever an enabled `require_payment` rule can match this resource type, including when `mode` is `none` and the rule conditionally turns payment on.",
                 ),
               per: zod
                 .enum(["booking"])
@@ -390,9 +391,10 @@ export const createResourceTypeBody = zod.object({
           mode: zod.enum(["none", "upfront", "confirm", "complete"]),
           amountMinor: zod
             .number()
+            .min(1)
             .optional()
             .describe(
-              "Required when `mode` is `upfront`. The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents).",
+              "The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents). Required for a paid mode and whenever an enabled `require_payment` rule can match this resource type, including when `mode` is `none` and the rule conditionally turns payment on.",
             ),
           per: zod
             .enum(["booking"])
@@ -603,9 +605,10 @@ export const getResourceTypeResponse = zod.object({
           mode: zod.enum(["none", "upfront", "confirm", "complete"]),
           amountMinor: zod
             .number()
+            .min(1)
             .optional()
             .describe(
-              "Required when `mode` is `upfront`. The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents).",
+              "The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents). Required for a paid mode and whenever an enabled `require_payment` rule can match this resource type, including when `mode` is `none` and the rule conditionally turns payment on.",
             ),
           per: zod
             .enum(["booking"])
@@ -737,9 +740,10 @@ export const updateResourceTypeBody = zod.object({
           mode: zod.enum(["none", "upfront", "confirm", "complete"]),
           amountMinor: zod
             .number()
+            .min(1)
             .optional()
             .describe(
-              "Required when `mode` is `upfront`. The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents).",
+              "The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents). Required for a paid mode and whenever an enabled `require_payment` rule can match this resource type, including when `mode` is `none` and the rule conditionally turns payment on.",
             ),
           per: zod
             .enum(["booking"])
@@ -933,9 +937,10 @@ export const updateResourceTypeResponse = zod.object({
           mode: zod.enum(["none", "upfront", "confirm", "complete"]),
           amountMinor: zod
             .number()
+            .min(1)
             .optional()
             .describe(
-              "Required when `mode` is `upfront`. The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents).",
+              "The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents). Required for a paid mode and whenever an enabled `require_payment` rule can match this resource type, including when `mode` is `none` and the rule conditionally turns payment on.",
             ),
           per: zod
             .enum(["booking"])
@@ -3320,7 +3325,9 @@ export const listRulesQueryParams = zod.object({
   siteId: zod.string().uuid().optional(),
   resourceTypeId: zod.string().uuid().optional(),
   resourceId: zod.string().uuid().optional(),
-  consequence: zod.enum(["deny", "require_approval"]).optional(),
+  consequence: zod
+    .enum(["deny", "require_approval", "require_payment"])
+    .optional(),
 });
 
 export const listRulesHeader = zod.object({
@@ -3356,9 +3363,9 @@ export const listRulesResponse = zod.object({
             "Where a rule applies. Empty matches the whole tenant. Set exactly one of siteId, resourceTypeId or resourceId for a narrower scope — the pipeline evaluates every scope above the booking's, most general first, and ties go to the more specific one (docs\/domain\/rules.md).\n",
           ),
         consequence: zod
-          .enum(["deny", "require_approval"])
+          .enum(["deny", "require_approval", "require_payment"])
           .describe(
-            "What happens when a rule's condition matches — `deny` blocks the booking outright, `require_approval` lets it through but routes it to `pending_approval` instead of auto-confirming. Replaces the old three-value `stage` (`eligibility`\/`limits`\/`approval`): `eligibility` and `limits` were never functionally different, so this names the one real choice directly.\n",
+            "What happens when a rule's condition matches — `deny` blocks the booking outright, `require_approval` lets it through but routes it to `pending_approval` instead of auto-confirming, and `require_payment` conditionally turns on the resource type's configured payment without changing its price. An enabled payment rule is rejected at publish time when its scope includes a resource type without `amountMinor`. Replaces the old three-value `stage` (`eligibility`\/`limits`\/`approval`): `eligibility` and `limits` were never functionally different, so this names the one real choice directly.\n",
           ),
         priority: zod
           .number()
@@ -3409,9 +3416,9 @@ export const createRuleBody = zod.object({
       "Where a rule applies. Empty matches the whole tenant. Set exactly one of siteId, resourceTypeId or resourceId for a narrower scope — the pipeline evaluates every scope above the booking's, most general first, and ties go to the more specific one (docs\/domain\/rules.md).\n",
     ),
   consequence: zod
-    .enum(["deny", "require_approval"])
+    .enum(["deny", "require_approval", "require_payment"])
     .describe(
-      "What happens when a rule's condition matches — `deny` blocks the booking outright, `require_approval` lets it through but routes it to `pending_approval` instead of auto-confirming. Replaces the old three-value `stage` (`eligibility`\/`limits`\/`approval`): `eligibility` and `limits` were never functionally different, so this names the one real choice directly.\n",
+      "What happens when a rule's condition matches — `deny` blocks the booking outright, `require_approval` lets it through but routes it to `pending_approval` instead of auto-confirming, and `require_payment` conditionally turns on the resource type's configured payment without changing its price. An enabled payment rule is rejected at publish time when its scope includes a resource type without `amountMinor`. Replaces the old three-value `stage` (`eligibility`\/`limits`\/`approval`): `eligibility` and `limits` were never functionally different, so this names the one real choice directly.\n",
     ),
   priority: zod.number(),
   when: zod.record(zod.string(), zod.unknown()).nullish(),
@@ -3466,9 +3473,9 @@ export const updateRuleResponse = zod
         "Where a rule applies. Empty matches the whole tenant. Set exactly one of siteId, resourceTypeId or resourceId for a narrower scope — the pipeline evaluates every scope above the booking's, most general first, and ties go to the more specific one (docs\/domain\/rules.md).\n",
       ),
     consequence: zod
-      .enum(["deny", "require_approval"])
+      .enum(["deny", "require_approval", "require_payment"])
       .describe(
-        "What happens when a rule's condition matches — `deny` blocks the booking outright, `require_approval` lets it through but routes it to `pending_approval` instead of auto-confirming. Replaces the old three-value `stage` (`eligibility`\/`limits`\/`approval`): `eligibility` and `limits` were never functionally different, so this names the one real choice directly.\n",
+        "What happens when a rule's condition matches — `deny` blocks the booking outright, `require_approval` lets it through but routes it to `pending_approval` instead of auto-confirming, and `require_payment` conditionally turns on the resource type's configured payment without changing its price. An enabled payment rule is rejected at publish time when its scope includes a resource type without `amountMinor`. Replaces the old three-value `stage` (`eligibility`\/`limits`\/`approval`): `eligibility` and `limits` were never functionally different, so this names the one real choice directly.\n",
       ),
     priority: zod
       .number()
@@ -3530,9 +3537,9 @@ export const ruleImpactBody = zod.object({
       "Where a rule applies. Empty matches the whole tenant. Set exactly one of siteId, resourceTypeId or resourceId for a narrower scope — the pipeline evaluates every scope above the booking's, most general first, and ties go to the more specific one (docs\/domain\/rules.md).\n",
     ),
   consequence: zod
-    .enum(["deny", "require_approval"])
+    .enum(["deny", "require_approval", "require_payment"])
     .describe(
-      "What happens when a rule's condition matches — `deny` blocks the booking outright, `require_approval` lets it through but routes it to `pending_approval` instead of auto-confirming. Replaces the old three-value `stage` (`eligibility`\/`limits`\/`approval`): `eligibility` and `limits` were never functionally different, so this names the one real choice directly.\n",
+      "What happens when a rule's condition matches — `deny` blocks the booking outright, `require_approval` lets it through but routes it to `pending_approval` instead of auto-confirming, and `require_payment` conditionally turns on the resource type's configured payment without changing its price. An enabled payment rule is rejected at publish time when its scope includes a resource type without `amountMinor`. Replaces the old three-value `stage` (`eligibility`\/`limits`\/`approval`): `eligibility` and `limits` were never functionally different, so this names the one real choice directly.\n",
     ),
   when: zod.record(zod.string(), zod.unknown()).nullish(),
   from: zod
@@ -3554,7 +3561,7 @@ export const ruleImpactResponse = zod.object({
     .number()
     .describe("Of those, how many the rule's `when` condition matches."),
   decision: zod
-    .enum(["deny", "require_approval"])
+    .enum(["deny", "require_approval", "require_payment"])
     .describe(
       "What happens to an affected booking — the candidate rule's own consequence.",
     ),

@@ -8,7 +8,7 @@
  */
 
 /**
- * What happens when a rule's condition matches — `deny` blocks the booking outright, `require_approval` lets it through but routes it to `pending_approval` instead of auto-confirming. Replaces the old three-value `stage` (`eligibility`/`limits`/`approval`): `eligibility` and `limits` were never functionally different, so this names the one real choice directly.
+ * What happens when a rule's condition matches — `deny` blocks the booking outright, `require_approval` lets it through but routes it to `pending_approval` instead of auto-confirming, and `require_payment` conditionally turns on the resource type's configured payment without changing its price. An enabled payment rule is rejected at publish time when its scope includes a resource type without `amountMinor`. Replaces the old three-value `stage` (`eligibility`/`limits`/`approval`): `eligibility` and `limits` were never functionally different, so this names the one real choice directly.
 
  */
 export type RuleConsequence =
@@ -18,4 +18,5 @@ export type RuleConsequence =
 export const RuleConsequence = {
   deny: "deny",
   require_approval: "require_approval",
+  require_payment: "require_payment",
 } as const;

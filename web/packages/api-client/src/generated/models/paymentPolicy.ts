@@ -16,7 +16,10 @@ import type { RefundRule } from "./refundRule";
  */
 export interface PaymentPolicy {
   mode: PaymentPolicyMode;
-  /** Required when `mode` is `upfront`. The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents). */
+  /**
+   * The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents). Required for a paid mode and whenever an enabled `require_payment` rule can match this resource type, including when `mode` is `none` and the rule conditionally turns payment on.
+   * @minimum 1
+   */
   amountMinor?: number;
   /** What `amountMinor` is charged per. Only whole-booking pricing exists today; per-seat or per-day may be added later. */
   per?: PaymentPolicyPer;
