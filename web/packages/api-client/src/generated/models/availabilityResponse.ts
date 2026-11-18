@@ -15,5 +15,8 @@ export interface AvailabilityResponse {
   date: string;
   /** Size of each slot, from the resource type's configuration. */
   slotMinutes: number;
+  /** Set when `date` is covered by a `block` availability exception for this site or resource type's resources — every slot will show zero free `resourceIds`, and this is the exception's `note` (falling back to its `reasonCode`) so the UI can explain why instead of just showing nothing bookable.
+   */
+  closedReason?: string;
   slots: AvailabilitySlot[];
 }

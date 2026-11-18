@@ -9,7 +9,7 @@ Frontend writes the contract while building screens, Backend implements it. `con
 | Base path | Versioned | `/api/v1/...` |
 | Naming | Plural nouns, kebab-case paths, camelCase JSON | `GET /api/v1/resource-types`, `resourceTypeId` |
 | IDs | UUIDv7 strings | `0193f4c2-...` |
-| Time | ISO 8601 with offset; stored in UTC; sites return their timezone | `2026-12-15T14:00:00+07:00` |
+| Time | ISO 8601 with offset, stored in UTC. A site's `timezone` is its IANA zone name, the only stored value; `currentOffset` is always computed from it for the current instant, never stored or used to key scheduling, so it survives DST | `timezone: "Asia/Ho_Chi_Minh"`, `currentOffset: "+07:00"`, `2026-12-15T14:00:00+07:00` |
 | Lists | Cursor pagination | `?limit=50&cursor=...` → `data`, `nextCursor` |
 | Lifecycle moves | Action endpoints; `status` is never writable | `POST /bookings/{id}/check-in`, `/cancel`, `/approve` |
 | Auth | `Authorization: Bearer <JWT>` | — |
@@ -19,6 +19,10 @@ Frontend writes the contract while building screens, Backend implements it. `con
 | Breaking changes | Additive changes are free; removals and renames need a new version | — |
 
 Spectral checks these rules on every merge request.
+
+Frontend and backend must compute `currentOffset` from `timezone` the same way — a DST transition computed differently on each side is exactly the kind of drift this field exists to avoid. Frontend does it with `Intl.DateTimeFormat` (`currentOffsetFor` in `web/packages/api-client/src/timezone.ts`); backend uses the equivalent in Python's `zoneinfo`.
+
+**"Local" always means the site's local time, never the viewer's.** A booking's time is tied to where the resource is, not to whoever's looking at it: an admin in New York reading a Vietnam site's 2pm booking must still see "2pm", not a time auto-converted to New York. That's why offsets are computed from the site's own `timezone`, not from the viewer's device — never use a browser default like `Date.toLocaleString()` with no explicit zone, which silently converts to the viewer's zone instead.
 
 ## Errors
 

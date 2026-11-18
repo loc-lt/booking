@@ -10,11 +10,12 @@ For anyone working in `web/apps/` or `web/packages/`. Shared rules live in the r
 | Server data | TanStack Query, only through Orval-generated hooks |
 | Routing | TanStack Router: file-based routes, typed links and search params, loaders using TanStack Query |
 | Forms | React Hook Form with two validators (below) |
-| Rule previews | json-logic-js |
+| Rule impact checks | json-logic-js |
 | Tracking, errors | PostHog and Sentry, set up by `app-kit` |
 | Unit and component tests | Vitest, React Testing Library |
-| End-to-end tests | Playwright |
 | Component preview | Storybook (`web/storybook`), one instance for every package and app |
+
+Cursor paging may also drive TanStack Query with the Orval-generated query-options factories via `useQueries` (one query per page), which keeps keys and fetchers generated so prefix invalidation still matches.
 
 ### Two validators, two jobs
 
@@ -58,6 +59,7 @@ The query client disables `refetchOnWindowFocus` and retries, and treats a query
 - Every denial shows its reason from the rule trace.
 - Every screen handles loading, empty and error states.
 - Every new screen adds its tracking events in the same merge request ([analytics.md](analytics.md)).
+- Every `Button` carries an icon (`Icon` from `@booking-core/ui`, leading the label) matching its action — reuse the icon already used for that action elsewhere (e.g. `Check`/`X` for approve/reject, `Plus` for add/create, `Trash` for remove/delete, `Ban` for cancel) rather than picking a new one. Exceptions: a button that is already icon-only (`IconButton`, an avatar trigger, a `size='icon*'` button), and a grid of data-selection buttons standing in for cells (calendar days, availability slots).
 
 ## Mocks
 
@@ -70,7 +72,7 @@ The query client disables `refetchOnWindowFocus` and retries, and treats a query
 
 Each app's own MSW mocks are per-tab and reset on reload — fine solo, but console and member then can't see each other's data. `web/mock-server` runs the same scenario operations as one real local HTTP server instead, so a resource type created in console shows up in member, a booking made in member shows up in console's approvals and bookings list, and so on. It has no state of its own beyond those operations modules — it's the in-browser mock lifted out from behind MSW, not a second implementation.
 
-Run it alongside both apps: `pnpm --filter mock-server dev` (serves `http://localhost:4000`, reset with `POST /__reset`). Both apps' `public/config.js` point at it by default (`apiMode: 'real'`). For solo work where running a third process isn't worth it, switch an app's `public/config.js` back to `apiMode: 'mock'` — each tab gets its own throwaway MSW data again, same as before.
+Run it alongside both apps: `pnpm --filter mock-server dev` (serves `http://localhost:4000/api/v1`, reset with `POST /api/v1/__reset`). Both apps' `public/config.js` point at it by default (`apiMode: 'real'`). For solo work where running a third process isn't worth it, switch an app's `public/config.js` back to `apiMode: 'mock'` — each tab gets its own throwaway MSW data again, same as before.
 
 ## Running locally
 
@@ -95,7 +97,7 @@ Tests written while a feature is still taking shape usually encode the wrong beh
 2. **Hand over for verification.** Tell the developer exactly what to check: screens, loading, empty and error states, and each error code the feature handles.
 3. **The developer verifies** and confirms or asks for changes. Repeat until confirmed.
 4. **Add or update Storybook stories** for any new or changed component, now that it's confirmed — not earlier, while it's still taking shape (same reasoning as tests before it). See [Storybook](#storybook) above.
-5. **Propose test cases before committing:** a short list, each with a name, what it covers, and its type (unit, component, end-to-end). Prioritise user-visible behaviour, handled error codes, and edge cases found during verification. Skip layout, styling and shadcn/ui itself. Hold end-to-end tests until the flow they cover is mostly built — a screen built alone still gets unit and component tests now.
+5. **Propose test cases before committing:** a short list, each with a name, what it covers, and its type (unit, component). Focus on logic and flow — state transitions, business rules, which handler fires with what data — not layout, styling or shadcn/ui itself; those change independently of the behaviour and a redesign shouldn't break the test suite. Where you can, pull decision logic (gating rules, grouping/sorting, derived state) into a plain function and test that directly, with no rendering at all. When a case genuinely has to render or interact with a component to exercise a flow — e.g. a confirmation step before a destructive action — that's fine, but say so in the proposal and add a comment in the test explaining why, so it reads as a behaviour check rather than a visual one. Prioritise user-visible behaviour, handled error codes, and edge cases found during verification.
 6. **The developer approves or edits the list.**
 7. **Write and run the tests** with lint and type checks. If a test fails because the feature is wrong, fix the feature. If a test expects the wrong thing, flag it. Update existing tests only for behaviour the developer confirmed, and say so.
 8. **Commit the feature, its stories and its tests together.**
@@ -107,7 +109,14 @@ The developer can ask for tests first when it helps, e.g. a tricky pure function
 | Area | Must have |
 | --- | --- |
 | Custom-field forms | Each field type renders and validates like the backend |
-| Rule editor | Preview matches the shared rule examples |
+| Rule editor | Impact check matches the shared rule examples |
 | Errors | A clear message for each error code a screen handles |
 | Key flows | Search → book → confirm; check in; cancel; approve |
-| Demo | The seven demo steps, end to end with Playwright, before each rehearsal |
+
+## Calendar opening schedules
+
+The console and member calendars use the selected resource's effective weekly hours (its override, or inherited site hours). Day and Week shade closed periods and show blackout reasons; Month labels fully unavailable days. Extra openings add time to the weekly schedule, including normally closed days, while explicit blackouts still take precedence. These overlays describe the schedule, not booking occupancy.
+
+Operators manage both kinds of exception on **Blackouts & extra openings** (`/blackouts`), scoped to a site, a resource type at a site, or a resource. Removing an extra opening restores the remaining schedule without modifying existing bookings. The shared mock service applies the same opening ranges to availability searches and booking checks.
+
+The member calendar prevents selection, dragging, or resizing into closed periods. Its booking form also validates manually edited times against weekly hours plus extra openings, and disables fully unavailable dates. Schedule queries refresh when the member returns to the tab so console changes are picked up.

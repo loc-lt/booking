@@ -9,7 +9,6 @@ These docs are the single source of truth. If code and docs disagree, the docs w
 | Doc | Covers | Read it when you work on |
 | --- | --- | --- |
 | [docs/product.md](docs/product.md) | Why the core exists, what customers configure | Anything, once |
-| [docs/demo-plan.md](docs/demo-plan.md) | December demo: story, scope, team, timeline | Planning |
 | [docs/glossary.md](docs/glossary.md) | Shared terms | Anything |
 | [docs/architecture.md](docs/architecture.md) | Stack, repo layout, modules, how products use the core | Anything, once |
 | [docs/core-boundaries.md](docs/core-boundaries.md) | Keeping product logic out of the core | Anything |
@@ -64,7 +63,7 @@ Give a short summary: what changed, anything left undone or uncertain, and any d
 | `docs/operations.md`, `infra/CLAUDE.md` | One engineer working on DevOps |
 | `docs/analytics.md` | One frontend engineer; the lead too if a metric's definition changes |
 | Shared docs: this file, `product`, `glossary`, `architecture`, `core-boundaries`, `domain/*`, `api` | The lead and one engineer from each affected role |
-| `docs/decisions.md`, `docs/demo-plan.md` | The lead |
+| `docs/decisions.md` | The lead |
 
 Role docs need no sign-off from the other role. If a change affects what the other role relies on (an endpoint, an event, a shared package's API), it belongs in a shared doc instead. `.gitlab/CODEOWNERS` maps these owners.
 

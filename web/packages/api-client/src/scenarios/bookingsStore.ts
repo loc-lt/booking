@@ -4,12 +4,15 @@ import {
 	approveOp,
 	cancelOp,
 	checkInOp,
+	completeOp,
 	createBookingOp,
 	getBookingOp,
 	listBookingsOp,
+	noShowOp,
 	rejectOp,
 	resetBookingsState,
 	searchAvailabilityOp,
+	upcomingBookingSummaryOp,
 } from './bookingsOperations';
 
 /**
@@ -23,13 +26,19 @@ export function resetBookingsScenario(): void {
 	resetBookingsState();
 }
 
-function json(result: { status: number; body: unknown }) {
+function json(result: { status: number; body: unknown; headers?: Record<string, string> }) {
 	return HttpResponse.json(result.body as Parameters<typeof HttpResponse.json>[0], {
 		status: result.status,
+		headers: result.headers,
 	});
 }
 
 export const bookingsScenarioHandlers = [
+	http.get('*/bookings/upcoming-summary', async () => {
+		await delay(300);
+		return json(upcomingBookingSummaryOp());
+	}),
+
 	http.get('*/availability', async ({ request }) => {
 		await delay(300);
 		const url = new URL(request.url);
@@ -53,6 +62,10 @@ export const bookingsScenarioHandlers = [
 				siteId: url.searchParams.get('siteId'),
 				memberId: url.searchParams.get('memberId'),
 				status: url.searchParams.get('status'),
+				from: url.searchParams.get('from'),
+				to: url.searchParams.get('to'),
+				limit: url.searchParams.get('limit'),
+				cursor: url.searchParams.get('cursor'),
 			}),
 		);
 	}),
@@ -60,7 +73,7 @@ export const bookingsScenarioHandlers = [
 	http.post('*/bookings', async ({ request }) => {
 		const requestBody = (await request.json()) as CreateBookingRequest;
 		await delay(300);
-		return json(createBookingOp(requestBody));
+		return json(createBookingOp(requestBody, request.headers.get('Idempotency-Key')));
 	}),
 
 	http.get('*/bookings/:bookingId', async ({ params }) => {
@@ -71,6 +84,16 @@ export const bookingsScenarioHandlers = [
 	http.post('*/bookings/:bookingId/check-in', async ({ params }) => {
 		await delay(300);
 		return json(checkInOp(params.bookingId as string));
+	}),
+
+	http.post('*/bookings/:bookingId/complete', async ({ params }) => {
+		await delay(300);
+		return json(completeOp(params.bookingId as string));
+	}),
+
+	http.post('*/bookings/:bookingId/no-show', async ({ params }) => {
+		await delay(300);
+		return json(noShowOp(params.bookingId as string));
 	}),
 
 	http.post('*/bookings/:bookingId/cancel', async ({ params }) => {

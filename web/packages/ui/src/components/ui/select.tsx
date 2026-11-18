@@ -2,8 +2,54 @@ import { Select as SelectPrimitive } from '@base-ui/react/select';
 import { cn } from 'cn';
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
 import type * as React from 'react';
+import { Children, isValidElement, useMemo } from 'react';
 
-const Select = SelectPrimitive.Root;
+type SelectItemElementProps = {
+	children?: React.ReactNode;
+	label?: string;
+	value?: unknown;
+};
+
+/**
+ * Base UI renders a selected primitive value verbatim unless `Root.items` is
+ * supplied. Our API already declares every option with `SelectItem`, so infer
+ * that metadata once here. This keeps UUIDs/internal enum values out of every
+ * trigger without making each consumer repeat the same label map.
+ */
+function inferItems(children: React.ReactNode) {
+	const items: { label: React.ReactNode; value: unknown }[] = [];
+
+	function visit(nodes: React.ReactNode) {
+		Children.forEach(nodes, (node) => {
+			if (!isValidElement<SelectItemElementProps>(node)) return;
+			if (node.type === SelectItem && node.props.value !== undefined) {
+				items.push({
+					label: node.props.label ?? node.props.children,
+					value: node.props.value,
+				});
+				return;
+			}
+			visit(node.props.children);
+		});
+	}
+
+	visit(children);
+	return items;
+}
+
+function Select<Value, Multiple extends boolean | undefined = false>({
+	children,
+	items,
+	...props
+}: SelectPrimitive.Root.Props<Value, Multiple>) {
+	const inferredItems = useMemo(() => items ?? inferItems(children), [children, items]);
+
+	return (
+		<SelectPrimitive.Root items={inferredItems} {...props}>
+			{children}
+		</SelectPrimitive.Root>
+	);
+}
 
 function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
 	return (

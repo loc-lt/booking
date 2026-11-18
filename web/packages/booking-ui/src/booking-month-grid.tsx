@@ -1,9 +1,11 @@
-import type { Booking } from '@booking-core/api-client';
+import type { AvailabilityException, Booking, OpeningHoursRange } from '@booking-core/api-client';
 import { cn } from 'cn';
 import type { ReactNode, WheelEvent } from 'react';
 import { useRef } from 'react';
+import { fullDayUnavailableLabel, unavailableWindowsForDate } from './blackout';
 import { bookingStatusTone } from './booking-status-tone';
 import { formatTime } from './format-date-time';
+import { siteNow } from './site-time';
 
 /** Matches the time grid's per-status tiles (`BookingTimeGrid`) at pill scale. */
 const BOOKING_PILL_TONE_CLASSES: Record<ReturnType<typeof bookingStatusTone>, string> = {
@@ -25,6 +27,11 @@ export interface BookingMonthGridProps {
 	maxPillsPerDay?: number;
 	weekdayLabels?: string[];
 	moreLabel?: (count: number) => string;
+	/** The site's real timezone offset (e.g. "+07:00") — "today" is computed from it, not the viewer's browser timezone. See site-time.ts. */
+	siteOffset?: string;
+	weeklyHours?: OpeningHoursRange[];
+	blackoutDates?: AvailabilityException[];
+	siteTimezone?: string;
 }
 
 const DEFAULT_WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -56,7 +63,7 @@ function startOfWeek(date: Date): Date {
 	return start;
 }
 
-function buildMonthDays(referenceDate: string): string[] {
+export function buildMonthDays(referenceDate: string): string[] {
 	const reference = toLocalDate(referenceDate);
 	const monthStart = new Date(reference.getFullYear(), reference.getMonth(), 1);
 	const monthEnd = new Date(reference.getFullYear(), reference.getMonth() + 1, 0);
@@ -87,9 +94,13 @@ export function BookingMonthGrid({
 	maxPillsPerDay = DEFAULT_MAX_PILLS_PER_DAY,
 	weekdayLabels = DEFAULT_WEEKDAY_LABELS,
 	moreLabel = (count) => `+${count} more`,
+	siteOffset = '+00:00',
+	weeklyHours,
+	blackoutDates = [],
+	siteTimezone,
 }: BookingMonthGridProps) {
 	const currentMonth = referenceDate.slice(0, 7);
-	const today = toDateKey(new Date());
+	const today = siteNow(siteOffset).dateKey;
 	const days = buildMonthDays(referenceDate);
 	const rowCount = days.length / 7;
 	const lastWheelNavigationRef = useRef(0);
@@ -118,6 +129,9 @@ export function BookingMonthGrid({
 				style={{ gridTemplateRows: `repeat(${rowCount}, minmax(6rem, 1fr))` }}
 			>
 				{days.map((day) => {
+					const closedLabel = fullDayUnavailableLabel(
+						unavailableWindowsForDate(day, blackoutDates, weeklyHours, siteTimezone),
+					);
 					const isCurrentMonth = day.startsWith(currentMonth);
 					const isToday = day === today;
 					const dayBookings = [...(bookingsByDay.get(day) ?? [])].sort((a, b) =>
@@ -131,6 +145,7 @@ export function BookingMonthGrid({
 							className={cn(
 								'flex flex-col gap-1 border-r border-b p-1.5 last:border-r-0',
 								!isCurrentMonth && 'bg-muted/30',
+								closedLabel && 'bg-muted/60',
 								onSelectDay && 'hover:bg-muted/50 cursor-pointer',
 							)}
 							key={day}
@@ -145,6 +160,11 @@ export function BookingMonthGrid({
 							>
 								{Number(day.slice(8, 10))}
 							</span>
+							{closedLabel && (
+								<span className='text-muted-foreground truncate text-xs' title={closedLabel}>
+									{closedLabel}
+								</span>
+							)}
 							{visible.map((booking) => (
 								<button
 									className={cn(

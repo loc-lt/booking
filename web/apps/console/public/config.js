@@ -9,7 +9,7 @@
 // data instead). See docs/frontend.md's "Mocks" section.
 window.__CONFIG__ = {
 	app: 'console',
-	apiUrl: 'http://localhost:4000',
+	apiUrl: 'http://localhost:4000/api/v1',
 	apiMode: 'real',
 	posthogKey: 'phc_xj9MDfLy5MmommnT7JUcvNqb2SmPbdJQsgnJgeWxPnEt',
 	sentryDsn:

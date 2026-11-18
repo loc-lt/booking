@@ -392,6 +392,186 @@ export const useCheckInBooking = <
   return useMutation(mutationOptions);
 };
 /**
+ * Moves a checked_in booking to completed. Normally run by a timer at the end of the slot; exposed here for an admin to end a stay early. When the saved payment mode is `complete`, the linked payment must already be `paid`, otherwise returns `409 INVALID_TRANSITION`. Completion never charges or marks a payment paid.
+ * @summary Complete
+ */
+export const completeBooking = (bookingId: string, signal?: AbortSignal) => {
+  return apiFetch<Booking>({
+    url: `/bookings/${bookingId}/complete`,
+    method: "POST",
+    signal,
+  });
+};
+
+export const getCompleteBookingMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | InvalidTransitionResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof completeBooking>>,
+    TError,
+    { bookingId: string },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof completeBooking>>,
+  TError,
+  { bookingId: string },
+  TContext
+> => {
+  const mutationKey = ["completeBooking"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof completeBooking>>,
+    { bookingId: string }
+  > = (props) => {
+    const { bookingId } = props ?? {};
+
+    return completeBooking(bookingId);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CompleteBookingMutationResult = NonNullable<
+  Awaited<ReturnType<typeof completeBooking>>
+>;
+
+export type CompleteBookingMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | InvalidTransitionResponse;
+
+/**
+ * @summary Complete
+ */
+export const useCompleteBooking = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | InvalidTransitionResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof completeBooking>>,
+    TError,
+    { bookingId: string },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof completeBooking>>,
+  TError,
+  { bookingId: string },
+  TContext
+> => {
+  const mutationOptions = getCompleteBookingMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * Moves a confirmed booking to no_show. Normally run by a timer when the no-show window elapses; exposed here for an admin to mark it directly.
+ * @summary Mark no-show
+ */
+export const markBookingNoShow = (bookingId: string, signal?: AbortSignal) => {
+  return apiFetch<Booking>({
+    url: `/bookings/${bookingId}/no-show`,
+    method: "POST",
+    signal,
+  });
+};
+
+export const getMarkBookingNoShowMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | InvalidTransitionResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof markBookingNoShow>>,
+    TError,
+    { bookingId: string },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof markBookingNoShow>>,
+  TError,
+  { bookingId: string },
+  TContext
+> => {
+  const mutationKey = ["markBookingNoShow"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof markBookingNoShow>>,
+    { bookingId: string }
+  > = (props) => {
+    const { bookingId } = props ?? {};
+
+    return markBookingNoShow(bookingId);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type MarkBookingNoShowMutationResult = NonNullable<
+  Awaited<ReturnType<typeof markBookingNoShow>>
+>;
+
+export type MarkBookingNoShowMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | InvalidTransitionResponse;
+
+/**
+ * @summary Mark no-show
+ */
+export const useMarkBookingNoShow = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | InvalidTransitionResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof markBookingNoShow>>,
+    TError,
+    { bookingId: string },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof markBookingNoShow>>,
+  TError,
+  { bookingId: string },
+  TContext
+> => {
+  const mutationOptions = getMarkBookingNoShowMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
  * Moves an awaiting_payment, pending_approval or confirmed booking to cancelled. Runs the cancellation policy.
  * @summary Cancel
  */

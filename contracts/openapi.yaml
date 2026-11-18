@@ -27,12 +27,12 @@ tags:
     description: Requests for a resource and the lifecycle moves they go through.
   - name: people
     description: Who is calling, members, invitations, roles built from permission codes.
-  - name: sites
-    description: Physical places with a timezone, opening hours and exceptions.
   - name: rules
-    description: Versioned booking rules (eligibility, limits, approval) evaluated by the pipeline.
+    description: Conditional deny/require-approval rules evaluated by the booking pipeline (docs/domain/rules.md).
+  - name: sites
+    description: A tenant's physical locations, each with its own timezone.
   - name: payments
-    description: Upfront payment, desk payments, refunds and gateway webhooks.
+    description: Payment and refund state for a booking, per the resource type's payment policy (docs/domain/booking.md).
   - name: events
     description: The tenant's event log (outbox) with delivery state.
 
@@ -296,7 +296,8 @@ paths:
       operationId: listResourceTypes
       summary: List resource types
       description: Lists the tenant's resource types, newest first.
-      tags: [resource-types]
+      tags:
+        - resource-types
       parameters:
         - $ref: "#/components/parameters/TenantId"
         - $ref: "#/components/parameters/Limit"
@@ -308,6 +309,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ResourceTypeList"
+              examples:
+                phoneBooth:
+                  $ref: "#/components/examples/ResourceTypeListExample"
         "401":
           $ref: "#/components/responses/Unauthenticated"
         "403":
@@ -318,7 +322,8 @@ paths:
       operationId: createResourceType
       summary: Create a resource type
       description: Creates a resource type with its custom field definitions, published immediately.
-      tags: [resource-types]
+      tags:
+        - resource-types
       parameters:
         - $ref: "#/components/parameters/TenantId"
       requestBody:
@@ -352,7 +357,8 @@ paths:
       operationId: getResourceType
       summary: Get a resource type
       description: Returns one resource type by id.
-      tags: [resource-types]
+      tags:
+        - resource-types
       parameters:
         - $ref: "#/components/parameters/TenantId"
         - $ref: "#/components/parameters/ResourceTypeId"
@@ -377,12 +383,10 @@ paths:
     patch:
       operationId: updateResourceType
       summary: Update a resource type's flow config
-      description: >
-        Changes the resource type's booking policies (confirmation, check-in,
-        cancellation). Bookings already made keep the policies they were made
-        under (see `Booking.appliedConfig`). Carries `baseVersion` so a stale
-        edit is rejected instead of silently overwriting a newer change.
-      tags: [resource-types]
+      description: |
+        Changes the resource type's booking policies (confirmation, check-in, cancellation). Bookings already made keep the policies they were made under (see `Booking.appliedConfig`). Carries `baseVersion` so a stale edit is rejected instead of silently overwriting a newer change.
+      tags:
+        - resource-types
       parameters:
         - $ref: "#/components/parameters/TenantId"
         - $ref: "#/components/parameters/ResourceTypeId"
@@ -399,6 +403,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ResourceType"
+              examples:
+                phoneBooth:
+                  $ref: "#/components/examples/ResourceTypePhoneBooth"
         "401":
           $ref: "#/components/responses/Unauthenticated"
         "403":
@@ -409,6 +416,227 @@ paths:
           $ref: "#/components/responses/StaleVersion"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+
+  /sites:
+    get:
+      operationId: listSites
+      summary: List sites
+      description: Lists the tenant's sites.
+      tags:
+        - sites
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: A page of sites.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SiteList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+    post:
+      operationId: createSite
+      summary: Create a site
+      description: Creates an active site. It remains unavailable for bookings until weekly opening hours are configured.
+      tags:
+        - sites
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSiteRequest"
+      responses:
+        "201":
+          description: The created site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /sites/{siteId}:
+    get:
+      operationId: getSite
+      summary: Get a site
+      description: |
+        Returns one site by id, including its IANA timezone. Every booking/availability timestamp for that site's resources is written in that zone's wall-clock time, so console and member read/write times the same way regardless of where either app happens to be used from (see docs/api.md's Time row).
+      tags:
+        - sites
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/SiteId"
+      responses:
+        "200":
+          description: The site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+              examples:
+                demoSite:
+                  $ref: "#/components/examples/SiteExample"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+    patch:
+      operationId: updateSite
+      summary: Edit a site
+      description: Updates a site's display name and/or structured address.
+      tags:
+        - sites
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/SiteId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSiteRequest"
+      responses:
+        "200":
+          description: The updated site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /sites/{siteId}/hours:
+    get:
+      operationId: getSiteHours
+      summary: Get a site's weekly opening hours
+      description: Returns the complete weekly set configured for the site.
+      tags:
+        - sites
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/SiteId"
+      responses:
+        "200":
+          description: The site's weekly opening hours.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpeningHours"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+    put:
+      operationId: setSiteHours
+      summary: Replace a site's weekly opening hours
+      description: Replaces the complete weekly set. Ranges on the same weekday cannot overlap.
+      tags:
+        - sites
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/SiteId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetOpeningHoursRequest"
+      responses:
+        "200":
+          description: The updated site hours.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpeningHours"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /sites/{siteId}/close:
+    post:
+      operationId: closeSite
+      summary: Close a site
+      description: >
+        Closes a site without deleting its resources or booking history. The
+        transition is rejected while the site has an upcoming or in-progress
+        booking.
+      tags: [sites]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/SiteId"
+      responses:
+        "200":
+          description: The closed site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InvalidTransition"
+
+  /sites/{siteId}/reopen:
+    post:
+      operationId: reopenSite
+      summary: Reopen a site
+      description: Makes a previously closed site available for resources and bookings again.
+      tags: [sites]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/SiteId"
+      responses:
+        "200":
+          description: The active site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InvalidTransition"
 
   /resources:
     get:
@@ -485,7 +713,8 @@ paths:
       operationId: getResource
       summary: Get a resource
       description: Returns one resource by id.
-      tags: [resources]
+      tags:
+        - resources
       parameters:
         - $ref: "#/components/parameters/TenantId"
         - $ref: "#/components/parameters/ResourceId"
@@ -507,12 +736,12 @@ paths:
           $ref: "#/components/responses/NotFound"
         "422":
           $ref: "#/components/responses/ValidationFailed"
-
     patch:
       operationId: updateResource
       summary: Edit a resource
-      description: Rename it or replace its custom field values (checked against the type's latest form).
-      tags: [resources]
+      description: Updates a resource's label and/or custom field values. Status changes go through the action endpoints below.
+      tags:
+        - resources
       parameters:
         - $ref: "#/components/parameters/TenantId"
         - $ref: "#/components/parameters/ResourceId"
@@ -524,7 +753,7 @@ paths:
               $ref: "#/components/schemas/UpdateResourceRequest"
       responses:
         "200":
-          description: The resource.
+          description: The updated resource.
           content:
             application/json:
               schema:
@@ -538,15 +767,196 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationFailed"
 
+  /resources/{resourceId}/maintenance:
+    post:
+      operationId: setResourceMaintenance
+      summary: Put a resource in maintenance
+      description: Takes the resource out of service. It disappears from availability; booking it returns `422 BOOKING_DENIED`.
+      tags:
+        - resources
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/ResourceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetResourceMaintenanceRequest"
+      responses:
+        "200":
+          description: The updated resource.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Resource"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InvalidTransition"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /resources/{resourceId}/activate:
+    post:
+      operationId: activateResource
+      summary: Make bookable again
+      description: Moves a resource back to active, from maintenance or inactive.
+      tags:
+        - resources
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "200":
+          description: The updated resource.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Resource"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InvalidTransition"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResourceMoveRequest"
+
+  /resources/{resourceId}/deactivate:
+    post:
+      operationId: deactivateResource
+      summary: Take out of service
+      description: Moves a resource to inactive. It disappears from availability; booking it returns `422 BOOKING_DENIED`.
+      tags:
+        - resources
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "200":
+          description: The updated resource.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Resource"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InvalidTransition"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResourceMoveRequest"
+
+  /resources/{resourceId}/hours:
+    get:
+      operationId: getResourceHours
+      summary: Get effective weekly opening hours for a resource
+      description: Returns the resource override when present; otherwise returns its site's hours with `inherited` set to true.
+      tags:
+        - resources
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "200":
+          description: The effective resource hours.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpeningHours"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+    put:
+      operationId: setResourceHours
+      summary: Replace a resource's weekly opening-hours override
+      description: The override may extend beyond site hours. Ranges on the same weekday cannot overlap.
+      tags:
+        - resources
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/ResourceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetOpeningHoursRequest"
+      responses:
+        "200":
+          description: The effective resource hours after applying the override.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpeningHours"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+    delete:
+      operationId: deleteResourceHours
+      summary: Restore inheritance from site hours
+      description: Removes the resource override and returns the effective inherited site hours.
+      tags:
+        - resources
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "200":
+          description: The inherited effective resource hours.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpeningHours"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
   /availability:
     get:
       operationId: searchAvailability
       summary: Search free slots
-      description: >
-        Returns the day's slots for a resource type at a site, each with the
-        resources still free for it. Applies hours, blackouts, slot size and
-        buffers from the resource type's configuration.
-      tags: [availability]
+      description: |
+        Returns the day's slots for a resource type at a site, each with the resources still free for it. Applies slot size and buffers from the resource type's configuration, and any `block`/`open` `AvailabilityException` covering the day.
+      tags:
+        - availability
       parameters:
         - $ref: "#/components/parameters/TenantId"
         - name: siteId
@@ -591,16 +1001,22 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationFailed"
 
-  /bookings:
+  /availability-exceptions:
     get:
-      operationId: listBookings
-      summary: List bookings
-      description: Lists the tenant's bookings, newest first, optionally filtered.
-      tags: [bookings]
+      operationId: listAvailabilityExceptions
+      summary: List blocks and extra openings
+      description: Lists availability exceptions, newest first, optionally filtered by site, resource type, or resource.
+      tags:
+        - availability
       parameters:
         - $ref: "#/components/parameters/TenantId"
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Cursor"
+        - name: siteId
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Uuid"
         - name: resourceId
           in: query
           required: false
@@ -608,693 +1024,7 @@ paths:
             $ref: "#/components/schemas/Uuid"
         - name: resourceTypeId
           in: query
-          required: false
-          schema:
-            $ref: "#/components/schemas/Uuid"
-        - name: siteId
-          in: query
-          required: false
-          schema:
-            $ref: "#/components/schemas/Uuid"
-        - name: memberId
-          in: query
-          required: false
-          schema:
-            $ref: "#/components/schemas/Uuid"
-        - name: status
-          in: query
-          description: Only bookings in this status.
-          required: false
-          schema:
-            $ref: "#/components/schemas/BookingStatus"
-        - name: from
-          in: query
-          description: Only bookings overlapping this range (inclusive).
-          required: false
-          schema:
-            type: string
-            format: date-time
-        - name: to
-          in: query
-          required: false
-          schema:
-            type: string
-            format: date-time
-      responses:
-        "200":
-          description: A page of bookings.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/BookingList"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-    post:
-      operationId: createBooking
-      summary: Submit a booking request
-      description: >
-        Runs the request through the booking pipeline (docs/domain/booking.md).
-        Denied requests save nothing and return `BOOKING_DENIED` with the
-        rules that blocked it.
-      tags: [bookings]
-      parameters:
-        - $ref: "#/components/parameters/TenantId"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateBookingRequest"
-            examples:
-              meetingRoomRequest:
-                $ref: "#/components/examples/CreateBookingRequestExample"
-      responses:
-        "201":
-          description: The created booking.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Booking"
-              examples:
-                meetingRoomConfirmed:
-                  $ref: "#/components/examples/BookingConfirmedExample"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/SlotTaken"
-        "422":
-          $ref: "#/components/responses/BookingRequestFailed"
-
-  /bookings/{bookingId}:
-    get:
-      operationId: getBooking
-      summary: Get a booking
-      description: Returns one booking by id, including the config it was made under and its status history.
-      tags: [bookings]
-      parameters:
-        - $ref: "#/components/parameters/TenantId"
-        - $ref: "#/components/parameters/BookingId"
-      responses:
-        "200":
-          description: The booking.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Booking"
-              examples:
-                meetingRoomConfirmed:
-                  $ref: "#/components/examples/BookingConfirmedExample"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-
-  /bookings/{bookingId}/check-in:
-    post:
-      operationId: checkInBooking
-      summary: Check in
-      description: Moves a confirmed booking to checked_in. Only inside the resource type's check-in window.
-      tags: [bookings]
-      parameters:
-        - $ref: "#/components/parameters/TenantId"
-        - $ref: "#/components/parameters/BookingId"
-      responses:
-        "200":
-          description: The updated booking.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Booking"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/InvalidTransition"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-
-  /bookings/{bookingId}/cancel:
-    post:
-      operationId: cancelBooking
-      summary: Cancel
-      description: Moves an awaiting_payment, pending_approval or confirmed booking to cancelled. Runs the cancellation policy.
-      tags: [bookings]
-      parameters:
-        - $ref: "#/components/parameters/TenantId"
-        - $ref: "#/components/parameters/BookingId"
-      responses:
-        "200":
-          description: The updated booking.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Booking"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/InvalidTransition"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-
-  /bookings/{bookingId}/approve:
-    post:
-      operationId: approveBooking
-      summary: Approve
-      description: Moves a pending_approval booking to confirmed.
-      tags: [bookings]
-      parameters:
-        - $ref: "#/components/parameters/TenantId"
-        - $ref: "#/components/parameters/BookingId"
-      responses:
-        "200":
-          description: The updated booking.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Booking"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/InvalidTransition"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-
-  /bookings/{bookingId}/reject:
-    post:
-      operationId: rejectBooking
-      summary: Reject
-      description: Moves a pending_approval booking to rejected and releases any held payment.
-      tags: [bookings]
-      parameters:
-        - $ref: "#/components/parameters/TenantId"
-        - $ref: "#/components/parameters/BookingId"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RejectBookingRequest"
-      responses:
-        "200":
-          description: The updated booking.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Booking"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/InvalidTransition"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-
-  /resource-types/{resourceTypeId}/fields:
-    post:
-      operationId: addResourceTypeFields
-      summary: Add custom fields
-      description: >
-        Adds fields to an existing resource type and publishes a new form for each
-        affected scope. Records saved earlier keep the form they were checked against;
-        nothing is rewritten. Keys are permanent: a key used before (even archived) is
-        refused.
-      tags: [resource-types]
-      parameters:
-        - $ref: "#/components/parameters/TenantId"
-        - $ref: "#/components/parameters/ResourceTypeId"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AddFieldsRequest"
-      responses:
-        "200":
-          description: The resource type with its new fields.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ResourceType"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-
-  /resource-types/{resourceTypeId}/fields/{fieldKey}/archive:
-    post:
-      operationId: archiveResourceTypeField
-      summary: Archive a custom field
-      description: Stops asking for a field. Stored values stay; new records no longer accept it.
-      tags: [resource-types]
-      parameters:
-        - $ref: "#/components/parameters/TenantId"
-        - $ref: "#/components/parameters/ResourceTypeId"
-        - $ref: "#/components/parameters/FieldKey"
-      responses:
-        "200":
-          description: The resource type without the field.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ResourceType"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-
-  /resource-types/{resourceTypeId}/versions:
-    get:
-      operationId: listPolicyVersions
-      summary: Policy version history
-      description: Every published flow config of the resource type, newest first.
-      tags: [resource-types]
-      parameters:
-        - $ref: "#/components/parameters/TenantId"
-        - $ref: "#/components/parameters/ResourceTypeId"
-      responses:
-        "200":
-          description: The versions.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/PolicyVersionList"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-
-  /resource-types/{resourceTypeId}/versions/{version}/restore:
-    post:
-      operationId: restorePolicyVersion
-      summary: Roll back to an earlier version
-      description: >
-        Republishes an earlier version's policies as the newest version. History is never
-        rewritten; bookings keep the version they were made under.
-      tags: [resource-types]
-      parameters:
-        - $ref: "#/components/parameters/TenantId"
-        - $ref: "#/components/parameters/ResourceTypeId"
-        - $ref: "#/components/parameters/Version"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RestoreVersionRequest"
-      responses:
-        "200":
-          description: The resource type on its new version.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ResourceType"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/StaleVersion"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-
-  /resources/{resourceId}/maintenance:
-    post:
-      operationId: setResourceMaintenance
-      summary: Put a resource in maintenance
-      description: >
-        active → maintenance. The resource disappears from availability and new bookings
-        are denied (`resource.status`). Bookings already made are NOT cancelled; they are
-        returned for an admin to decide about.
-      tags: [resources]
-      parameters:
-        - $ref: "#/components/parameters/TenantId"
-        - $ref: "#/components/parameters/ResourceId"
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ResourceMoveRequest"
-      responses:
-        "200":
-          $ref: "#/components/responses/ResourceStatusChanged"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/InvalidTransition"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-
-  /resources/{resourceId}/activate:
-    post:
-      operationId: activateResource
-      summary: Make a resource bookable again
-      description: maintenance or inactive → active.
-      tags: [resources]
-      parameters:
-        - $ref: "#/components/parameters/TenantId"
-        - $ref: "#/components/parameters/ResourceId"
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ResourceMoveRequest"
-      responses:
-        "200":
-          $ref: "#/components/responses/ResourceStatusChanged"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/InvalidTransition"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-
-  /resources/{resourceId}/deactivate:
-    post:
-      operationId: deactivateResource
-      summary: Take a resource out of service
-      description: active or maintenance → inactive.
-      tags: [resources]
-      parameters:
-        - $ref: "#/components/parameters/TenantId"
-        - $ref: "#/components/parameters/ResourceId"
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ResourceMoveRequest"
-      responses:
-        "200":
-          $ref: "#/components/responses/ResourceStatusChanged"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/InvalidTransition"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-
-  /resources/{resourceId}/hours:
-    get:
-      operationId: getResourceHours
-      summary: A resource's opening hours
-      description: Its own weekly hours, or its site's when it has none (`inherited`).
-      tags: [sites]
-      parameters:
-        - $ref: "#/components/parameters/TenantId"
-        - $ref: "#/components/parameters/ResourceId"
-      responses:
-        "200":
-          description: The hours.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OpeningHours"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-    put:
-      operationId: setResourceHours
-      summary: Give a resource its own hours
-      description: Replaces the resource's weekly hours; the site's hours no longer apply to it.
-      tags: [sites]
-      parameters:
-        - $ref: "#/components/parameters/TenantId"
-        - $ref: "#/components/parameters/ResourceId"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SetOpeningHoursRequest"
-      responses:
-        "200":
-          description: The hours.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OpeningHours"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-    delete:
-      operationId: deleteResourceHours
-      summary: Follow the site's hours again
-      tags: [sites]
-      parameters:
-        - $ref: "#/components/parameters/TenantId"
-        - $ref: "#/components/parameters/ResourceId"
-      responses:
-        "200":
-          description: The hours now in force (the site's).
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OpeningHours"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-
-  /sites:
-    get:
-      operationId: listSites
-      summary: List sites
-      tags: [sites]
-      parameters:
-        - $ref: "#/components/parameters/TenantId"
-        - $ref: "#/components/parameters/Limit"
-        - $ref: "#/components/parameters/Cursor"
-      responses:
-        "200":
-          description: A page of sites.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SiteList"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-    post:
-      operationId: createSite
-      summary: Create a site
-      description: A new site has no opening hours (closed) until PUT /sites/{siteId}/hours.
-      tags: [sites]
-      parameters:
-        - $ref: "#/components/parameters/TenantId"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateSiteRequest"
-      responses:
-        "201":
-          description: The created site.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Site"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-
-  /sites/{siteId}:
-    get:
-      operationId: getSite
-      summary: Get a site
-      tags: [sites]
-      parameters:
-        - $ref: "#/components/parameters/TenantId"
-        - $ref: "#/components/parameters/SiteId"
-      responses:
-        "200":
-          description: The site.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Site"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-    patch:
-      operationId: updateSite
-      summary: Rename a site or change its address
-      description: The timezone cannot change once a site exists.
-      tags: [sites]
-      parameters:
-        - $ref: "#/components/parameters/TenantId"
-        - $ref: "#/components/parameters/SiteId"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateSiteRequest"
-      responses:
-        "200":
-          description: The site.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Site"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-
-  /sites/{siteId}/hours:
-    get:
-      operationId: getSiteHours
-      summary: A site's weekly opening hours
-      tags: [sites]
-      parameters:
-        - $ref: "#/components/parameters/TenantId"
-        - $ref: "#/components/parameters/SiteId"
-      responses:
-        "200":
-          description: The hours, in the site's local time.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OpeningHours"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-    put:
-      operationId: setSiteHours
-      summary: Replace a site's weekly opening hours
-      description: Several ranges per weekday are allowed; they may not overlap. Bookings already made are not touched.
-      tags: [sites]
-      parameters:
-        - $ref: "#/components/parameters/TenantId"
-        - $ref: "#/components/parameters/SiteId"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SetOpeningHoursRequest"
-      responses:
-        "200":
-          description: The new hours.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OpeningHours"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-
-  /availability-exceptions:
-    get:
-      operationId: listAvailabilityExceptions
-      summary: List blocks and extra openings
-      tags: [sites]
-      parameters:
-        - $ref: "#/components/parameters/TenantId"
-        - $ref: "#/components/parameters/Limit"
-        - $ref: "#/components/parameters/Cursor"
-        - name: siteId
-          in: query
-          required: false
-          schema:
-            $ref: "#/components/schemas/Uuid"
-        - name: resourceId
-          in: query
+          description: Only exceptions scoped to this resource type within a site.
           required: false
           schema:
             $ref: "#/components/schemas/Uuid"
@@ -1312,7 +1042,7 @@ paths:
             format: date-time
       responses:
         "200":
-          description: A page of exceptions.
+          description: A page of availability exceptions.
           content:
             application/json:
               schema:
@@ -1326,11 +1056,10 @@ paths:
     post:
       operationId: createAvailabilityException
       summary: Block time or open extra time
-      description: >
-        For one site or one resource (exactly one). `block` (holiday, maintenance) removes
-        the time from availability; `open` adds time outside the weekly hours. Bookings
-        already made are NOT cancelled: a block returns the ones it overlaps.
-      tags: [sites]
+      description: |
+        Creates a block or extra-opening exception for a site, a resource type within a site, or a single resource. A `block` reports every booking it overlaps, so an admin decides what to do with each — creating the exception never cancels a booking on its own.
+      tags:
+        - availability
       parameters:
         - $ref: "#/components/parameters/TenantId"
       requestBody:
@@ -1341,7 +1070,7 @@ paths:
               $ref: "#/components/schemas/CreateAvailabilityExceptionRequest"
       responses:
         "201":
-          description: The exception and the bookings it overlaps.
+          description: The created exception and the bookings it overlaps.
           content:
             application/json:
               schema:
@@ -1358,8 +1087,10 @@ paths:
   /availability-exceptions/{exceptionId}:
     delete:
       operationId: deleteAvailabilityException
-      summary: Remove a block or extra opening
-      tags: [sites]
+      summary: Remove one
+      description: Removes a block or extra opening. Never retroactively changes a booking made (or denied) while it was in effect.
+      tags:
+        - availability
       parameters:
         - $ref: "#/components/parameters/TenantId"
         - $ref: "#/components/parameters/AvailabilityExceptionId"
@@ -1758,21 +1489,500 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationFailed"
 
-  /rules:
+  /bookings:
     get:
-      operationId: getRuleSet
-      summary: The current rule set
-      description: Version 0 with no rules until the first publish.
-      tags: [rules]
+      operationId: listBookings
+      summary: List bookings
+      description: Lists the tenant's bookings, newest first, optionally filtered.
+      tags:
+        - bookings
       parameters:
         - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+        - name: resourceId
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Uuid"
+        - name: resourceTypeId
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Uuid"
+        - name: siteId
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Uuid"
+        - name: memberId
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Uuid"
+        - name: status
+          in: query
+          description: Only bookings in this status.
+          required: false
+          schema:
+            $ref: "#/components/schemas/BookingStatus"
+        - name: from
+          in: query
+          description: Only bookings overlapping this range (inclusive).
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
       responses:
         "200":
-          description: The rules in force.
+          description: A page of bookings.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/RuleSet"
+                $ref: "#/components/schemas/BookingList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+    post:
+      operationId: createBooking
+      summary: Submit a booking request
+      description: |
+        Runs the request through the booking pipeline (docs/domain/booking.md). Denied requests save nothing and return `BOOKING_DENIED` with the rules that blocked it.
+      tags:
+        - bookings
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateBookingRequest"
+            examples:
+              meetingRoomRequest:
+                $ref: "#/components/examples/CreateBookingRequestExample"
+      responses:
+        "201":
+          description: The created booking, or the original result if `Idempotency-Key` was already used.
+          headers:
+            Idempotent-Replayed:
+              description: Present and `true` when this response is a replay of an earlier request with the same key, rather than a new booking.
+              schema:
+                type: boolean
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Booking"
+              examples:
+                meetingRoomConfirmed:
+                  $ref: "#/components/examples/BookingConfirmedExample"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/SlotTaken"
+        "422":
+          $ref: "#/components/responses/BookingRequestFailed"
+
+  /bookings/{bookingId}:
+    get:
+      operationId: getBooking
+      summary: Get a booking
+      description: Returns one booking by id, including the config it was made under and its status history.
+      tags: [bookings]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/BookingId"
+      responses:
+        "200":
+          description: The booking.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Booking"
+              examples:
+                meetingRoomConfirmed:
+                  $ref: "#/components/examples/BookingConfirmedExample"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /bookings/{bookingId}/check-in:
+    post:
+      operationId: checkInBooking
+      summary: Check in
+      description: Moves a confirmed booking to checked_in. Only inside the resource type's check-in window.
+      tags: [bookings]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/BookingId"
+      responses:
+        "200":
+          description: The updated booking.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Booking"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InvalidTransition"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /bookings/{bookingId}/complete:
+    post:
+      operationId: completeBooking
+      summary: Complete
+      description: Moves a checked_in booking to completed. Normally run by a timer at the end of the slot; exposed here for an admin to end a stay early. When the saved payment mode is `complete`, the linked payment must already be `paid`, otherwise returns `409 INVALID_TRANSITION`. Completion never charges or marks a payment paid.
+      tags: [bookings]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/BookingId"
+      responses:
+        "200":
+          description: The updated booking.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Booking"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InvalidTransition"
+
+  /bookings/{bookingId}/no-show:
+    post:
+      operationId: markBookingNoShow
+      summary: Mark no-show
+      description: Moves a confirmed booking to no_show. Normally run by a timer when the no-show window elapses; exposed here for an admin to mark it directly.
+      tags: [bookings]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/BookingId"
+      responses:
+        "200":
+          description: The updated booking.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Booking"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InvalidTransition"
+
+  /bookings/{bookingId}/cancel:
+    post:
+      operationId: cancelBooking
+      summary: Cancel
+      description: Moves an awaiting_payment, pending_approval or confirmed booking to cancelled. Runs the cancellation policy.
+      tags: [bookings]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/BookingId"
+      responses:
+        "200":
+          description: The updated booking.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Booking"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InvalidTransition"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /bookings/{bookingId}/approve:
+    post:
+      operationId: approveBooking
+      summary: Approve
+      description: Moves a pending_approval booking to confirmed.
+      tags: [bookings]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/BookingId"
+      responses:
+        "200":
+          description: The updated booking.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Booking"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InvalidTransition"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /bookings/{bookingId}/reject:
+    post:
+      operationId: rejectBooking
+      summary: Reject
+      description: Moves a pending_approval booking to rejected and releases any held payment.
+      tags: [bookings]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/BookingId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RejectBookingRequest"
+      responses:
+        "200":
+          description: The updated booking.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Booking"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InvalidTransition"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /resource-types/{resourceTypeId}/fields:
+    post:
+      operationId: addResourceTypeFields
+      summary: Add custom fields
+      description: >
+        Adds fields to an existing resource type and publishes a new form for each
+        affected scope. Records saved earlier keep the form they were checked against;
+        nothing is rewritten. Keys are permanent: a key used before (even archived) is
+        refused.
+      tags: [resource-types]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/ResourceTypeId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddFieldsRequest"
+      responses:
+        "200":
+          description: The resource type with its new fields.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResourceType"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /resource-types/{resourceTypeId}/fields/{fieldKey}/archive:
+    post:
+      operationId: archiveResourceTypeField
+      summary: Archive a custom field
+      description: Stops asking for a field. Stored values stay; new records no longer accept it.
+      tags: [resource-types]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/ResourceTypeId"
+        - $ref: "#/components/parameters/FieldKey"
+      responses:
+        "200":
+          description: The resource type without the field.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResourceType"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /resource-types/{resourceTypeId}/versions:
+    get:
+      operationId: listPolicyVersions
+      summary: Policy version history
+      description: Every published flow config of the resource type, newest first.
+      tags: [resource-types]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/ResourceTypeId"
+      responses:
+        "200":
+          description: The versions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PolicyVersionList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /resource-types/{resourceTypeId}/versions/{version}/restore:
+    post:
+      operationId: restorePolicyVersion
+      summary: Roll back to an earlier version
+      description: >
+        Republishes an earlier version's policies as the newest version. History is never
+        rewritten; bookings keep the version they were made under.
+      tags: [resource-types]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/ResourceTypeId"
+        - $ref: "#/components/parameters/Version"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RestoreVersionRequest"
+      responses:
+        "200":
+          description: The resource type on its new version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResourceType"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/StaleVersion"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /rules:
+    get:
+      operationId: listRules
+      summary: List rules
+      description: |
+        Lists the tenant's published rules, highest priority first, optionally filtered by scope and consequence. Scope filters return rules at that exact scope only; the pipeline itself still evaluates every scope above it (docs/domain/rules.md).
+      tags:
+        - rules
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+        - name: siteId
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Uuid"
+        - name: resourceTypeId
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Uuid"
+        - name: resourceId
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Uuid"
+        - name: consequence
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/RuleConsequence"
+      responses:
+        "200":
+          description: A page of rules.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RuleList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+    post:
+      operationId: createRule
+      summary: Create a rule
+      description: Creates a rule, published immediately. Bumps the tenant's ruleSetVersion.
+      tags:
+        - rules
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRuleRequest"
+            examples:
+              guestsMaxTwoHours:
+                $ref: "#/components/examples/CreateRuleRequestGuestsMaxTwoHours"
+      responses:
+        "201":
+          description: The created rule.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Rule"
+              examples:
+                guestsMaxTwoHours:
+                  $ref: "#/components/examples/RuleGuestsMaxTwoHours"
         "401":
           $ref: "#/components/responses/Unauthenticated"
         "403":
@@ -1782,11 +1992,10 @@ paths:
     put:
       operationId: publishRuleSet
       summary: Publish a new rule set
-      description: >
-        Replaces every rule with a new version. Each rule is checked first (id, consequence,
-        scope target exists, JSONLogic operators, limit fits the consequence); errors come
-        back per rule. Bookings keep the rule set version they were checked against.
-      tags: [rules]
+      description: |
+        Replaces every rule with a new version. Each rule is checked first (id, consequence, scope target exists, JSONLogic operators, limit fits the consequence); errors come back per rule. Bookings keep the rule set version they were checked against.
+      tags:
+        - rules
       parameters:
         - $ref: "#/components/parameters/TenantId"
       requestBody:
@@ -1856,21 +2065,97 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationFailed"
 
-  /payments/reconciliation:
-    get:
-      operationId: listPaymentsNeedingReconciliation
-      summary: Gateway messages a person must look at
-      description: Money for a booking that is gone, wrong amounts, unknown sessions.
-      tags: [payments]
+  /rules/{ruleId}:
+    patch:
+      operationId: updateRule
+      summary: Update a rule
+      description: >
+        Changes a rule's label, priority, condition or enabled flag. Scope
+        and consequence are fixed at creation. Carries `baseVersion` so a
+        stale edit is rejected instead of silently overwriting a newer
+        change. Bumps the tenant's ruleSetVersion.
+      tags: [rules]
       parameters:
         - $ref: "#/components/parameters/TenantId"
+        - name: ruleId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRuleRequest"
       responses:
         "200":
-          description: The queue.
+          description: The updated rule.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PaymentEventList"
+                $ref: "#/components/schemas/Rule"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/StaleVersion"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+    delete:
+      operationId: deleteRule
+      summary: Delete a rule
+      description: Removes a rule. Bumps the tenant's ruleSetVersion.
+      tags: [rules]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - name: ruleId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Uuid"
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /rules/impact:
+    post:
+      operationId: ruleImpact
+      summary: Check a rule's impact against real bookings
+      description: >
+        Evaluates one rule (usually a draft, not yet saved) against the
+        tenant's real bookings that overlap a given time range and fall
+        within the rule's scope, and reports how many of them the rule's
+        condition matches. Runs the same evaluator used at booking time
+        (docs/domain/rules.md), so this can never disagree with what
+        publishing the rule would actually do. Purely informational —
+        publishing a rule never retroactively changes a booking already
+        made.
+      tags: [rules]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RuleImpactRequest"
+      responses:
+        "200":
+          description: How many bookings in range this rule would affect.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RuleImpactResult"
         "401":
           $ref: "#/components/responses/Unauthenticated"
         "403":
@@ -1882,8 +2167,9 @@ paths:
     get:
       operationId: getPayment
       summary: Get a payment
-      description: With its refunds, gateway messages and status history. The booker or staff with payment.read.
-      tags: [payments]
+      description: Returns one payment by id.
+      tags:
+        - payments
       parameters:
         - $ref: "#/components/parameters/TenantId"
         - $ref: "#/components/parameters/PaymentId"
@@ -1906,21 +2192,21 @@ paths:
   /payments/{paymentId}/mark-paid:
     post:
       operationId: markPaymentPaid
-      summary: Record a payment taken at the desk
-      description: pending → paid; the booking moves on (confirmed, or pending_approval if approval is needed).
-      tags: [payments]
+      summary: Record a desk payment
+      description: Records a payment taken outside the gateway (e.g. cash at the desk). Moves the payment to `PAID`; a second attempt on an already-`PAID` payment is `409 INVALID_TRANSITION`.
+      tags:
+        - payments
       parameters:
         - $ref: "#/components/parameters/TenantId"
         - $ref: "#/components/parameters/PaymentId"
       requestBody:
-        required: true
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/MarkPaymentPaidRequest"
       responses:
         "200":
-          description: The payment.
+          description: The updated payment.
           content:
             application/json:
               schema:
@@ -1936,21 +2222,53 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationFailed"
 
-  /refunds/{refundId}/mark-succeeded:
-    post:
-      operationId: markRefundSucceeded
-      summary: Record a refund paid out at the desk
-      tags: [payments]
+  /payments/reconciliation:
+    get:
+      operationId: listPaymentsNeedingReconciliation
+      summary: Gateway messages needing a human
+      description: Payments whose gateway state didn't resolve automatically (e.g. a late or ambiguous webhook) and need a person to confirm what happened.
+      tags:
+        - payments
       parameters:
         - $ref: "#/components/parameters/TenantId"
-        - $ref: "#/components/parameters/RefundId"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
       responses:
         "200":
-          description: The payment, now refunded or partially refunded.
+          description: A page of payments needing reconciliation.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Payment"
+                $ref: "#/components/schemas/PaymentList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /refunds/{refundId}/mark-succeeded:
+    post:
+      operationId: markRefundSucceeded
+      summary: Record a desk refund
+      description: Records a refund given outside the gateway (e.g. cash at the desk). Moves the refund to `SUCCEEDED`.
+      tags:
+        - payments
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/RefundId"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MarkRefundSucceededRequest"
+      responses:
+        "200":
+          description: The updated refund.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refund"
         "401":
           $ref: "#/components/responses/Unauthenticated"
         "403":
@@ -1966,13 +2284,10 @@ paths:
     post:
       operationId: receivePaymentWebhook
       summary: Payment gateway callback
-      description: >
-        Called by the payment gateway, not by apps: no JWT and no X-Tenant-Id. The tenant
-        is part of the callback URL registered with the gateway; the body is signed
-        (`X-Signature`: HMAC-SHA256 of the raw body, hex). Every message is stored first
-        and answered 200, duplicates and bad signatures included, so the gateway stops
-        resending; `outcome` says what happened.
-      tags: [payments]
+      description: |
+        Called by the payment gateway, not by apps: no JWT and no X-Tenant-Id. The tenant is part of the callback URL registered with the gateway; the body is signed (`X-Signature`: HMAC-SHA256 of the raw body, hex). Every message is stored first and answered 200, duplicates and bad signatures included, so the gateway stops resending; `outcome` says what happened.
+      tags:
+        - payments
       security: []
       parameters:
         - name: gateway
@@ -2060,6 +2375,7 @@ components:
       required: true
       schema:
         $ref: "#/components/schemas/Uuid"
+
     Limit:
       name: limit
       in: query
@@ -2069,37 +2385,20 @@ components:
         minimum: 1
         maximum: 100
         default: 50
+
     Cursor:
       name: cursor
       in: query
       required: false
       schema:
         type: string
+
     ResourceTypeId:
       name: resourceTypeId
       in: path
       required: true
       schema:
         $ref: "#/components/schemas/Uuid"
-    ResourceId:
-      name: resourceId
-      in: path
-      required: true
-      schema:
-        $ref: "#/components/schemas/Uuid"
-    BookingId:
-      name: bookingId
-      in: path
-      required: true
-      schema:
-        $ref: "#/components/schemas/Uuid"
-    IdempotencyKey:
-      name: Idempotency-Key
-      in: header
-      description: Replaying the same key returns the original result instead of creating a second booking.
-      required: true
-      schema:
-        type: string
 
     SiteId:
       name: siteId
@@ -2107,36 +2406,42 @@ components:
       required: true
       schema:
         $ref: "#/components/schemas/Uuid"
+
     MemberId:
       name: memberId
       in: path
       required: true
       schema:
         $ref: "#/components/schemas/Uuid"
+
     RoleId:
       name: roleId
       in: path
       required: true
       schema:
         $ref: "#/components/schemas/Uuid"
-    PaymentId:
-      name: paymentId
+
+    ResourceId:
+      name: resourceId
       in: path
       required: true
       schema:
         $ref: "#/components/schemas/Uuid"
-    RefundId:
-      name: refundId
+
+    BookingId:
+      name: bookingId
       in: path
       required: true
       schema:
         $ref: "#/components/schemas/Uuid"
+
     AvailabilityExceptionId:
       name: exceptionId
       in: path
       required: true
       schema:
         $ref: "#/components/schemas/Uuid"
+
     FieldKey:
       name: fieldKey
       in: path
@@ -2144,6 +2449,7 @@ components:
       schema:
         type: string
         pattern: "^[a-z][a-z0-9_]*$"
+
     Version:
       name: version
       in: path
@@ -2151,6 +2457,34 @@ components:
       schema:
         type: integer
         minimum: 1
+
+    PaymentId:
+      name: paymentId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+
+    RefundId:
+      name: refundId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      description: >
+        Replaying the same key with the same request body returns the
+        original booking instead of creating a second one, with
+        `Idempotent-Replayed: true` on the response. The same key with a
+        different body is a client bug, not a retry, and returns
+        `422 VALIDATION_FAILED`.
+      required: true
+      schema:
+        type: string
+
   responses:
     Unauthenticated:
       description: Missing, invalid or expired token.
@@ -2158,42 +2492,49 @@ components:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
+
     Forbidden:
       description: Not allowed in this tenant.
       content:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
+
     NotFound:
       description: No resource with that id in this tenant.
       content:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
+
     ValidationFailed:
       description: The request body failed validation.
       content:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/ValidationProblemDetails"
+
     SlotTaken:
       description: Someone else holds the slot.
       content:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
+
     InvalidTransition:
       description: A move the lifecycle doesn't allow from the booking's current status.
       content:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
+
     StaleVersion:
       description: The edit was based on an outdated version.
       content:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
+
     BookingRequestFailed:
       description: Bad input, or a rule blocked the request.
       content:
@@ -2210,12 +2551,14 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ResourceStatusChange"
+
     TooManyRequests:
       description: Too many sign-in attempts from this address; retry later (Retry-After).
       content:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
+
   schemas:
     Uuid:
       type: string
@@ -2363,6 +2706,14 @@ components:
           type: integer
         maxItems:
           type: integer
+        maxSizeBytes:
+          type: integer
+          description: For file/multi_file fields.
+        allowedMimeTypes:
+          type: array
+          items:
+            type: string
+          description: For file/multi_file fields, e.g. ["application/pdf", "image/png"]. Empty or absent means any type.
         targetResourceTypeId:
           allOf:
             - $ref: "#/components/schemas/Uuid"
@@ -2409,6 +2760,16 @@ components:
       properties:
         required:
           type: boolean
+          description: Whether check-in is part of this resource type's lifecycle at all (i.e. whether no-shows get tracked).
+        selfCheckInAllowed:
+          type: boolean
+          default: true
+          description: >
+            Whether a member can check themselves in, independent of
+            `required` — e.g. a staffed meeting room can require check-in
+            while leaving it to the front desk (`selfCheckInAllowed: false`).
+            Never gates an operator's own check-in action, only the
+            member's. Defaults to `true` (today's only behavior).
         opensMinutesBefore:
           type: integer
           description: Check-in opens this many minutes before the booking starts.
@@ -2424,12 +2785,551 @@ components:
           type: integer
           description: Cancellation is allowed up to this many minutes before the booking starts.
 
+    RefundRule:
+      type: object
+      required:
+        - minutesBefore
+        - percent
+      properties:
+        minutesBefore:
+          type: integer
+          description: Cancelling at least this many minutes before the booking's start refunds `percent`. Rules are checked in the order given; the first one the cancellation qualifies for applies.
+          minimum: 0
+        percent:
+          type: integer
+          minimum: 0
+          maximum: 100
+
+    PaymentPolicy:
+      type: object
+      description: |
+        Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs/domain/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (payment required before completion; the booking stays checked in until its payment is paid and completion is requested).
+      required:
+        - mode
+      properties:
+        mode:
+          type: string
+          enum:
+            - none
+            - upfront
+            - confirm
+            - complete
+          default: none
+        amountMinor:
+          type: integer
+          minimum: 1
+          description: The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents). Required for a paid mode and whenever an enabled `require_payment` rule can match this resource type, including when `mode` is `none` and the rule conditionally turns payment on.
+        per:
+          type: string
+          enum:
+            - booking
+            - hour
+          description: What `amountMinor` is charged per. Only whole-booking pricing exists today; per-seat or per-day may be added later.
+        holdMinutes:
+          type: integer
+          description: How long an unpaid hold on the slot is kept before it releases.
+          minimum: 1
+        refundRules:
+          type: array
+          items:
+            $ref: "#/components/schemas/RefundRule"
+          description: Largest minutesBefore first; the first rule met applies. Empty means 100%.
+
+    PaymentStatus:
+      type: string
+      enum:
+        - pending
+        - paid
+        - failed
+        - refund_pending
+        - refunded
+        - expired
+        - partially_refunded
+        - waived
+
+    PaymentSummary:
+      type: object
+      required: [id, status, amountMinor, refundedAmountMinor, currency]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        status:
+          $ref: "#/components/schemas/PaymentStatus"
+        amountMinor:
+          type: integer
+        refundedAmountMinor:
+          type: integer
+        currency:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    Payment:
+      type: object
+      required:
+        - id
+        - bookingId
+        - status
+        - amountMinor
+        - currency
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        bookingId:
+          $ref: "#/components/schemas/Uuid"
+        status:
+          $ref: "#/components/schemas/PaymentStatus"
+        method:
+          type: string
+          description: How it was or will be paid, e.g. "card", "desk_cash". No fixed catalogue yet.
+        amountMinor:
+          type: integer
+        refundedAmountMinor:
+          type: integer
+          default: 0
+        currency:
+          type: string
+          description: ISO 4217, e.g. "VND", "USD".
+        gatewayRef:
+          type: string
+          description: The payment gateway's own reference for this payment, if any.
+        expiresAt:
+          type: string
+          format: date-time
+          description: When an unpaid hold (`PENDING`) releases.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        gateway:
+          type: string
+        sessionId:
+          type: string
+          nullable: true
+        paidAt:
+          type: string
+          format: date-time
+          nullable: true
+        refunds:
+          type: array
+          items:
+            $ref: "#/components/schemas/Refund"
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/PaymentEvent"
+        history:
+          type: array
+          items:
+            type: object
+            required:
+              - toStatus
+              - action
+              - actorKind
+              - occurredAt
+            properties:
+              fromStatus:
+                type: string
+                nullable: true
+              toStatus:
+                type: string
+              action:
+                type: string
+              actorKind:
+                type: string
+                enum:
+                  - user
+                  - system
+                  - gateway
+                  - api_client
+              occurredAt:
+                type: string
+                format: date-time
+
+    MarkPaymentPaidRequest:
+      type: object
+      description: Records a payment taken outside the gateway, e.g. cash at the desk.
+      properties:
+        note:
+          type: string
+        method:
+          type: string
+          enum:
+            - cash
+            - card
+            - bank_transfer
+            - other
+
+    PaymentWebhookRequest:
+      type: object
+      required: [eventId, type]
+      description: The mock gateway's message. A real gateway gets its own adapter.
+      properties:
+        eventId:
+          type: string
+        type:
+          type: string
+          enum: [payment.succeeded, payment.failed, refund.succeeded, refund.failed]
+        sessionId:
+          type: string
+          description: Payment.sessionId, for payment.* messages.
+        refundId:
+          $ref: "#/components/schemas/Uuid"
+        amountMinor:
+          type: integer
+        paymentRef:
+          type: string
+        reason:
+          type: string
+
+    WebhookAck:
+      type: object
+      required: [received, outcome]
+      properties:
+        received:
+          type: boolean
+        outcome:
+          type: string
+          enum: [applied, duplicate, ignored, needs_reconciliation]
+
+    Event:
+      type: object
+      description: docs/examples/event.json plus delivery state.
+      required: [id, name, version, tenantId, subject, actor, occurredAt, changes, configVersions, delivery]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        name:
+          type: string
+          example: booking.confirmed
+        version:
+          type: integer
+        tenantId:
+          $ref: "#/components/schemas/Uuid"
+        subject:
+          type: object
+          required: [type, id]
+          properties:
+            type:
+              type: string
+            id:
+              type: string
+        actor:
+          $ref: "#/components/schemas/Actor"
+        occurredAt:
+          type: string
+          format: date-time
+        changes:
+          type: object
+          additionalProperties: true
+        configVersions:
+          type: object
+          additionalProperties:
+            type: integer
+        data:
+          type: object
+          additionalProperties: true
+        delivery:
+          type: object
+          required: [publishedAt, attempts]
+          properties:
+            publishedAt:
+              type: string
+              format: date-time
+              nullable: true
+            attempts:
+              type: integer
+            lastError:
+              type: string
+              nullable: true
+
+    EventList:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Event"
+        nextCursor:
+          type: string
+          nullable: true
+
+    RegisterRequest:
+      type: object
+      required: [email, password, fullName]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+          description: At least 8 characters, not all digits, not a common password.
+        fullName:
+          type: string
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+
+    ForgotPasswordRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+
+    ResetPasswordRequest:
+      type: object
+      required: [token, password]
+      properties:
+        token:
+          type: string
+          description: The `token` query parameter of the emailed link.
+        password:
+          type: string
+          minLength: 8
+
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+        newPassword:
+          type: string
+          minLength: 8
+
+    AcceptInvitationLinkRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+        password:
+          type: string
+          description: "New person: the password to set. Existing account: its current password."
+        fullName:
+          type: string
+
+    GuestTokenRequest:
+      type: object
+      required: [tenantId, name]
+      properties:
+        tenantId:
+          $ref: "#/components/schemas/Uuid"
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+
+    SignedInUser:
+      type: object
+      required: [id, email, fullName]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        email:
+          type: string
+          nullable: true
+        fullName:
+          type: string
+          nullable: true
+
+    TokenPair:
+      type: object
+      required: [accessToken, tokenType, expiresIn, user]
+      properties:
+        accessToken:
+          type: string
+          description: "JWT for `Authorization: Bearer`. Short-lived."
+        refreshToken:
+          type: string
+          description: Single use; exchange it at /auth/refresh. Absent for guests.
+        tokenType:
+          type: string
+          enum: [Bearer]
+        expiresIn:
+          type: integer
+          description: Seconds until the access token expires.
+        user:
+          $ref: "#/components/schemas/SignedInUser"
+
+    InvitationAccepted:
+      allOf:
+        - $ref: "#/components/schemas/TokenPair"
+        - type: object
+          required: [tenantId]
+          properties:
+            tenantId:
+              $ref: "#/components/schemas/Uuid"
+
+    GuestToken:
+      allOf:
+        - $ref: "#/components/schemas/TokenPair"
+        - type: object
+          required: [tenantId, memberId]
+          properties:
+            tenantId:
+              $ref: "#/components/schemas/Uuid"
+            memberId:
+              $ref: "#/components/schemas/Uuid"
+
+    Accepted:
+      type: object
+      required: [sent]
+      properties:
+        sent:
+          type: boolean
+
+    MyTenant:
+      type: object
+      required: [tenantId, slug, name, memberId, status]
+      properties:
+        tenantId:
+          $ref: "#/components/schemas/Uuid"
+        slug:
+          type: string
+        name:
+          type: string
+        memberId:
+          $ref: "#/components/schemas/Uuid"
+        status:
+          $ref: "#/components/schemas/MemberStatus"
+
+    MyTenantList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/MyTenant"
+
+    RefundStatus:
+      type: string
+      enum:
+        - pending
+        - succeeded
+        - failed
+
+    PaymentEvent:
+      type: object
+      required: [id, gateway, gatewayEventId, type, signatureVerified, outcome, receivedAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        paymentId:
+          allOf:
+            - $ref: "#/components/schemas/Uuid"
+          nullable: true
+        gateway:
+          type: string
+        gatewayEventId:
+          type: string
+        type:
+          type: string
+        signatureVerified:
+          type: boolean
+        outcome:
+          type: string
+          enum: [applied, duplicate, ignored, needs_reconciliation]
+        receivedAt:
+          type: string
+          format: date-time
+
+    PaymentEventList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/PaymentEvent"
+
+    Refund:
+      type: object
+      required:
+        - id
+        - paymentId
+        - status
+        - amountMinor
+        - createdAt
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        paymentId:
+          $ref: "#/components/schemas/Uuid"
+        status:
+          $ref: "#/components/schemas/RefundStatus"
+        amountMinor:
+          type: integer
+        reasonCode:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+          description: When the refund was requested.
+        appliedRule:
+          type: object
+          nullable: true
+          additionalProperties: true
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    MarkRefundSucceededRequest:
+      type: object
+      description: Records a refund given outside the gateway, e.g. cash at the desk.
+      properties:
+        note:
+          type: string
+
+    PaymentList:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Payment"
+        nextCursor:
+          type: string
+          nullable: true
+
     FlowConfig:
       type: object
-      description: >
-        The resource type's booking policies. Example:
-        docs/examples/flow-config.json. Payment is a later addition.
-      required: [confirmation, checkIn, cancellation]
+      description: |
+        The resource type's booking policies. Example: docs/examples/flow-config.json. `payment` is absent for a free resource type (today's default) — see docs/domain/booking.md.
+      required:
+        - confirmation
+        - checkIn
+        - cancellation
       properties:
         confirmation:
           $ref: "#/components/schemas/BookingConfirmation"
@@ -2437,12 +3337,12 @@ components:
           $ref: "#/components/schemas/CheckInPolicy"
         cancellation:
           $ref: "#/components/schemas/CancellationPolicy"
+        payment:
+          $ref: "#/components/schemas/PaymentPolicy"
         limits:
           $ref: "#/components/schemas/LimitsPolicy"
         buffers:
           $ref: "#/components/schemas/BuffersPolicy"
-        payment:
-          $ref: "#/components/schemas/PaymentPolicy"
 
     LimitsPolicy:
       type: object
@@ -2477,619 +3377,60 @@ components:
           type: integer
           minimum: 0
 
-    RefundRule:
-      type: object
-      required: [minutesBefore, percent]
-      properties:
-        minutesBefore:
-          type: integer
-          minimum: 0
-          description: Applies when cancelling at least this many minutes before the start.
-        percent:
-          type: integer
-          minimum: 0
-          maximum: 100
-
-    PaymentPolicy:
+    AvailabilityConfig:
       type: object
       description: >
-        `upfront`: the booking waits in awaiting_payment, holding the slot for
-        `holdMinutes`, until paid (gateway webhook or desk). `none`: free.
-      required: [mode]
+        The resource type's scheduling grain — how search slices up free
+        time into bookable slots, and the gap required between bookings
+        (docs/domain/booking.md's pipeline step 2, "Check availability"). A
+        phone booth might use 15-minute slots with no gap, a sports court
+        60-minute ones with a 15-minute turnaround — the same core,
+        configured differently per resource type. One-off closures and extra
+        openings are `AvailabilityException`s, not part of this config — see
+        `/availability-exceptions`.
+      required: [slotMinutes]
       properties:
-        mode:
-          type: string
-          enum: [none, upfront]
-        amountMinor:
-          type: integer
-          minimum: 0
-          description: Price in the tenant currency's minor unit (VND has none).
-        per:
-          type: string
-          enum: [booking, hour]
-        holdMinutes:
-          type: integer
-          minimum: 1
-        refundRules:
-          type: array
-          description: Largest minutesBefore first; the first rule met applies. Empty means 100%.
-          items:
-            $ref: "#/components/schemas/RefundRule"
-
-    ResourceType:
-      type: object
-      required: [id, key, label, version, fields, flowConfig, createdAt, updatedAt]
-      properties:
-        id:
-          $ref: "#/components/schemas/Uuid"
-        key:
-          type: string
-          pattern: "^[a-z][a-z0-9_]*$"
-        label:
-          type: string
-        version:
-          type: integer
-          description: Config version this resource type is on.
         slotMinutes:
           type: integer
-          nullable: true
-          description: Slot length used by availability and booking alignment.
-        bookingMode:
-          type: string
-          enum: [exclusive, capacity, access_pass]
-        fields:
-          type: array
-          items:
-            $ref: "#/components/schemas/FieldDefinition"
-        flowConfig:
-          $ref: "#/components/schemas/FlowConfig"
-        createdAt:
-          type: string
-          format: date-time
-        updatedAt:
-          type: string
-          format: date-time
-
-    CreateResourceTypeRequest:
-      type: object
-      required: [key, label, flowConfig]
-      properties:
-        key:
-          type: string
-          pattern: "^[a-z][a-z0-9_]*$"
-        label:
-          type: string
-        slotMinutes:
+          description: Length of one bookable slot, in minutes.
+        bufferMinutes:
           type: integer
-          default: 30
-          description: Must divide a day (5, 10, 15, 20, 30, 60, 120...).
-        fields:
-          type: array
-          items:
-            $ref: "#/components/schemas/FieldDefinition"
-          default: []
-        flowConfig:
-          $ref: "#/components/schemas/FlowConfig"
+          description: Minimum gap required between two bookings of the same resource. Defaults to 0 (back-to-back allowed).
+          default: 0
 
-    UpdateResourceTypeRequest:
-      type: object
-      required: [baseVersion, flowConfig]
-      properties:
-        baseVersion:
-          type: integer
-          description: The resource type's `version` this edit was based on. Stale → `STALE_VERSION`.
-        label:
-          type: string
-        slotMinutes:
-          type: integer
-        flowConfig:
-          $ref: "#/components/schemas/FlowConfig"
-          description: An edit that changes no policy key publishes no new version.
-
-    ResourceTypeList:
-      type: object
-      required: [data, nextCursor]
-      properties:
-        data:
-          type: array
-          items:
-            $ref: "#/components/schemas/ResourceType"
-        nextCursor:
-          type: string
-          nullable: true
-
-    Resource:
-      type: object
-      required: [id, resourceTypeId, siteId, label, customFieldValues, createdAt, updatedAt]
-      properties:
-        id:
-          $ref: "#/components/schemas/Uuid"
-        resourceTypeId:
-          $ref: "#/components/schemas/Uuid"
-        siteId:
-          $ref: "#/components/schemas/Uuid"
-        label:
-          type: string
-        code:
-          type: string
-          description: Readable code, unique per site, derived from the label.
-        status:
-          $ref: "#/components/schemas/ResourceStatus"
-        capacity:
-          type: integer
-          minimum: 1
-        customFieldValues:
-          type: object
-          description: Keyed by the resource type's field keys.
-          additionalProperties: true
-        createdAt:
-          type: string
-          format: date-time
-        updatedAt:
-          type: string
-          format: date-time
-
-    CreateResourceRequest:
-      type: object
-      required: [resourceTypeId, siteId, label]
-      properties:
-        resourceTypeId:
-          $ref: "#/components/schemas/Uuid"
-        siteId:
-          $ref: "#/components/schemas/Uuid"
-        label:
-          type: string
-        capacity:
-          type: integer
-          minimum: 1
-          default: 1
-        customFieldValues:
-          type: object
-          additionalProperties: true
-          default: {}
-
-    ResourceList:
-      type: object
-      required: [data, nextCursor]
-      properties:
-        data:
-          type: array
-          items:
-            $ref: "#/components/schemas/Resource"
-        nextCursor:
-          type: string
-          nullable: true
-
-    AvailabilitySlot:
-      type: object
-      required: [start, end, resourceIds]
-      properties:
-        start:
-          type: string
-          format: date-time
-        end:
-          type: string
-          format: date-time
-        resourceIds:
-          type: array
-          description: Resources of the searched type still free for this whole slot.
-          items:
-            $ref: "#/components/schemas/Uuid"
-
-    AvailabilityResponse:
-      type: object
-      required: [siteId, resourceTypeId, date, slotMinutes, slots]
-      properties:
-        siteId:
-          $ref: "#/components/schemas/Uuid"
-        resourceTypeId:
-          $ref: "#/components/schemas/Uuid"
-        date:
-          type: string
-          format: date
-        slotMinutes:
-          type: integer
-          description: Size of each slot, from the resource type's configuration.
-        slots:
-          type: array
-          items:
-            $ref: "#/components/schemas/AvailabilitySlot"
-
-    BookingStatus:
+    AvailabilityExceptionKind:
       type: string
       enum:
-        - awaiting_payment
-        - pending_approval
-        - confirmed
-        - checked_in
-        - completed
-        - expired
-        - rejected
-        - cancelled
-        - no_show
-
-    Actor:
-      type: object
-      description: Who or what triggered a history entry.
-      required: [type]
-      properties:
-        type:
-          type: string
-          enum: [user, system]
-        id:
-          $ref: "#/components/schemas/Uuid"
-
-    BookingHistoryEntry:
-      type: object
-      required: [toStatus, occurredAt, actor]
-      properties:
-        fromStatus:
-          allOf:
-            - $ref: "#/components/schemas/BookingStatus"
-          description: Absent for the first entry, written when the booking was submitted.
-        toStatus:
-          $ref: "#/components/schemas/BookingStatus"
-        occurredAt:
-          type: string
-          format: date-time
-        actor:
-          $ref: "#/components/schemas/Actor"
-
-    AppliedConfig:
-      type: object
-      description: The resource type's policies at the moment this booking was made. Changing settings later never changes this.
-      required: [flowConfigVersion, ruleSetVersion, confirmation, checkIn, cancellation]
-      properties:
-        flowConfigVersion:
-          type: integer
-        ruleSetVersion:
-          type: integer
-        confirmation:
-          $ref: "#/components/schemas/BookingConfirmation"
-        checkIn:
-          $ref: "#/components/schemas/CheckInPolicy"
-        cancellation:
-          $ref: "#/components/schemas/CancellationPolicy"
-
-    Booking:
-      type: object
-      required:
-        - id
-        - resourceId
-        - resourceTypeId
-        - siteId
-        - memberId
-        - start
-        - end
-        - status
-        - customFieldValues
-        - appliedConfig
-        - history
-        - createdAt
-        - updatedAt
-      properties:
-        id:
-          $ref: "#/components/schemas/Uuid"
-        resourceId:
-          $ref: "#/components/schemas/Uuid"
-        resourceTypeId:
-          $ref: "#/components/schemas/Uuid"
-        siteId:
-          $ref: "#/components/schemas/Uuid"
-        memberId:
-          $ref: "#/components/schemas/Uuid"
-        start:
-          type: string
-          format: date-time
-        end:
-          type: string
-          format: date-time
-        status:
-          $ref: "#/components/schemas/BookingStatus"
-        customFieldValues:
-          type: object
-          additionalProperties: true
-        appliedConfig:
-          $ref: "#/components/schemas/AppliedConfig"
-        history:
-          type: array
-          items:
-            $ref: "#/components/schemas/BookingHistoryEntry"
-        publicCode:
-          type: string
-          description: Short code printed on the ticket, e.g. BK-7F3K2Q.
-        channel:
-          type: string
-          enum: [web, operator, api]
-        payment:
-          allOf:
-            - $ref: "#/components/schemas/PaymentSummary"
-          nullable: true
-          description: Null only for bookings made before payments were recorded.
-        createdAt:
-          type: string
-          format: date-time
-        updatedAt:
-          type: string
-          format: date-time
-
-    CreateBookingRequest:
-      type: object
-      required: [resourceId, start, end]
-      properties:
-        resourceId:
-          $ref: "#/components/schemas/Uuid"
-        memberId:
-          allOf:
-            - $ref: "#/components/schemas/Uuid"
-          description: Defaults to the authenticated user; set to book on behalf of another member.
-        start:
-          type: string
-          format: date-time
-        end:
-          type: string
-          format: date-time
-        customFieldValues:
-          type: object
-          additionalProperties: true
-          default: {}
-
-    RejectBookingRequest:
-      type: object
-      required: [reason]
-      properties:
-        reason:
-          type: string
-          minLength: 1
-          description: Shown to the member.
-
-    BookingList:
-      type: object
-      required: [data, nextCursor]
-      properties:
-        data:
-          type: array
-          items:
-            $ref: "#/components/schemas/Booking"
-        nextCursor:
-          type: string
-          nullable: true
-
-    ResourceStatus:
-      type: string
-      enum: [active, inactive, maintenance, archived]
-
-    UpdateResourceRequest:
-      type: object
-      description: Fields left out are not touched. customFieldValues replaces all values and is checked against the type's latest form.
-      properties:
-        label:
-          type: string
-        customFieldValues:
-          type: object
-          additionalProperties: true
-
-    ResourceMoveRequest:
-      type: object
-      properties:
-        reason:
-          type: string
-          maxLength: 500
-
-    BookingSummary:
-      type: object
-      required: [id, publicCode, resourceId, memberId, start, end, status]
-      properties:
-        id:
-          $ref: "#/components/schemas/Uuid"
-        publicCode:
-          type: string
-        resourceId:
-          $ref: "#/components/schemas/Uuid"
-        memberId:
-          $ref: "#/components/schemas/Uuid"
-        start:
-          type: string
-          format: date-time
-        end:
-          type: string
-          format: date-time
-        status:
-          $ref: "#/components/schemas/BookingStatus"
-
-    ResourceStatusChange:
-      type: object
-      required: [resource, affectedBookings]
-      properties:
-        resource:
-          $ref: "#/components/schemas/Resource"
-        affectedBookings:
-          type: array
-          items:
-            $ref: "#/components/schemas/BookingSummary"
-
-    AddFieldsRequest:
-      type: object
-      required: [fields]
-      properties:
-        fields:
-          type: array
-          minItems: 1
-          items:
-            $ref: "#/components/schemas/FieldDefinition"
-
-    PolicyVersion:
-      type: object
-      required: [version, status, flowConfig]
-      properties:
-        version:
-          type: integer
-        status:
-          type: string
-          enum: [draft, published, superseded]
-        basedOnVersion:
-          type: integer
-          nullable: true
-        flowConfig:
-          $ref: "#/components/schemas/FlowConfig"
-        publishedBy:
-          allOf:
-            - $ref: "#/components/schemas/Uuid"
-          nullable: true
-        publishedAt:
-          type: string
-          format: date-time
-          nullable: true
-
-    PolicyVersionList:
-      type: object
-      required: [data]
-      properties:
-        data:
-          type: array
-          items:
-            $ref: "#/components/schemas/PolicyVersion"
-
-    RestoreVersionRequest:
-      type: object
-      required: [baseVersion]
-      properties:
-        baseVersion:
-          type: integer
-          description: The current version you saw. Stale → `STALE_VERSION`.
-
-    Site:
-      type: object
-      required: [id, code, name, timezone, currentOffset, address, status, createdAt, updatedAt]
-      properties:
-        id:
-          $ref: "#/components/schemas/Uuid"
-        code:
-          type: string
-        name:
-          type: string
-        timezone:
-          type: string
-          description: IANA name. Every local time of the site uses it.
-          example: Asia/Ho_Chi_Minh
-        currentOffset:
-          type: string
-          pattern: '^[+-]\d{2}:\d{2}$'
-          example: "+07:00"
-          description: >
-            The zone's UTC offset right now, computed from `timezone`. For display only:
-            it changes across daylight saving, so never schedule from it.
-        address:
-          type: object
-          additionalProperties: true
-        status:
-          type: string
-          enum: [active, inactive, archived]
-        createdAt:
-          type: string
-          format: date-time
-        updatedAt:
-          type: string
-          format: date-time
-
-    SiteList:
-      type: object
-      required: [data, nextCursor]
-      properties:
-        data:
-          type: array
-          items:
-            $ref: "#/components/schemas/Site"
-        nextCursor:
-          type: string
-          nullable: true
-
-    CreateSiteRequest:
-      type: object
-      required: [name, timezone]
-      properties:
-        code:
-          type: string
-          pattern: "^[a-z0-9][a-z0-9-]{0,39}$"
-          description: Derived from the name when left out.
-        name:
-          type: string
-        timezone:
-          type: string
-        address:
-          type: object
-          additionalProperties: true
-
-    UpdateSiteRequest:
-      type: object
-      properties:
-        name:
-          type: string
-        address:
-          type: object
-          additionalProperties: true
-
-    OpeningHoursRange:
-      type: object
-      required: [weekday, opens, closes]
-      properties:
-        weekday:
-          type: integer
-          minimum: 0
-          maximum: 6
-          description: 0 = Monday ... 6 = Sunday.
-        opens:
-          type: string
-          pattern: "^[0-2][0-9]:[0-5][0-9]$"
-          description: Local time of the site, HH:MM.
-        closes:
-          type: string
-          pattern: "^[0-2][0-9]:[0-5][0-9]$"
-
-    SetOpeningHoursRequest:
-      type: object
-      required: [weekly]
-      properties:
-        weekly:
-          type: array
-          description: A weekday with no range is closed.
-          items:
-            $ref: "#/components/schemas/OpeningHoursRange"
-
-    OpeningHours:
-      type: object
-      required: [weekly, inherited, timezone]
-      description: >
-        Weekly opening hours of a site or a resource, in the site's local time.
-        `siteId` is always set; `resourceId` only for a resource's hours.
-      properties:
-        siteId:
-          $ref: "#/components/schemas/Uuid"
-        resourceId:
-          $ref: "#/components/schemas/Uuid"
-        timezone:
-          type: string
-        inherited:
-          type: boolean
-          description: True only when resource hours currently come from the resource's site.
-        weekly:
-          type: array
-          items:
-            $ref: "#/components/schemas/OpeningHoursRange"
+        - block
+        - open
+      description: '`block`: closes the time range (a holiday, planned maintenance). `open`: makes the time range bookable even if it falls outside the site''s normal hours (an extra opening).'
 
     AvailabilityException:
       type: object
-      required: [id, kind, start, end, createdAt]
+      description: |
+        A one-off block or extra opening over a clock-time range, scoped to a site (every resource there), a resource type within one site, or a single resource. A resource type is never scoped across every site, because one absolute timestamp range cannot express the same local wall-clock period in multiple site timezones. Replaces the old resource-type-level `blackoutDates` with clock-time precision, reversible records, and affected-booking reporting.
+      required:
+        - id
+        - kind
+        - start
+        - end
+        - createdAt
       properties:
         id:
           $ref: "#/components/schemas/Uuid"
         siteId:
           allOf:
             - $ref: "#/components/schemas/Uuid"
+          description: Set for a site-wide or site-plus-resource-type exception.
           nullable: true
+        resourceTypeId:
+          allOf:
+            - $ref: "#/components/schemas/Uuid"
+          description: Set together with `siteId` to target every resource of this type at that site. Never set by itself.
         resourceId:
           allOf:
             - $ref: "#/components/schemas/Uuid"
+          description: Set by itself for a single-resource exception.
           nullable: true
         kind:
           $ref: "#/components/schemas/AvailabilityExceptionKind"
@@ -3101,21 +3442,47 @@ components:
           format: date-time
         reasonCode:
           type: string
+          description: A short machine-readable reason, e.g. "public_holiday", "maintenance". Free-form; no fixed catalogue yet.
           nullable: true
         note:
           type: string
-          nullable: true
-        createdBy:
-          allOf:
-            - $ref: "#/components/schemas/Uuid"
+          description: Free-text detail shown to an admin, e.g. "HVAC replacement".
           nullable: true
         createdAt:
           type: string
           format: date-time
+        createdBy:
+          allOf:
+            - $ref: "#/components/schemas/Uuid"
+          nullable: true
 
-    AvailabilityExceptionKind:
-      type: string
-      enum: [block, open]
+    CreateAvailabilityExceptionRequest:
+      type: object
+      required:
+        - kind
+        - start
+        - end
+      description: |
+        Valid scopes are `siteId` by itself, `siteId` plus `resourceTypeId`, or `resourceId` by itself. `resourceTypeId` is never valid without `siteId`, and `resourceId` cannot be combined with either field.
+      properties:
+        siteId:
+          $ref: "#/components/schemas/Uuid"
+        resourceTypeId:
+          $ref: "#/components/schemas/Uuid"
+        resourceId:
+          $ref: "#/components/schemas/Uuid"
+        kind:
+          $ref: "#/components/schemas/AvailabilityExceptionKind"
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+        reasonCode:
+          type: string
+        note:
+          type: string
 
     AvailabilityExceptionList:
       type: object
@@ -3129,39 +3496,19 @@ components:
           type: string
           nullable: true
 
-    CreateAvailabilityExceptionRequest:
-      type: object
-      required: [kind, start, end]
-      description: Exactly one of siteId and resourceId.
-      properties:
-        siteId:
-          $ref: "#/components/schemas/Uuid"
-        resourceId:
-          $ref: "#/components/schemas/Uuid"
-        kind:
-          $ref: "#/components/schemas/AvailabilityExceptionKind"
-        start:
-          type: string
-          format: date-time
-        end:
-          type: string
-          format: date-time
-        reasonCode:
-          type: string
-          enum: [holiday, maintenance, private_event, other]
-        note:
-          type: string
-
     CreateAvailabilityExceptionResponse:
       type: object
-      required: [exception, affectedBookings]
+      required:
+        - exception
+        - affectedBookings
       properties:
         exception:
           $ref: "#/components/schemas/AvailabilityException"
         affectedBookings:
           type: array
+          description: Bookings a `block` exception overlaps, so an admin can decide what to do with each rather than having them silently cancelled. Always empty for `open`.
           items:
-            $ref: "#/components/schemas/BookingSummary"
+            $ref: "#/components/schemas/Booking"
 
     BookingPreview:
       type: object
@@ -3428,9 +3775,770 @@ components:
           minimum: 0
       additionalProperties: false
 
-    Rule:
+    ResourceType:
+      type: object
+      required:
+        - id
+        - key
+        - label
+        - version
+        - fields
+        - flowConfig
+        - availabilityConfig
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        key:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+        label:
+          type: string
+        version:
+          type: integer
+          description: Config version this resource type is on.
+        fields:
+          type: array
+          items:
+            $ref: "#/components/schemas/FieldDefinition"
+        flowConfig:
+          $ref: "#/components/schemas/FlowConfig"
+        availabilityConfig:
+          $ref: "#/components/schemas/AvailabilityConfig"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        slotMinutes:
+          type: integer
+          nullable: true
+          description: Slot length used by availability and booking alignment.
+        bookingMode:
+          type: string
+          enum:
+            - exclusive
+            - capacity
+            - access_pass
+
+    CreateResourceTypeRequest:
+      type: object
+      required:
+        - key
+        - label
+        - flowConfig
+        - availabilityConfig
+      properties:
+        key:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+        label:
+          type: string
+        fields:
+          type: array
+          items:
+            $ref: "#/components/schemas/FieldDefinition"
+          default: []
+        flowConfig:
+          $ref: "#/components/schemas/FlowConfig"
+        availabilityConfig:
+          $ref: "#/components/schemas/AvailabilityConfig"
+        slotMinutes:
+          type: integer
+          default: 30
+          description: Must divide a day (5, 10, 15, 20, 30, 60, 120...).
+
+    UpdateResourceTypeRequest:
+      type: object
+      required:
+        - baseVersion
+        - flowConfig
+        - availabilityConfig
+      properties:
+        baseVersion:
+          type: integer
+          description: The resource type's `version` this edit was based on. Stale → `STALE_VERSION`.
+        flowConfig:
+          $ref: "#/components/schemas/FlowConfig"
+        availabilityConfig:
+          $ref: "#/components/schemas/AvailabilityConfig"
+        label:
+          type: string
+        slotMinutes:
+          type: integer
+
+    ResourceTypeList:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ResourceType"
+        nextCursor:
+          type: string
+          nullable: true
+
+    Site:
+      type: object
+      required:
+        - id
+        - code
+        - name
+        - timezone
+        - currentOffset
+        - address
+        - status
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        code:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9_-]{0,39}$
+          example: hn
+        name:
+          type: string
+          minLength: 1
+          example: Chi nhánh Hà Nội
+        timezone:
+          type: string
+          description: |
+            This site's IANA timezone (e.g. "Asia/Ho_Chi_Minh"). Every booking/availability timestamp for the site's resources is written in local wall-clock time with this zone's offset — see docs/api.md's Time row. Console and member both read this value instead of assuming a fixed offset, so daylight saving and midnight both resolve the same way regardless of where either app is deployed or used from.
+          example: Asia/Ho_Chi_Minh
+        currentOffset:
+          type: string
+          description: |
+            The zone's UTC offset right now (e.g. "+07:00"), computed from `timezone`. Convenient for display; never store or key scheduling logic off this value, since it changes across daylight saving boundaries.
+          pattern: ^[+-]\d{2}:\d{2}$
+          example: +07:00
+        address:
+          $ref: "#/components/schemas/SiteAddress"
+        status:
+          $ref: "#/components/schemas/SiteStatus"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    SiteStatus:
+      type: string
+      enum:
+        - active
+        - closed
+        - inactive
+        - archived
+      description: Closed sites retain their resources and history but cannot accept new bookings. `inactive` and `archived` are set by the backend.
+
+    SiteAddress:
+      type: object
+      description: Structured postal address. Fields are optional so deployments can use the parts available in their country.
+      properties:
+        line1:
+          type: string
+        line2:
+          type: string
+        city:
+          type: string
+        region:
+          type: string
+        postalCode:
+          type: string
+        countryCode:
+          type: string
+          description: ISO 3166-1 alpha-2 country code.
+          pattern: "^[A-Z]{2}$"
+      additionalProperties: false
+
+    CreateSiteRequest:
+      type: object
+      required:
+        - code
+        - name
+        - timezone
+        - address
+      properties:
+        code:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9_-]{0,39}$
+          description: Derived from the name when left out.
+        name:
+          type: string
+          minLength: 1
+        timezone:
+          type: string
+          minLength: 1
+        address:
+          $ref: "#/components/schemas/SiteAddress"
+
+    UpdateSiteRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+        address:
+          $ref: "#/components/schemas/SiteAddress"
+
+    SiteList:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Site"
+        nextCursor:
+          type: string
+          nullable: true
+
+    OpeningHoursRange:
+      type: object
+      required:
+        - weekday
+        - opens
+        - closes
+      properties:
+        weekday:
+          type: integer
+          minimum: 0
+          maximum: 6
+          description: Weekday using ISO order, where Monday is 0 and Sunday is 6.
+        opens:
+          type: string
+          pattern: ^([01]\d|2[0-3]):[0-5]\d$
+          example: 07:00
+          description: Local time of the site, HH:MM.
+        closes:
+          type: string
+          pattern: ^([01]\d|2[0-3]):[0-5]\d$
+          example: '21:00'
+
+    OpeningHours:
+      type: object
+      required:
+        - weekly
+        - inherited
+      properties:
+        weekly:
+          type: array
+          items:
+            $ref: "#/components/schemas/OpeningHoursRange"
+        inherited:
+          type: boolean
+          description: True only when resource hours currently come from the resource's site.
+        siteId:
+          $ref: "#/components/schemas/Uuid"
+        resourceId:
+          $ref: "#/components/schemas/Uuid"
+        timezone:
+          type: string
+      description: |
+        Weekly opening hours of a site or a resource, in the site's local time. `siteId` is always set; `resourceId` only for a resource's hours.
+
+    SetOpeningHoursRequest:
+      type: object
+      required:
+        - weekly
+      properties:
+        weekly:
+          type: array
+          items:
+            $ref: "#/components/schemas/OpeningHoursRange"
+          description: A weekday with no range is closed.
+
+    Resource:
+      type: object
+      required:
+        - id
+        - resourceTypeId
+        - siteId
+        - label
+        - status
+        - customFieldValues
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        resourceTypeId:
+          $ref: "#/components/schemas/Uuid"
+        siteId:
+          $ref: "#/components/schemas/Uuid"
+        label:
+          type: string
+        status:
+          $ref: "#/components/schemas/ResourceStatus"
+        customFieldValues:
+          type: object
+          description: Keyed by the resource type's field keys.
+          additionalProperties: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        code:
+          type: string
+          description: Readable code, unique per site, derived from the label.
+        capacity:
+          type: integer
+          minimum: 1
+
+    ResourceStatus:
+      type: string
+      enum:
+        - active
+        - maintenance
+        - inactive
+        - archived
+      description: |
+        active ⇄ maintenance and active ⇄ inactive are the only moves (see the /resources/{resourceId}/activate, /deactivate and /maintenance actions). A resource outside active disappears from availability and booking it returns `422 BOOKING_DENIED`.
+
+    UpdateResourceRequest:
+      type: object
+      description: Partial update; only label and customFieldValues are editable here. Status changes go through the action endpoints.
+      properties:
+        label:
+          type: string
+        customFieldValues:
+          type: object
+          additionalProperties: true
+
+    ResourceMoveRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+
+    BookingSummary:
+      type: object
+      required: [id, publicCode, resourceId, memberId, start, end, status]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        publicCode:
+          type: string
+        resourceId:
+          $ref: "#/components/schemas/Uuid"
+        memberId:
+          $ref: "#/components/schemas/Uuid"
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+        status:
+          $ref: "#/components/schemas/BookingStatus"
+
+    ResourceStatusChange:
+      type: object
+      required: [resource, affectedBookings]
+      properties:
+        resource:
+          $ref: "#/components/schemas/Resource"
+        affectedBookings:
+          type: array
+          items:
+            $ref: "#/components/schemas/BookingSummary"
+
+    AddFieldsRequest:
+      type: object
+      required: [fields]
+      properties:
+        fields:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/FieldDefinition"
+
+    PolicyVersion:
+      type: object
+      required: [version, status, flowConfig]
+      properties:
+        version:
+          type: integer
+        status:
+          type: string
+          enum: [draft, published, superseded]
+        basedOnVersion:
+          type: integer
+          nullable: true
+        flowConfig:
+          $ref: "#/components/schemas/FlowConfig"
+        publishedBy:
+          allOf:
+            - $ref: "#/components/schemas/Uuid"
+          nullable: true
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    PolicyVersionList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/PolicyVersion"
+
+    RestoreVersionRequest:
+      type: object
+      required: [baseVersion]
+      properties:
+        baseVersion:
+          type: integer
+          description: The current version you saw. Stale → `STALE_VERSION`.
+
+    SetResourceMaintenanceRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+
+    CreateResourceRequest:
+      type: object
+      required: [resourceTypeId, siteId, label]
+      properties:
+        resourceTypeId:
+          $ref: "#/components/schemas/Uuid"
+        siteId:
+          $ref: "#/components/schemas/Uuid"
+        label:
+          type: string
+        capacity:
+          type: integer
+          minimum: 1
+          default: 1
+        customFieldValues:
+          type: object
+          additionalProperties: true
+          default: {}
+
+    ResourceList:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Resource"
+        nextCursor:
+          type: string
+          nullable: true
+
+    AvailabilitySlot:
+      type: object
+      required: [start, end, resourceIds]
+      properties:
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+        resourceIds:
+          type: array
+          description: Resources of the searched type still free for this whole slot.
+          items:
+            $ref: "#/components/schemas/Uuid"
+
+    AvailabilityResponse:
+      type: object
+      required: [siteId, resourceTypeId, date, slotMinutes, slots]
+      properties:
+        siteId:
+          $ref: "#/components/schemas/Uuid"
+        resourceTypeId:
+          $ref: "#/components/schemas/Uuid"
+        date:
+          type: string
+          format: date
+        slotMinutes:
+          type: integer
+          description: Size of each slot, from the resource type's configuration.
+        closedReason:
+          type: string
+          description: >
+            Set when `date` is covered by a `block` availability exception
+            for this site or resource type's resources — every slot will
+            show zero free `resourceIds`, and this is the exception's `note`
+            (falling back to its `reasonCode`) so the UI can explain why
+            instead of just showing nothing bookable.
+        slots:
+          type: array
+          items:
+            $ref: "#/components/schemas/AvailabilitySlot"
+
+    BookingStatus:
+      type: string
+      enum:
+        - awaiting_payment
+        - pending_approval
+        - confirmed
+        - checked_in
+        - completed
+        - expired
+        - rejected
+        - cancelled
+        - no_show
+
+    Actor:
+      type: object
+      description: Who or what triggered a history entry.
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [user, system]
+        id:
+          $ref: "#/components/schemas/Uuid"
+
+    BookingHistoryEntry:
+      type: object
+      required: [toStatus, occurredAt, actor]
+      properties:
+        fromStatus:
+          allOf:
+            - $ref: "#/components/schemas/BookingStatus"
+          description: Absent for the first entry, written when the booking was submitted.
+        toStatus:
+          $ref: "#/components/schemas/BookingStatus"
+        occurredAt:
+          type: string
+          format: date-time
+        actor:
+          $ref: "#/components/schemas/Actor"
+        reason:
+          type: string
+          description: Shown to the member — set on moves that carry one, e.g. a rejection.
+
+    AppliedConfig:
+      type: object
+      description: The resource type's policies at the moment this booking was made. Changing settings later never changes this.
+      required: [flowConfigVersion, ruleSetVersion, confirmation, checkIn, cancellation]
+      properties:
+        flowConfigVersion:
+          type: integer
+        ruleSetVersion:
+          type: integer
+        confirmation:
+          $ref: "#/components/schemas/BookingConfirmation"
+        checkIn:
+          $ref: "#/components/schemas/CheckInPolicy"
+        cancellation:
+          $ref: "#/components/schemas/CancellationPolicy"
+        payment:
+          $ref: "#/components/schemas/PaymentPolicy"
+
+    Booking:
+      type: object
+      required:
+        - id
+        - resourceId
+        - resourceTypeId
+        - siteId
+        - memberId
+        - start
+        - end
+        - status
+        - customFieldValues
+        - appliedConfig
+        - history
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        resourceId:
+          $ref: "#/components/schemas/Uuid"
+        resourceTypeId:
+          $ref: "#/components/schemas/Uuid"
+        siteId:
+          $ref: "#/components/schemas/Uuid"
+        memberId:
+          $ref: "#/components/schemas/Uuid"
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+        status:
+          $ref: "#/components/schemas/BookingStatus"
+        paymentId:
+          allOf:
+            - $ref: "#/components/schemas/Uuid"
+          description: Set once a payment exists for this booking (the resource type's `flowConfig.payment.mode` is not `none`). Fetch via `GET /payments/{paymentId}`.
+        customFieldValues:
+          type: object
+          additionalProperties: true
+        appliedConfig:
+          $ref: "#/components/schemas/AppliedConfig"
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/BookingHistoryEntry"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        publicCode:
+          type: string
+          description: Short code printed on the ticket, e.g. BK-7F3K2Q.
+        channel:
+          type: string
+          enum:
+            - web
+            - operator
+            - api
+        payment:
+          allOf:
+            - $ref: "#/components/schemas/PaymentSummary"
+          nullable: true
+          description: Null only for bookings made before payments were recorded.
+
+    CreateBookingRequest:
+      type: object
+      required: [resourceId, start, end]
+      properties:
+        resourceId:
+          $ref: "#/components/schemas/Uuid"
+        memberId:
+          allOf:
+            - $ref: "#/components/schemas/Uuid"
+          description: Defaults to the authenticated user; set to book on behalf of another member.
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+        customFieldValues:
+          type: object
+          additionalProperties: true
+          default: {}
+
+    RejectBookingRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          description: Shown to the member.
+
+    BookingList:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Booking"
+        nextCursor:
+          type: string
+          nullable: true
+
+    RuleConsequence:
+      type: string
+      enum: [deny, require_approval, require_payment]
+      description: >
+        What happens when a rule's condition matches — `deny` blocks the
+        booking outright, `require_approval` lets it through but routes it to
+        `pending_approval` instead of auto-confirming, and `require_payment`
+        conditionally turns on the resource type's configured payment without
+        changing its price. An enabled payment rule is rejected at publish
+        time when its scope includes a resource type without `amountMinor`.
+        Replaces the old
+        three-value `stage` (`eligibility`/`limits`/`approval`):
+        `eligibility` and `limits` were never functionally different, so this
+        names the one real choice directly.
+
+    RuleScope:
       type: object
       description: >
+        Where a rule applies. Empty matches the whole tenant. Set exactly one
+        of siteId, resourceTypeId or resourceId for a narrower scope — the
+        pipeline evaluates every scope above the booking's, most general
+        first, and ties go to the more specific one (docs/domain/rules.md).
+      properties:
+        siteId:
+          allOf:
+            - $ref: "#/components/schemas/Uuid"
+        resourceTypeId:
+          allOf:
+            - $ref: "#/components/schemas/Uuid"
+        resourceId:
+          allOf:
+            - $ref: "#/components/schemas/Uuid"
+
+    Rule:
+      type: object
+      description: |
+        Scope + consequence + condition + priority (docs/domain/rules.md). `when` is JSONLogic over the fixed evaluation context (booking, resource, user, user.roles, time, usage); absent means "always". `user.roles` holds the member's role codes at the site, not a separate grouping concept — see docs/domain/rules.md. Example: docs/examples/rule.json.
+      required:
+        - id
+        - label
+        - scope
+        - consequence
+        - priority
+        - enabled
+        - version
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9_-]{0,62}$
+          description: Lower-case letters, digits, - and _; a UUID fits.
+        label:
+          type: string
+        scope:
+          $ref: "#/components/schemas/RuleScope"
+        consequence:
+          $ref: "#/components/schemas/RuleConsequence"
+        priority:
+          type: integer
+          description: Higher runs first within the same consequence and scope.
+          default: 0
+        when:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: JSONLogic condition. Null or absent means the rule always applies.
+        enabled:
+          type: boolean
+          default: true
+        version:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        limit:
+          $ref: "#/components/schemas/RuleLimit"
+        message:
+          type: string
+          description: Shown to the member when this rule says no. Defaults to `label`.
+
+    RuleInput:
+      type: object
+      description: The rule as the backend stores and publishes it (no per-rule version or timestamps; the version belongs to the rule set). >
         Example docs/examples/rule.json. `when` decides whether a rule applies, `priority`
         the order, `consequence` what happens. A deny rule with a `limit` denies only when
         the limit is exceeded.
@@ -3497,7 +4605,7 @@ components:
         rules:
           type: array
           items:
-            $ref: "#/components/schemas/Rule"
+            $ref: "#/components/schemas/RuleInput"
 
     RuleSetSummary:
       type: object
@@ -3541,437 +4649,107 @@ components:
           type: array
           maxItems: 200
           items:
-            $ref: "#/components/schemas/Rule"
+            $ref: "#/components/schemas/RuleInput"
 
-    PaymentStatus:
-      type: string
-      enum:
-        - pending
-        - paid
-        - failed
-        - expired
-        - refund_pending
-        - refunded
-        - partially_refunded
-        - waived
-
-    PaymentSummary:
+    CreateRuleRequest:
       type: object
-      required: [id, status, amountMinor, refundedAmountMinor, currency]
+      required: [label, scope, consequence, priority]
       properties:
-        id:
-          $ref: "#/components/schemas/Uuid"
-        status:
-          $ref: "#/components/schemas/PaymentStatus"
-        amountMinor:
-          type: integer
-        refundedAmountMinor:
-          type: integer
-        currency:
+        label:
           type: string
-        expiresAt:
-          type: string
-          format: date-time
-          nullable: true
-
-    Refund:
-      type: object
-      required: [id, paymentId, amountMinor, status, reasonCode, createdAt]
-      properties:
-        id:
-          $ref: "#/components/schemas/Uuid"
-        paymentId:
-          $ref: "#/components/schemas/Uuid"
-        amountMinor:
+        scope:
+          $ref: "#/components/schemas/RuleScope"
+        consequence:
+          $ref: "#/components/schemas/RuleConsequence"
+        priority:
           type: integer
-        status:
-          $ref: "#/components/schemas/RefundStatus"
-        reasonCode:
-          type: string
-        appliedRule:
+          default: 0
+        when:
           type: object
           nullable: true
           additionalProperties: true
-        createdAt:
-          type: string
-          format: date-time
-          description: When the refund was requested.
-        completedAt:
-          type: string
-          format: date-time
-          nullable: true
-
-    RefundStatus:
-      type: string
-      enum: [pending, succeeded, failed]
-
-    PaymentEvent:
-      type: object
-      required: [id, gateway, gatewayEventId, type, signatureVerified, outcome, receivedAt]
-      properties:
-        id:
-          $ref: "#/components/schemas/Uuid"
-        paymentId:
-          allOf:
-            - $ref: "#/components/schemas/Uuid"
-          nullable: true
-        gateway:
-          type: string
-        gatewayEventId:
-          type: string
-        type:
-          type: string
-        signatureVerified:
+        enabled:
           type: boolean
-        outcome:
-          type: string
-          enum: [applied, duplicate, ignored, needs_reconciliation]
-        receivedAt:
-          type: string
-          format: date-time
+          default: true
 
-    PaymentEventList:
+    UpdateRuleRequest:
       type: object
-      required: [data]
+      required: [baseVersion, label, priority, enabled]
       properties:
-        data:
-          type: array
-          items:
-            $ref: "#/components/schemas/PaymentEvent"
-
-    Payment:
-      allOf:
-        - $ref: "#/components/schemas/PaymentSummary"
-        - type: object
-          required: [bookingId, gateway, refunds, events, history, createdAt, updatedAt]
-          properties:
-            bookingId:
-              $ref: "#/components/schemas/Uuid"
-            gateway:
-              type: string
-            gatewayRef:
-              type: string
-              nullable: true
-              description: The payment gateway's own reference for this payment, if any.
-            method:
-              type: string
-              nullable: true
-            sessionId:
-              type: string
-              nullable: true
-            paidAt:
-              type: string
-              format: date-time
-              nullable: true
-            createdAt:
-              type: string
-              format: date-time
-            updatedAt:
-              type: string
-              format: date-time
-            refunds:
-              type: array
-              items:
-                $ref: "#/components/schemas/Refund"
-            events:
-              type: array
-              items:
-                $ref: "#/components/schemas/PaymentEvent"
-            history:
-              type: array
-              items:
-                type: object
-                required: [toStatus, action, actorKind, occurredAt]
-                properties:
-                  fromStatus:
-                    type: string
-                    nullable: true
-                  toStatus:
-                    type: string
-                  action:
-                    type: string
-                  actorKind:
-                    type: string
-                    enum: [user, system, gateway, api_client]
-                  occurredAt:
-                    type: string
-                    format: date-time
-
-    MarkPaymentPaidRequest:
-      type: object
-      required: [method]
-      properties:
-        method:
-          type: string
-          enum: [cash, card, bank_transfer, other]
-        note:
-          type: string
-
-    PaymentWebhookRequest:
-      type: object
-      required: [eventId, type]
-      description: The mock gateway's message. A real gateway gets its own adapter.
-      properties:
-        eventId:
-          type: string
-        type:
-          type: string
-          enum: [payment.succeeded, payment.failed, refund.succeeded, refund.failed]
-        sessionId:
-          type: string
-          description: Payment.sessionId, for payment.* messages.
-        refundId:
-          $ref: "#/components/schemas/Uuid"
-        amountMinor:
+        baseVersion:
           type: integer
-        paymentRef:
+          description: The rule's `version` this edit was based on. Stale → `STALE_VERSION`.
+        label:
           type: string
-        reason:
-          type: string
-
-    WebhookAck:
-      type: object
-      required: [received, outcome]
-      properties:
-        received:
+        priority:
+          type: integer
+        when:
+          type: object
+          nullable: true
+          additionalProperties: true
+        enabled:
           type: boolean
-        outcome:
-          type: string
-          enum: [applied, duplicate, ignored, needs_reconciliation]
 
-    Event:
-      type: object
-      description: docs/examples/event.json plus delivery state.
-      required: [id, name, version, tenantId, subject, actor, occurredAt, changes, configVersions, delivery]
-      properties:
-        id:
-          $ref: "#/components/schemas/Uuid"
-        name:
-          type: string
-          example: booking.confirmed
-        version:
-          type: integer
-        tenantId:
-          $ref: "#/components/schemas/Uuid"
-        subject:
-          type: object
-          required: [type, id]
-          properties:
-            type:
-              type: string
-            id:
-              type: string
-        actor:
-          $ref: "#/components/schemas/Actor"
-        occurredAt:
-          type: string
-          format: date-time
-        changes:
-          type: object
-          additionalProperties: true
-        configVersions:
-          type: object
-          additionalProperties:
-            type: integer
-        data:
-          type: object
-          additionalProperties: true
-        delivery:
-          type: object
-          required: [publishedAt, attempts]
-          properties:
-            publishedAt:
-              type: string
-              format: date-time
-              nullable: true
-            attempts:
-              type: integer
-            lastError:
-              type: string
-              nullable: true
-
-    EventList:
+    RuleList:
       type: object
       required: [data, nextCursor]
       properties:
         data:
           type: array
           items:
-            $ref: "#/components/schemas/Event"
+            $ref: "#/components/schemas/Rule"
         nextCursor:
           type: string
           nullable: true
 
-    RegisterRequest:
+    RuleImpactRequest:
       type: object
-      required: [email, password, fullName]
+      required: [scope, consequence, from, to]
       properties:
-        email:
-          type: string
-          format: email
-        password:
-          type: string
-          minLength: 8
-          description: At least 8 characters, not all digits, not a common password.
-        fullName:
-          type: string
-
-    LoginRequest:
-      type: object
-      required: [email, password]
-      properties:
-        email:
-          type: string
-          format: email
-        password:
-          type: string
-
-    RefreshRequest:
-      type: object
-      required: [refreshToken]
-      properties:
-        refreshToken:
-          type: string
-
-    ForgotPasswordRequest:
-      type: object
-      required: [email]
-      properties:
-        email:
-          type: string
-          format: email
-
-    ResetPasswordRequest:
-      type: object
-      required: [token, password]
-      properties:
-        token:
-          type: string
-          description: The `token` query parameter of the emailed link.
-        password:
-          type: string
-          minLength: 8
-
-    ChangePasswordRequest:
-      type: object
-      required: [currentPassword, newPassword]
-      properties:
-        currentPassword:
-          type: string
-        newPassword:
-          type: string
-          minLength: 8
-
-    AcceptInvitationLinkRequest:
-      type: object
-      required: [token]
-      properties:
-        token:
-          type: string
-        password:
-          type: string
-          description: "New person: the password to set. Existing account: its current password."
-        fullName:
-          type: string
-
-    GuestTokenRequest:
-      type: object
-      required: [tenantId, name]
-      properties:
-        tenantId:
-          $ref: "#/components/schemas/Uuid"
-        name:
-          type: string
-        email:
-          type: string
-          format: email
-        phone:
-          type: string
-
-    SignedInUser:
-      type: object
-      required: [id, email, fullName]
-      properties:
-        id:
-          $ref: "#/components/schemas/Uuid"
-        email:
-          type: string
+        scope:
+          $ref: "#/components/schemas/RuleScope"
+        consequence:
+          $ref: "#/components/schemas/RuleConsequence"
+        when:
+          type: object
           nullable: true
-        fullName:
+          additionalProperties: true
+        from:
           type: string
-          nullable: true
+          format: date-time
+          description: Only bookings overlapping [from, to] (inclusive) are considered.
+        to:
+          type: string
+          format: date-time
 
-    TokenPair:
+    RuleImpactResult:
       type: object
-      required: [accessToken, tokenType, expiresIn, user]
+      required: [bookingsInRange, affectedCount, decision]
       properties:
-        accessToken:
-          type: string
-          description: "JWT for `Authorization: Bearer`. Short-lived."
-        refreshToken:
-          type: string
-          description: Single use; exchange it at /auth/refresh. Absent for guests.
-        tokenType:
-          type: string
-          enum: [Bearer]
-        expiresIn:
+        bookingsInRange:
           type: integer
-          description: Seconds until the access token expires.
-        user:
-          $ref: "#/components/schemas/SignedInUser"
-
-    InvitationAccepted:
-      allOf:
-        - $ref: "#/components/schemas/TokenPair"
-        - type: object
-          required: [tenantId]
-          properties:
-            tenantId:
-              $ref: "#/components/schemas/Uuid"
-
-    GuestToken:
-      allOf:
-        - $ref: "#/components/schemas/TokenPair"
-        - type: object
-          required: [tenantId, memberId]
-          properties:
-            tenantId:
-              $ref: "#/components/schemas/Uuid"
-            memberId:
-              $ref: "#/components/schemas/Uuid"
-
-    Accepted:
-      type: object
-      required: [sent]
-      properties:
-        sent:
-          type: boolean
-
-    MyTenant:
-      type: object
-      required: [tenantId, slug, name, memberId, status]
-      properties:
-        tenantId:
-          $ref: "#/components/schemas/Uuid"
-        slug:
+          description: How many real bookings overlap the given range and fall within the rule's scope.
+        affectedCount:
+          type: integer
+          description: Of those, how many the rule's `when` condition matches.
+        decision:
           type: string
-        name:
-          type: string
-        memberId:
-          $ref: "#/components/schemas/Uuid"
-        status:
-          $ref: "#/components/schemas/MemberStatus"
-
-    MyTenantList:
-      type: object
-      required: [data]
-      properties:
-        data:
-          type: array
-          items:
-            $ref: "#/components/schemas/MyTenant"
+          enum: [deny, require_approval, require_payment]
+          description: What happens to an affected booking — the candidate rule's own consequence.
 
   examples:
+    SiteExample:
+      value:
+        id: "0193f4c2-8b4c-7d4f-9f3b-2a0c7d6e5f4b"
+        code: demo
+        name: Demo site
+        timezone: "Asia/Ho_Chi_Minh"
+        currentOffset: "+07:00"
+        address:
+          city: Ho Chi Minh City
+          countryCode: VN
+        status: active
+
     CreateResourceTypeRequestPhoneBooth:
       value:
         key: phone_booth
@@ -3989,6 +4767,8 @@ components:
             noShowAfterMinutes: 15
           cancellation:
             allowedUntilMinutesBefore: 60
+        availabilityConfig:
+          slotMinutes: 15
 
     ResourceTypePhoneBooth:
       value:
@@ -4009,8 +4789,36 @@ components:
             noShowAfterMinutes: 15
           cancellation:
             allowedUntilMinutesBefore: 60
+        availabilityConfig:
+          slotMinutes: 15
         createdAt: "2026-10-28T09:00:00+07:00"
         updatedAt: "2026-10-28T09:00:00+07:00"
+
+    ResourceTypeListExample:
+      value:
+        data:
+          - id: "0193f4c2-7a3b-7c3e-8e2a-1f9b6c5d4e3a"
+            key: phone_booth
+            label: Phone booth
+            version: 1
+            fields:
+              - key: has_phone_charger
+                label: Has phone charger
+                type: boolean
+                required: true
+            flowConfig:
+              confirmation: instant
+              checkIn:
+                required: true
+                opensMinutesBefore: 15
+                noShowAfterMinutes: 15
+              cancellation:
+                allowedUntilMinutesBefore: 60
+            availabilityConfig:
+              slotMinutes: 15
+            createdAt: "2026-10-28T09:00:00+07:00"
+            updatedAt: "2026-10-28T09:00:00+07:00"
+        nextCursor: null
 
     CreateResourceRequestPhoneBooth1:
       value:
@@ -4026,6 +4834,7 @@ components:
         resourceTypeId: "0193f4c2-7a3b-7c3e-8e2a-1f9b6c5d4e3a"
         siteId: "0193f4c2-8b4c-7d4f-9f3b-2a0c7d6e5f4b"
         label: Phone Booth 1
+        status: active
         customFieldValues:
           has_phone_charger: true
         createdAt: "2026-10-28T09:05:00+07:00"
@@ -4092,3 +4901,40 @@ components:
         reasons:
           - ruleId: guests-max-2h
             message: Guests can book at most 2 hours
+
+    CreateRuleRequestGuestsMaxTwoHours:
+      value:
+        label: Guests book at most 2 hours
+        scope:
+          resourceTypeId: "0193f4c4-2d6e-7f6b-ba5d-4c2e9f8a7b6c"
+        consequence: deny
+        priority: 10
+        when:
+          and:
+            - in:
+                - guest
+                - var: user.roles
+            - ">":
+                - var: booking.durationMinutes
+                - 120
+
+    RuleGuestsMaxTwoHours:
+      value:
+        id: "0193f4c8-7cb3-7eaf-8f91-9a7d4e3f2c1b"
+        label: Guests book at most 2 hours
+        scope:
+          resourceTypeId: "0193f4c4-2d6e-7f6b-ba5d-4c2e9f8a7b6c"
+        consequence: deny
+        priority: 10
+        when:
+          and:
+            - in:
+                - guest
+                - var: user.roles
+            - ">":
+                - var: booking.durationMinutes
+                - 120
+        enabled: true
+        version: 1
+        createdAt: "2026-12-15T07:00:00+07:00"
+        updatedAt: "2026-12-15T07:00:00+07:00"

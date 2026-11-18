@@ -11,7 +11,6 @@ REPO = Path(__file__).resolve().parent.parent
 # "Where to find things" table.
 DOCS = [
     ("docs/product.md", "Concept & business"),
-    ("docs/demo-plan.md", "Concept & business"),
     ("docs/glossary.md", "Concept & business"),
     ("docs/architecture.md", "Architecture"),
     ("docs/core-boundaries.md", "Architecture"),

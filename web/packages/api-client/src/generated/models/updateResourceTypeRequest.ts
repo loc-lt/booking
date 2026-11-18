@@ -7,9 +7,11 @@
  * OpenAPI spec version: 1
  */
 import type { FlowConfig } from "./flowConfig";
+import type { AvailabilityConfig } from "./availabilityConfig";
 
 export interface UpdateResourceTypeRequest {
   /** The resource type's `version` this edit was based on. Stale → `STALE_VERSION`. */
   baseVersion: number;
   flowConfig: FlowConfig;
+  availabilityConfig: AvailabilityConfig;
 }

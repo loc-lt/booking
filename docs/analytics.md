@@ -1,6 +1,6 @@
 # Analytics and tracking
 
-We build product and UX analytics first, to answer the boss's questions: how many people use our products, how long they stay, whether they like it, and what blocks them. Customer-facing space analytics (utilisation, occupancy, no-shows) comes later, from the same events.
+We build product and UX analytics first, to answer: how many people use our products, how long they stay, whether they like it, and what blocks them. Customer-facing space analytics (utilisation, occupancy, no-shows) comes later, from the same events.
 
 ## What we measure
 
@@ -15,7 +15,7 @@ We build product and UX analytics first, to answer the boss's questions: how man
 
 1. **Member booking:** open app → search → pick a resource → submit → confirmed.
 2. **Tenant setup:** create site → add resource type → add resources → first member booking (an activated tenant).
-3. **Rule change:** open rules → edit → preview → publish.
+3. **Rule change:** open rules → edit → check impact → publish.
 
 ## How we track
 
@@ -38,9 +38,21 @@ We build product and UX analytics first, to answer the boss's questions: how man
 | `booking.confirmed` (server) | Lifecycle confirms | path, minutesSinceSearch | Member booking |
 | `booking.denied` (server) | A rule blocks | ruleIds | What blocks them |
 | `resource_type_created` | Admin saves a type | fieldCount | Tenant setup |
-| `resource_created` | Admin adds a resource to a type | resourceTypeId | Tenant setup |
+| `resource_created` | Admin adds a resource to a type and site | resourceTypeId, siteId | Tenant setup |
+| `sites_viewed` | Admin opens site management | resultsCount | Tenant setup |
+| `site_created` | Admin creates a site | siteId, timezone | Tenant setup |
+| `site_updated` | Admin saves a site's name or address | siteId | Tenant setup |
+| `site_closed` | Admin closes a site after the booking-safety check passes | siteId | Tenant setup |
+| `site_reopened` | Admin reopens a closed site | siteId | Tenant setup |
+| `site_hours_updated` | Admin replaces a site's weekly hours | siteId, rangeCount | Tenant setup |
+| `resource_hours_updated` | Admin saves a resource-specific weekly-hours override | resourceId, rangeCount | Tenant setup |
+| `resource_hours_inheritance_restored` | Admin removes a resource hours override | resourceId | Tenant setup |
 | `resource_type_flow_config_updated` | Admin saves a type's flow config | resourceTypeId, confirmation | Tenant setup |
-| `rule_published` | Admin publishes a rule | stage, effect, previewUsed | Rule change |
+| `scope_node_selected` | Admin selects a node in the resource workspace | kind (site, type or resource), ruleCount | Tenant setup |
+| `site_context_selected` | Admin changes the active site context in a site-aware screen | siteId, screen | Tenant setup |
+| `rule_published` | Admin publishes a rule | consequence | Rule change |
+| `rule_enabled_changed` | Admin enables or disables a rule | consequence, enabled, scope | Rule change |
+| `rule_ai_draft_generated` | Admin generates a rule draft from plain language | consequence | Rule change |
 | `survey_answered` | Member answers the post-booking survey | score | Do they like it |
 | `my_bookings_viewed` | Member opens "My bookings" | resultsCount | — |
 | `booking_calendar_viewed` | Member opens the booking calendar | — | — |
@@ -48,3 +60,11 @@ We build product and UX analytics first, to answer the boss's questions: how man
 | `booking_cancelled` | Member cancels a booking | resourceTypeId | — |
 | `booking_approved` | Admin approves a pending booking | resourceTypeId | Admin approvals |
 | `booking_rejected` | Admin rejects a pending booking | resourceTypeId | Admin approvals |
+| `booking_completed` | Admin ends a checked-in booking early | resourceTypeId | — |
+| `booking_no_show` | Admin marks a confirmed booking as no-show | resourceTypeId | What blocks them |
+| `payments_reconciliation_viewed` | Admin opens payment reconciliation | resultsCount | — |
+| `payment_marked_paid` | Admin records an off-gateway payment as received | source (`booking_details` or `reconciliation`) | — |
+| `blackout_created` | Admin saves a blackout (a `block` availability exception) | scope (`site`, `site_resource_type`, or `resource`), affectedBookingsCount | — |
+| `blackout_deleted` | Admin removes a blackout | scope (`site`, `site_resource_type`, or `resource`) | — |
+| `extra_opening_created` | Admin saves an extra opening (`open` availability exception) | scope (`site`, `site_resource_type`, or `resource`), affectedBookingsCount | — |
+| `extra_opening_deleted` | Admin removes an extra opening | scope (`site`, `site_resource_type`, or `resource`) | — |

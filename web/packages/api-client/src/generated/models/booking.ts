@@ -21,6 +21,8 @@ export interface Booking {
   start: string;
   end: string;
   status: BookingStatus;
+  /** Set once a payment exists for this booking (the resource type's `flowConfig.payment.mode` is not `none`). Fetch via `GET /payments/{paymentId}`. */
+  paymentId?: Uuid;
   customFieldValues: BookingCustomFieldValues;
   appliedConfig: AppliedConfig;
   history: BookingHistoryEntry[];

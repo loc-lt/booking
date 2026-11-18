@@ -1,9 +1,15 @@
 {
-  "payment": {
-    "mode": "upfront",
-    "chargeOn": "submit",
-    "method": "authorize_then_capture",
-    "onReject": "release",
-    "onCancel": { "refund": "per_cancellation_policy" }
-  }
+  "flowConfig": {
+    "payment": {
+      "mode": "upfront",
+      "amountMinor": 50000,
+      "per": "booking",
+      "holdMinutes": 15,
+      "refundRules": [
+        { "minutesBefore": 1440, "percent": 100 },
+        { "minutesBefore": 0, "percent": 50 }
+      ]
+    }
+  },
+  "paymentStatus": "pending"
 }

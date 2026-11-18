@@ -62,18 +62,21 @@ export function ConfirmationModal({
 
 	const cancelButton = (
 		<Button
+			className='w-full'
 			disabled={isConfirming}
 			onClick={() => onOpenChange(false)}
 			ref={cancelButtonRef}
 			type='button'
 			variant='outline'
 		>
+			<Icon name='X' />
 			{cancelLabel}
 		</Button>
 	);
 
 	const confirmButton = (
 		<Button
+			className='w-full'
 			disabled={isConfirming || confirmDisabled}
 			onClick={onConfirm}
 			ref={confirmButtonRef}
@@ -102,17 +105,19 @@ export function ConfirmationModal({
 				{children}
 
 				<DialogFooter>
-					{dangerous ? (
-						<>
-							{confirmButton}
-							{cancelButton}
-						</>
-					) : (
-						<>
-							{cancelButton}
-							{confirmButton}
-						</>
-					)}
+					<div className='grid w-full grid-cols-2 gap-2'>
+						{dangerous ? (
+							<>
+								{confirmButton}
+								{cancelButton}
+							</>
+						) : (
+							<>
+								{cancelButton}
+								{confirmButton}
+							</>
+						)}
+					</div>
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>

@@ -33,7 +33,7 @@ The resource type's own limits (`flowConfig.limits`: min and max duration, lead 
 
 1. Load the enabled published rules for the booking's scope, most general first: tenant → site → resource type → resource.
 2. Build the context from the fixed keys above.
-3. Evaluate every rule's condition in one pass, highest priority first, and collect the consequences: each matching `deny` adds a reason, any `require_approval` or `require_payment` match sets that flag.
+3. Evaluate every enabled rule's condition in one pass, highest priority first, and collect the consequences: each matching `deny` adds a reason, any `require_approval` or `require_payment` match sets that flag.
 4. Resolve conflicts: deny beats allow. For `max_duration` and `max_advance`, the most specific matching scope wins, so a room can allow longer than the tenant-wide limit; quotas are each checked.
 5. Return a decision and a **trace** naming every rule that ran and what it did. A condition that cannot be evaluated denies instead of silently allowing.
 
@@ -43,7 +43,29 @@ The same rules run in Python (the server's decision) and in the browser (admin i
 
 A tenant's rules are **one rule set with a version**. `PUT /rules` publishes the whole set with `baseVersion` (stale → `STALE_VERSION`); `GET /rules/versions` and `GET /rules/versions/{v}` show history. Each booking records the rule set version it was checked against, so rolling back is publishing an older set again.
 
+The contract also lists per-rule operations that the console uses (`POST /rules`, `PATCH` and `DELETE /rules/{ruleId}`, `GET /rules` as a filtered list, `POST /rules/impact`). The backend publishes whole sets only and does not implement them yet.
+
+## The condition builder's clause types
+
+The console's condition builder composes a rule's `when` as an AND of clauses over the fixed context, rather than hand-written JSONLogic. Each clause type maps onto a distinct part of that context:
+
+| Clause | Expresses | Compiles to |
+| --- | --- | --- |
+| Member is in group | Membership in one or more groups, with an is / is not toggle | `in`/`or` over `user.roles`, optionally negated |
+| Booking duration | A numeric comparison against the booking's length | A comparison over `booking.durationMinutes` |
+| Booking start hour | A numeric comparison against the booking's start hour | A comparison over `booking.startHour` |
+| Booking starts within/after | How soon (or how far out) the booking starts, in minutes or days | A comparison over `booking.startsInMinutes` |
+| Max active bookings | Whether the member is already at (or over) a cap of N active bookings starting within the next M days — e.g. "max 2" denies a 3rd attempt once 2 are already upcoming | A comparison over a windowed count of `usage.activeBookingStarts` |
+
+A rule wanting both a minimum and a maximum notice period (e.g. "at least 1 hour, at most 30 days ahead") adds two separate rules, one per bound — a single AND-combined condition can't express an either/or.
+
 ## Limits
 
 - No loops, no external calls inside conditions, and at most 200 rules per set. Anything beyond that is an extension.
 - AI-written rules return rule JSON, which is validated against the rule schema, checked for impact, and published by a person. The model never publishes.
+
+## Impact analysis before publishing
+
+Before publishing a rule (new or edited), an admin can check its impact: pick a time range, and the candidate rule's condition runs against the tenant's real bookings that overlap that range and fall within the rule's scope, reporting how many of them it matches and what would happen to them (`deny` → rejected, `require_approval` → newly needs approval, `require_payment` → newly needs payment).
+
+This is purely informational: it's a dry run over steps 3–5 of the pipeline ([booking.md](booking.md)), reporting what the rule *would* do if those same booking patterns were attempted again. Publishing a rule never retroactively re-evaluates or changes a booking already made, same as resource-type config changes (see [configuration.md](configuration.md)).

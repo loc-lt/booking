@@ -48,16 +48,40 @@ Each module has:
 - Double bookings are impossible: an exclusion constraint on resource and time range rejects the second of two racing requests, and the API returns `SLOT_TAKEN`. Example: [examples/sql/no-double-booking.sql](examples/sql/no-double-booking.sql). Shared-capacity spaces use a row-locked counter instead.
 - IDs are UUIDv7. Timestamps are `timestamptz`.
 
+28 tables, grouped by what they're for:
+
 | Table | Holds |
 | --- | --- |
-| `resource_types` | Field definitions (`field_defs`), policies (`flow_config`), `version` |
-| `resources` | Custom field values in `attributes` (JSONB, GIN index), `definition_version` |
-| `config_versions` | Every draft and published version of settings and rules |
-| `bookings` | `during` (time range), `status`, `payment_status`, `applied_config` |
-| `booking_events` | Booking history: from, to, actor, reason |
-| `attribute_history` | Previous custom field values (after December, with type conversion) |
-| `outbox` | Events waiting for delivery |
-| `scheduled_jobs` | Timers: no-shows, approval timeouts, payment-hold expiry |
+| `tenants` | Slug, status, default timezone and currency, settings |
+| `users` | Auth subject, email, name, phone, status |
+| `memberships` | User ↔ tenant, status, display name, default location, custom attributes |
+| `roles` | Per-tenant role codes, `is_system` |
+| `role_permissions` | Role → permission code |
+| `membership_roles` | A member's roles, optionally scoped to one location |
+| `user_credentials` | Password hashes |
+| `refresh_tokens` | Rotation chain, reuse detection |
+| `auth_tokens` | Reset and invitation links, single use |
+| `locations` | Code, name, IANA timezone, structured address, lat/lng, status, attributes |
+| `resource_types` | Code, name, `booking_mode`, `slot_minutes`, `full_day`, current policy version |
+| `resources` | Location, type, code, name, description, `capacity`, `status`, `attributes` |
+| `availability_rules` | Weekday opening hours per location or resource, with `valid_from`/`valid_to` |
+| `availability_exceptions` | A block or extra opening over a time range, scoped to a site, a resource type within one site, or a resource, with a reason code and note |
+| `policy_versions` | Versioned flow config per resource type: `DRAFT` → `PUBLISHED` → `SUPERSEDED` |
+| `field_definitions` | Per-object (`object_code`) field definitions — key, type, visibility, `editable_by`, section, position, label and help text (plain text; the frontend owns translation) |
+| `object_schema_versions` | The compiled JSON Schema and UI schema for one field-definition version |
+| `rule_set_versions` | Versioned rule sets (not MVP scope — see D1/D1b before building against this) |
+| `bookings` | ~30 columns: `status`, `during`, `party_size`, `channel`, `amount_minor`, `price_breakdown`, milestone timestamps (`confirmed_at`, `checked_in_at`, …), `cancel_reason_code`, `rescheduled_from_id` |
+| `booking_allocations` | The actual slot claim: `effect` (`HOLD`/`LOCK`), `seats`, hold expiry, close reason — what makes double-booking and shared capacity both possible |
+| `payments` | Status, method, amount, refunded amount, gateway refs, expiry |
+| `payment_events` | Verbatim gateway callbacks, signature verified, outcome |
+| `refunds` | Amount, status, reason, the refund rule that was applied |
+| `outbox` | Events written in the booking's own transaction, waiting for delivery |
+| `processed_events` | Per-consumer exactly-once marker |
+| `scheduled_jobs` | Timers: hold expiry, no-shows, auto-complete, approval timeouts |
+| `idempotency_keys` | Request hash + stored response, 48-hour TTL |
+| `transition_log` | Every status change on every object (not just bookings): who, when, which policy and rule versions applied |
+
+No hard deletes of business rows — status changes instead (e.g. `ARCHIVED`, `DISABLED`). `policy_versions`, `object_schema_versions`, `payment_events`, `processed_events` and `transition_log` are append-only.
 
 ## Auth
 
@@ -79,7 +103,7 @@ The core signs people in itself (decision D-003): module `modules/identity`, end
 
 ### `transition()`
 
-Looks up the move in the lifecycle table ([domain/booking.md](domain/booking.md)) and raises `INVALID_TRANSITION` if it's not allowed. Then it runs the hooks for the target status (rules, payment, check-in window), which may deny with reasons. Finally it updates the status, writes a `booking_events` row and adds the event to the outbox, all in the request's transaction. The payment hook has one implementation for December: `NoPayment`.
+Looks up the move in the lifecycle table ([domain/booking.md](domain/booking.md)) and raises `INVALID_TRANSITION` if it's not allowed. Then it runs the hooks for the target status (rules, payment, check-in window), which may deny with reasons. Finally it updates the status, writes a `booking_events` row and adds the event to the outbox, all in the request's transaction. The payment hook currently has one implementation, `NoPayment`; the rest ([domain/booking.md](domain/booking.md)) are still to be built.
 
 ### Rules
 

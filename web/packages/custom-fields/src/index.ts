@@ -17,3 +17,4 @@ export { FIELD_TYPE_LABELS, FIELD_TYPE_OPTIONS, fieldTypeNeedsOptions } from './
 export type { FieldValueViewProps } from './field-value-view';
 export { FieldValueView } from './field-value-view';
 export { formatFieldValue } from './format-field-value';
+export { createMockFileId, mockFileName } from './mock-file-id';

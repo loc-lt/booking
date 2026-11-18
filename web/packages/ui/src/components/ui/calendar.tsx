@@ -49,6 +49,17 @@ function CalendarDayButtonSlot(props: React.ComponentProps<typeof DayButton>) {
 	return <CalendarDayButton locale={locale} {...props} />;
 }
 
+/** Matcher for the Mon–Sun week containing `anchor` — matches this calendar's default `weekStartsOn={1}`. */
+function isInWeekOf(anchor: Date): (date: Date) => boolean {
+	const daysSinceMonday = (anchor.getDay() + 6) % 7;
+	const start = new Date(anchor);
+	start.setHours(0, 0, 0, 0);
+	start.setDate(anchor.getDate() - daysSinceMonday);
+	const end = new Date(start);
+	end.setDate(start.getDate() + 7);
+	return (date) => date >= start && date < end;
+}
+
 function Calendar({
 	className,
 	classNames,
@@ -59,6 +70,9 @@ function Calendar({
 	formatters,
 	components,
 	fullWidth = false,
+	highlightCurrentWeek = false,
+	weekStartsOn = 1,
+	modifiers,
 	...props
 }: React.ComponentProps<typeof DayPicker> & {
 	buttonVariant?: React.ComponentProps<typeof Button>['variant'];
@@ -69,8 +83,15 @@ function Calendar({
 	 * full-width card (e.g. a page sidebar) rather than a popover.
 	 */
 	fullWidth?: boolean;
+	/** Tints every day in the selected day's Mon–Sun week, a step lighter than the selected cell itself. Falls back to today's week when nothing's selected. */
+	highlightCurrentWeek?: boolean;
 }) {
 	const defaultClassNames = getDefaultClassNames();
+	// `selected` only exists on single/range/multi variants of `DayPickerProps`,
+	// not the no-selection-mode one — read it loosely rather than destructuring,
+	// so this still type-checks against the full union.
+	const selected = (props as { selected?: unknown }).selected;
+	const weekAnchor = selected instanceof Date ? selected : new Date();
 
 	return (
 		<CalendarLocaleContext value={locale}>
@@ -140,10 +161,16 @@ function Calendar({
 						defaultClassNames.range_start,
 					),
 					root: cn(fullWidth ? 'w-full' : 'w-fit', defaultClassNames.root),
-					today: cn(
-						'bg-muted text-foreground rounded-(--cell-radius) data-[selected=true]:bg-transparent',
-						defaultClassNames.today,
-					),
+					// When the current week is already highlighted, the bar owns every
+					// day's shape and fill — this rule would otherwise force today's
+					// cell back to a rounded square, breaking the bar on whichever one
+					// day isn't also the selected one.
+					today: highlightCurrentWeek
+						? undefined
+						: cn(
+								'bg-muted text-foreground rounded-(--cell-radius) data-[selected=true]:bg-transparent',
+								defaultClassNames.today,
+							),
 					week: cn('mt-2 flex w-full', defaultClassNames.week),
 					week_number: cn(
 						'text-muted-foreground text-[0.8rem] select-none',
@@ -172,7 +199,12 @@ function Calendar({
 					...formatters,
 				}}
 				locale={locale}
+				modifiers={{
+					...(highlightCurrentWeek ? { currentWeek: isInWeekOf(weekAnchor) } : undefined),
+					...modifiers,
+				}}
 				showOutsideDays={showOutsideDays}
+				weekStartsOn={weekStartsOn}
 				{...props}
 			/>
 		</CalendarLocaleContext>
@@ -184,6 +216,7 @@ function CalendarDayButton({
 	day,
 	modifiers,
 	locale,
+	children,
 	...props
 }: React.ComponentProps<typeof DayButton> & { locale?: Partial<Locale> }) {
 	const defaultClassNames = getDefaultClassNames();
@@ -193,28 +226,43 @@ function CalendarDayButton({
 		if (modifiers.focused) ref.current?.focus();
 	}, [modifiers.focused]);
 
+	// Every day in the highlighted week keeps the secondary fill — today/selected
+	// included, so the bar reads as one continuous strip with no gap. A selected
+	// single day's own accent badge is a separate, smaller, fully-rounded layer
+	// drawn on top of that fill (see the inner `span` below), so it never has to
+	// fight the bar's flat/start/end shape for its own corners.
+	const weekday = day.date.getDay();
+	const isSelectedSingle =
+		modifiers.selected && !modifiers.range_start && !modifiers.range_end && !modifiers.range_middle;
+
 	return (
 		<Button
 			className={cn(
-				'data-[range-end=true]:bg-primary data-[range-middle=true]:bg-muted data-[range-start=true]:bg-primary data-[selected-single=true]:bg-primary data-[range-end=true]:text-primary-foreground data-[range-middle=true]:text-foreground data-[range-start=true]:text-primary-foreground data-[selected-single=true]:text-primary-foreground data-[range-end=true]:hover:bg-primary! data-[range-middle=true]:hover:bg-muted! data-[range-start=true]:hover:bg-primary! data-[selected-single=true]:hover:bg-primary! data-[range-end=true]:hover:text-primary-foreground! data-[range-middle=true]:hover:text-foreground! data-[range-start=true]:hover:text-primary-foreground! data-[selected-single=true]:hover:text-primary-foreground! dark:hover:text-foreground relative isolate z-10 flex aspect-square size-auto w-full min-w-(--cell-size) flex-col gap-1 border-0 leading-none font-normal group-data-[focused=true]/day:relative group-data-[focused=true]/day:z-10 data-[range-end=true]:rounded-(--cell-radius) data-[range-end=true]:rounded-r-(--cell-radius) data-[range-middle=true]:rounded-none data-[range-start=true]:rounded-(--cell-radius) data-[range-start=true]:rounded-l-(--cell-radius) [&>span]:text-xs [&>span]:opacity-70',
+				'data-[current-week-end=true]:bg-secondary data-[current-week-middle=true]:bg-secondary data-[current-week-start=true]:bg-secondary data-[range-end=true]:bg-primary data-[range-middle=true]:bg-muted data-[range-start=true]:bg-primary data-[range-end=true]:text-primary-foreground data-[range-middle=true]:text-foreground data-[range-start=true]:text-primary-foreground data-[range-end=true]:hover:bg-primary! data-[range-middle=true]:hover:bg-muted! data-[range-start=true]:hover:bg-primary! data-[range-end=true]:hover:text-primary-foreground! data-[range-middle=true]:hover:text-foreground! data-[range-start=true]:hover:text-primary-foreground! dark:hover:text-foreground relative isolate z-10 flex aspect-square size-auto w-full min-w-(--cell-size) flex-col gap-1 border-0 leading-none font-normal group-data-[focused=true]/day:relative group-data-[focused=true]/day:z-10 data-[current-week-end=true]:rounded-l-none data-[current-week-end=true]:rounded-r-(--cell-radius) data-[current-week-middle=true]:rounded-none data-[current-week-start=true]:rounded-l-(--cell-radius) data-[current-week-start=true]:rounded-r-none data-[range-end=true]:rounded-(--cell-radius) data-[range-end=true]:rounded-r-(--cell-radius) data-[range-middle=true]:rounded-none data-[range-start=true]:rounded-(--cell-radius) data-[range-start=true]:rounded-l-(--cell-radius) [&>span]:text-xs [&>span]:opacity-70',
 				defaultClassNames.day,
 				className,
 			)}
+			data-current-week-end={modifiers.currentWeek && weekday === 0}
+			data-current-week-middle={modifiers.currentWeek && weekday !== 1 && weekday !== 0}
+			data-current-week-start={modifiers.currentWeek && weekday === 1}
 			data-day={day.date.toLocaleDateString(locale?.code)}
 			data-range-end={modifiers.range_end}
 			data-range-middle={modifiers.range_middle}
 			data-range-start={modifiers.range_start}
-			data-selected-single={
-				modifiers.selected &&
-				!modifiers.range_start &&
-				!modifiers.range_end &&
-				!modifiers.range_middle
-			}
+			data-selected-single={isSelectedSingle}
 			ref={ref}
 			size='icon'
 			variant='ghost'
 			{...props}
-		/>
+		>
+			{isSelectedSingle ? (
+				<span className='bg-primary text-primary-foreground absolute inset-0 flex items-center justify-center rounded-(--cell-radius)'>
+					{children}
+				</span>
+			) : (
+				children
+			)}
+		</Button>
 	);
 }
 

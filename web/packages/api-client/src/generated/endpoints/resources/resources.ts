@@ -20,11 +20,16 @@ import type {
 import type {
   CreateResourceRequest,
   ForbiddenResponse,
+  InvalidTransitionResponse,
   ListResourcesParams,
   NotFoundResponse,
+  OpeningHours,
   Resource,
   ResourceList,
+  SetOpeningHoursRequest,
+  SetResourceMaintenanceRequest,
   UnauthenticatedResponse,
+  UpdateResourceRequest,
   ValidationFailedResponse,
 } from "../../models";
 
@@ -292,3 +297,637 @@ export function useGetResource<
 
   return query;
 }
+
+/**
+ * Updates a resource's label and/or custom field values. Status changes go through the action endpoints below.
+ * @summary Edit a resource
+ */
+export const updateResource = (
+  resourceId: string,
+  updateResourceRequest: UpdateResourceRequest,
+) => {
+  return apiFetch<Resource>({
+    url: `/resources/${resourceId}`,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    data: updateResourceRequest,
+  });
+};
+
+export const getUpdateResourceMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateResource>>,
+    TError,
+    { resourceId: string; data: UpdateResourceRequest },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateResource>>,
+  TError,
+  { resourceId: string; data: UpdateResourceRequest },
+  TContext
+> => {
+  const mutationKey = ["updateResource"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateResource>>,
+    { resourceId: string; data: UpdateResourceRequest }
+  > = (props) => {
+    const { resourceId, data } = props ?? {};
+
+    return updateResource(resourceId, data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateResourceMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateResource>>
+>;
+export type UpdateResourceMutationBody = UpdateResourceRequest;
+export type UpdateResourceMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary Edit a resource
+ */
+export const useUpdateResource = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateResource>>,
+    TError,
+    { resourceId: string; data: UpdateResourceRequest },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateResource>>,
+  TError,
+  { resourceId: string; data: UpdateResourceRequest },
+  TContext
+> => {
+  const mutationOptions = getUpdateResourceMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * Takes the resource out of service. It disappears from availability; booking it returns `422 BOOKING_DENIED`.
+ * @summary Put a resource in maintenance
+ */
+export const setResourceMaintenance = (
+  resourceId: string,
+  setResourceMaintenanceRequest: SetResourceMaintenanceRequest,
+  signal?: AbortSignal,
+) => {
+  return apiFetch<Resource>({
+    url: `/resources/${resourceId}/maintenance`,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    data: setResourceMaintenanceRequest,
+    signal,
+  });
+};
+
+export const getSetResourceMaintenanceMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | InvalidTransitionResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setResourceMaintenance>>,
+    TError,
+    { resourceId: string; data: SetResourceMaintenanceRequest },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setResourceMaintenance>>,
+  TError,
+  { resourceId: string; data: SetResourceMaintenanceRequest },
+  TContext
+> => {
+  const mutationKey = ["setResourceMaintenance"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setResourceMaintenance>>,
+    { resourceId: string; data: SetResourceMaintenanceRequest }
+  > = (props) => {
+    const { resourceId, data } = props ?? {};
+
+    return setResourceMaintenance(resourceId, data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetResourceMaintenanceMutationResult = NonNullable<
+  Awaited<ReturnType<typeof setResourceMaintenance>>
+>;
+export type SetResourceMaintenanceMutationBody = SetResourceMaintenanceRequest;
+export type SetResourceMaintenanceMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | InvalidTransitionResponse;
+
+/**
+ * @summary Put a resource in maintenance
+ */
+export const useSetResourceMaintenance = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | InvalidTransitionResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setResourceMaintenance>>,
+    TError,
+    { resourceId: string; data: SetResourceMaintenanceRequest },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof setResourceMaintenance>>,
+  TError,
+  { resourceId: string; data: SetResourceMaintenanceRequest },
+  TContext
+> => {
+  const mutationOptions = getSetResourceMaintenanceMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * Moves a resource back to active, from maintenance or inactive.
+ * @summary Make bookable again
+ */
+export const activateResource = (resourceId: string, signal?: AbortSignal) => {
+  return apiFetch<Resource>({
+    url: `/resources/${resourceId}/activate`,
+    method: "POST",
+    signal,
+  });
+};
+
+export const getActivateResourceMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | InvalidTransitionResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof activateResource>>,
+    TError,
+    { resourceId: string },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof activateResource>>,
+  TError,
+  { resourceId: string },
+  TContext
+> => {
+  const mutationKey = ["activateResource"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof activateResource>>,
+    { resourceId: string }
+  > = (props) => {
+    const { resourceId } = props ?? {};
+
+    return activateResource(resourceId);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ActivateResourceMutationResult = NonNullable<
+  Awaited<ReturnType<typeof activateResource>>
+>;
+
+export type ActivateResourceMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | InvalidTransitionResponse;
+
+/**
+ * @summary Make bookable again
+ */
+export const useActivateResource = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | InvalidTransitionResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof activateResource>>,
+    TError,
+    { resourceId: string },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof activateResource>>,
+  TError,
+  { resourceId: string },
+  TContext
+> => {
+  const mutationOptions = getActivateResourceMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * Moves a resource to inactive. It disappears from availability; booking it returns `422 BOOKING_DENIED`.
+ * @summary Take out of service
+ */
+export const deactivateResource = (
+  resourceId: string,
+  signal?: AbortSignal,
+) => {
+  return apiFetch<Resource>({
+    url: `/resources/${resourceId}/deactivate`,
+    method: "POST",
+    signal,
+  });
+};
+
+export const getDeactivateResourceMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | InvalidTransitionResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deactivateResource>>,
+    TError,
+    { resourceId: string },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deactivateResource>>,
+  TError,
+  { resourceId: string },
+  TContext
+> => {
+  const mutationKey = ["deactivateResource"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deactivateResource>>,
+    { resourceId: string }
+  > = (props) => {
+    const { resourceId } = props ?? {};
+
+    return deactivateResource(resourceId);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeactivateResourceMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deactivateResource>>
+>;
+
+export type DeactivateResourceMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | InvalidTransitionResponse;
+
+/**
+ * @summary Take out of service
+ */
+export const useDeactivateResource = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | InvalidTransitionResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deactivateResource>>,
+    TError,
+    { resourceId: string },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deactivateResource>>,
+  TError,
+  { resourceId: string },
+  TContext
+> => {
+  const mutationOptions = getDeactivateResourceMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * Returns the resource override when present; otherwise returns its site's hours with `inherited` set to true.
+ * @summary Get effective weekly opening hours for a resource
+ */
+export const getResourceHours = (resourceId: string, signal?: AbortSignal) => {
+  return apiFetch<OpeningHours>({
+    url: `/resources/${resourceId}/hours`,
+    method: "GET",
+    signal,
+  });
+};
+
+export const getGetResourceHoursQueryKey = (resourceId?: string) => {
+  return [`/resources/${resourceId}/hours`] as const;
+};
+
+export const getGetResourceHoursQueryOptions = <
+  TData = Awaited<ReturnType<typeof getResourceHours>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+>(
+  resourceId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getResourceHours>>,
+      TError,
+      TData
+    >;
+  },
+) => {
+  const { query: queryOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetResourceHoursQueryKey(resourceId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getResourceHours>>
+  > = ({ signal }) => getResourceHours(resourceId, signal);
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!resourceId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getResourceHours>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetResourceHoursQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getResourceHours>>
+>;
+export type GetResourceHoursQueryError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse;
+
+/**
+ * @summary Get effective weekly opening hours for a resource
+ */
+
+export function useGetResourceHours<
+  TData = Awaited<ReturnType<typeof getResourceHours>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+>(
+  resourceId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getResourceHours>>,
+      TError,
+      TData
+    >;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetResourceHoursQueryOptions(resourceId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  query.queryKey = queryOptions.queryKey;
+
+  return query;
+}
+
+/**
+ * The override may extend beyond site hours. Ranges on the same weekday cannot overlap.
+ * @summary Replace a resource's weekly opening-hours override
+ */
+export const setResourceHours = (
+  resourceId: string,
+  setOpeningHoursRequest: SetOpeningHoursRequest,
+) => {
+  return apiFetch<OpeningHours>({
+    url: `/resources/${resourceId}/hours`,
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    data: setOpeningHoursRequest,
+  });
+};
+
+export const getSetResourceHoursMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setResourceHours>>,
+    TError,
+    { resourceId: string; data: SetOpeningHoursRequest },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setResourceHours>>,
+  TError,
+  { resourceId: string; data: SetOpeningHoursRequest },
+  TContext
+> => {
+  const mutationKey = ["setResourceHours"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setResourceHours>>,
+    { resourceId: string; data: SetOpeningHoursRequest }
+  > = (props) => {
+    const { resourceId, data } = props ?? {};
+
+    return setResourceHours(resourceId, data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetResourceHoursMutationResult = NonNullable<
+  Awaited<ReturnType<typeof setResourceHours>>
+>;
+export type SetResourceHoursMutationBody = SetOpeningHoursRequest;
+export type SetResourceHoursMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary Replace a resource's weekly opening-hours override
+ */
+export const useSetResourceHours = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setResourceHours>>,
+    TError,
+    { resourceId: string; data: SetOpeningHoursRequest },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof setResourceHours>>,
+  TError,
+  { resourceId: string; data: SetOpeningHoursRequest },
+  TContext
+> => {
+  const mutationOptions = getSetResourceHoursMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * Removes the resource override and returns the effective inherited site hours.
+ * @summary Restore inheritance from site hours
+ */
+export const deleteResourceHours = (resourceId: string) => {
+  return apiFetch<OpeningHours>({
+    url: `/resources/${resourceId}/hours`,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteResourceHoursMutationOptions = <
+  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteResourceHours>>,
+    TError,
+    { resourceId: string },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteResourceHours>>,
+  TError,
+  { resourceId: string },
+  TContext
+> => {
+  const mutationKey = ["deleteResourceHours"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteResourceHours>>,
+    { resourceId: string }
+  > = (props) => {
+    const { resourceId } = props ?? {};
+
+    return deleteResourceHours(resourceId);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteResourceHoursMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteResourceHours>>
+>;
+
+export type DeleteResourceHoursMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse;
+
+/**
+ * @summary Restore inheritance from site hours
+ */
+export const useDeleteResourceHours = <
+  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteResourceHours>>,
+    TError,
+    { resourceId: string },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteResourceHours>>,
+  TError,
+  { resourceId: string },
+  TContext
+> => {
+  const mutationOptions = getDeleteResourceHoursMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};

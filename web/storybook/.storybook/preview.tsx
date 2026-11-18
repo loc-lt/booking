@@ -1,6 +1,11 @@
 import '@booking-core/ui/styles.css';
 
-import { handlers, resetBookingsScenario, resetResourceTypesScenario } from '@booking-core/api-client';
+import {
+	handlers,
+	resetBookingsScenario,
+	resetResourceTypesScenario,
+	resetRulesScenario,
+} from '@booking-core/api-client';
 import { TooltipProvider } from '@booking-core/ui';
 import type { Preview } from '@storybook/react-vite';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -25,6 +30,7 @@ const preview: Preview = {
 	beforeEach: () => {
 		resetResourceTypesScenario();
 		resetBookingsScenario();
+		resetRulesScenario();
 	},
 	decorators: [
 		(Story) => {

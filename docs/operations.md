@@ -10,7 +10,7 @@ For anyone working on Docker, the pipeline, the demo server or deploys. The file
 | Staging (demo) | Our internal physical server, by IP address; Docker Compose, Caddy | Seeded demo tenants | Every merge to `master` |
 | Production | AWS or Azure | Real tenants | Tagged releases |
 
-**Demo server containers:** `caddy`, `console`, `member`, `api`, `worker`, `postgres`, and a GitLab Runner. **Outside services:** the existing auth service, PostHog, Sentry, and our GitLab (code, pipeline, container and package registries).
+**Demo server containers:** `caddy`, `console`, `member`, `api`, `worker`, `postgres`, and a GitLab Runner. **Outside services:** PostHog, Sentry, and our GitLab (code, pipeline, container and package registries) — auth is the core's own `api` container, not a separate service (docs/backend.md's "Auth" section).
 
 ## Images
 

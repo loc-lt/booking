@@ -11,9 +11,6 @@ function RootLayout() {
 				<span className='font-semibold'>Booking Core · Member</span>
 				<nav className='flex gap-3 text-sm'>
 					<Link to='/' activeProps={{ className: 'font-medium' }}>
-						Search
-					</Link>
-					<Link to='/booking-calendar' activeProps={{ className: 'font-medium' }}>
 						Calendar
 					</Link>
 					<Link to='/bookings' activeProps={{ className: 'font-medium' }}>

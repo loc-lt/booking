@@ -9,10 +9,10 @@ export interface FieldValidationFieldsProps {
 	onChange: (next: FieldValidation | undefined) => void;
 }
 
-function setProp(
+export function setProp(
 	value: FieldValidation | undefined,
 	key: keyof FieldValidation,
-	next: number | string | undefined,
+	next: number | string | string[] | undefined,
 ): FieldValidation | undefined {
 	const updated: FieldValidation = { ...value };
 	if (next === undefined || next === '') {
@@ -90,6 +90,50 @@ export function FieldValidationFields({
 			<div className='grid grid-cols-2 gap-2'>
 				{numberInput(`${idPrefix}-min-items`, 'Min items', 'minItems', value, onChange)}
 				{numberInput(`${idPrefix}-max-items`, 'Max items', 'maxItems', value, onChange)}
+			</div>
+		);
+	}
+
+	if (kind === 'file') {
+		const maxSizeMb = value?.maxSizeBytes != null ? value.maxSizeBytes / (1024 * 1024) : '';
+		const allowedMimeTypes = value?.allowedMimeTypes?.join(', ') ?? '';
+		return (
+			<div className='grid grid-cols-2 gap-2'>
+				<div className='space-y-1'>
+					<Label htmlFor={`${idPrefix}-max-size`}>Max size (MB)</Label>
+					<Input
+						id={`${idPrefix}-max-size`}
+						type='number'
+						min={0}
+						value={maxSizeMb}
+						onChange={(e) =>
+							onChange(
+								setProp(
+									value,
+									'maxSizeBytes',
+									e.target.value === '' ? undefined : Number(e.target.value) * 1024 * 1024,
+								),
+							)
+						}
+					/>
+				</div>
+				<div className='space-y-1'>
+					<Label htmlFor={`${idPrefix}-mime-types`}>Allowed types (comma-separated)</Label>
+					<ClearableInput
+						id={`${idPrefix}-mime-types`}
+						clearLabel='Clear'
+						placeholder='application/pdf, image/png'
+						value={allowedMimeTypes}
+						onChange={(e) => {
+							const types = e.target.value
+								.split(',')
+								.map((type) => type.trim())
+								.filter(Boolean);
+							onChange(setProp(value, 'allowedMimeTypes', types.length > 0 ? types : undefined));
+						}}
+						onClear={() => onChange(setProp(value, 'allowedMimeTypes', undefined))}
+					/>
+				</div>
 			</div>
 		);
 	}

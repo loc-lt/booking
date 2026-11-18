@@ -1,4 +1,4 @@
-import type { FieldType } from '@booking-core/api-client';
+import type { FieldDefinition, FieldType } from '@booking-core/api-client';
 
 export interface FieldTypeOption {
 	value: FieldType;
@@ -33,10 +33,11 @@ export function fieldTypeNeedsOptions(type: FieldType): boolean {
 	return type === 'select' || type === 'multi_select';
 }
 
-export type FieldValidationKind = 'text' | 'numeric' | 'array' | 'reference' | 'none';
+export type FieldValidationKind = 'text' | 'numeric' | 'array' | 'reference' | 'file' | 'none';
 
 const TEXT_TYPES: FieldType[] = ['text', 'long_text', 'email', 'url', 'phone'];
 const NUMERIC_TYPES: FieldType[] = ['integer', 'number'];
+const FILE_TYPES: FieldType[] = ['file', 'multi_file'];
 
 /** Which validation inputs a field type takes, per docs/domain/configuration.md's field types table. */
 export function fieldTypeValidationKind(type: FieldType): FieldValidationKind {
@@ -44,5 +45,21 @@ export function fieldTypeValidationKind(type: FieldType): FieldValidationKind {
 	if (NUMERIC_TYPES.includes(type)) return 'numeric';
 	if (type === 'multi_select') return 'array';
 	if (type === 'reference') return 'reference';
+	if (FILE_TYPES.includes(type)) return 'file';
 	return 'none';
+}
+
+/**
+ * A field's definition after switching it to a new type: clears `options`
+ * and `validation` that no longer apply, so a stale pattern or option list
+ * doesn't ride along silently (see FieldDefinitionsEditor.changeFieldType).
+ */
+export function fieldAfterTypeChange(field: FieldDefinition, type: FieldType): FieldDefinition {
+	const kindChanged = fieldTypeValidationKind(field.type) !== fieldTypeValidationKind(type);
+	return {
+		...field,
+		type,
+		options: fieldTypeNeedsOptions(type) ? field.options : undefined,
+		validation: kindChanged ? undefined : field.validation,
+	};
 }

@@ -6,138 +6,41 @@
 
  * OpenAPI spec version: 1
  */
-import { faker } from "@faker-js/faker";
-
 import { HttpResponse, delay, http } from "msw";
 import type { RequestHandlerOptions } from "msw";
 
-import { BookingConfirmation, FieldScope, FieldType } from "../../models";
 import type { ResourceType, ResourceTypeList } from "../../models";
 
-export const getListResourceTypesResponseMock = (
-  overrideResponse: Partial<ResourceTypeList> = {},
-): ResourceTypeList => ({
-  data: Array.from(
-    { length: faker.number.int({ min: 1, max: 10 }) },
-    (_, i) => i + 1,
-  ).map(() => ({
-    id: faker.string.uuid(),
-    key: faker.helpers.fromRegExp("^[a-z][a-z0-9_]*$"),
-    label: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    version: faker.number.int({ min: undefined, max: undefined }),
-    fields: Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      key: faker.helpers.fromRegExp("^[a-z][a-z0-9_]*$"),
-      label: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      type: faker.helpers.arrayElement(Object.values(FieldType)),
-      scope: faker.helpers.arrayElement([
-        faker.helpers.arrayElement(Object.values(FieldScope)),
-        undefined,
-      ]),
-      required: faker.helpers.arrayElement([
-        faker.datatype.boolean(),
-        undefined,
-      ]),
-      help: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
-        undefined,
-      ]),
-      options: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          value: faker.string.alpha({ length: { min: 10, max: 20 } }),
-          label: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        })),
-        undefined,
-      ]),
-      validation: faker.helpers.arrayElement([
+export const getListResourceTypesResponseMock = (): ResourceTypeList => ({
+  data: [
+    {
+      id: "0193f4c2-7a3b-7c3e-8e2a-1f9b6c5d4e3a",
+      key: "phone_booth",
+      label: "Phone booth",
+      version: 1,
+      fields: [
         {
-          minLength: faker.helpers.arrayElement([
-            faker.number.int({ min: undefined, max: undefined }),
-            undefined,
-          ]),
-          maxLength: faker.helpers.arrayElement([
-            faker.number.int({ min: undefined, max: undefined }),
-            undefined,
-          ]),
-          pattern: faker.helpers.arrayElement([
-            faker.string.alpha({ length: { min: 10, max: 20 } }),
-            undefined,
-          ]),
-          min: faker.helpers.arrayElement([
-            faker.number.float({
-              min: undefined,
-              max: undefined,
-              fractionDigits: 2,
-            }),
-            undefined,
-          ]),
-          max: faker.helpers.arrayElement([
-            faker.number.float({
-              min: undefined,
-              max: undefined,
-              fractionDigits: 2,
-            }),
-            undefined,
-          ]),
-          multipleOf: faker.helpers.arrayElement([
-            faker.number.float({
-              min: undefined,
-              max: undefined,
-              fractionDigits: 2,
-            }),
-            undefined,
-          ]),
-          minItems: faker.helpers.arrayElement([
-            faker.number.int({ min: undefined, max: undefined }),
-            undefined,
-          ]),
-          maxItems: faker.helpers.arrayElement([
-            faker.number.int({ min: undefined, max: undefined }),
-            undefined,
-          ]),
-          targetResourceTypeId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            undefined,
-          ]),
+          key: "has_phone_charger",
+          label: "Has phone charger",
+          type: "boolean",
+          required: true,
         },
-        undefined,
-      ]),
-    })),
-    flowConfig: {
-      confirmation: faker.helpers.arrayElement(
-        Object.values(BookingConfirmation),
-      ),
-      checkIn: {
-        required: faker.datatype.boolean(),
-        opensMinutesBefore: faker.number.int({
-          min: undefined,
-          max: undefined,
-        }),
-        noShowAfterMinutes: faker.number.int({
-          min: undefined,
-          max: undefined,
-        }),
+      ],
+      flowConfig: {
+        confirmation: "instant",
+        checkIn: {
+          required: true,
+          opensMinutesBefore: 15,
+          noShowAfterMinutes: 15,
+        },
+        cancellation: { allowedUntilMinutesBefore: 60 },
       },
-      cancellation: {
-        allowedUntilMinutesBefore: faker.number.int({
-          min: undefined,
-          max: undefined,
-        }),
-      },
+      availabilityConfig: { slotMinutes: 15 },
+      createdAt: "2026-10-28T09:00:00+07:00",
+      updatedAt: "2026-10-28T09:00:00+07:00",
     },
-    createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
-    updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
-  })),
-  nextCursor: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
-    null,
-  ]),
-  ...overrideResponse,
+  ],
+  nextCursor: null,
 });
 
 export const getCreateResourceTypeResponseMock = (): ResourceType => ({
@@ -158,6 +61,7 @@ export const getCreateResourceTypeResponseMock = (): ResourceType => ({
     checkIn: { required: true, opensMinutesBefore: 15, noShowAfterMinutes: 15 },
     cancellation: { allowedUntilMinutesBefore: 60 },
   },
+  availabilityConfig: { slotMinutes: 15 },
   createdAt: "2026-10-28T09:00:00+07:00",
   updatedAt: "2026-10-28T09:00:00+07:00",
 });
@@ -180,116 +84,32 @@ export const getGetResourceTypeResponseMock = (): ResourceType => ({
     checkIn: { required: true, opensMinutesBefore: 15, noShowAfterMinutes: 15 },
     cancellation: { allowedUntilMinutesBefore: 60 },
   },
+  availabilityConfig: { slotMinutes: 15 },
   createdAt: "2026-10-28T09:00:00+07:00",
   updatedAt: "2026-10-28T09:00:00+07:00",
 });
 
-export const getUpdateResourceTypeResponseMock = (
-  overrideResponse: Partial<ResourceType> = {},
-): ResourceType => ({
-  id: faker.string.uuid(),
-  key: faker.helpers.fromRegExp("^[a-z][a-z0-9_]*$"),
-  label: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  version: faker.number.int({ min: undefined, max: undefined }),
-  fields: Array.from(
-    { length: faker.number.int({ min: 1, max: 10 }) },
-    (_, i) => i + 1,
-  ).map(() => ({
-    key: faker.helpers.fromRegExp("^[a-z][a-z0-9_]*$"),
-    label: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    type: faker.helpers.arrayElement(Object.values(FieldType)),
-    scope: faker.helpers.arrayElement([
-      faker.helpers.arrayElement(Object.values(FieldScope)),
-      undefined,
-    ]),
-    required: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
-    help: faker.helpers.arrayElement([
-      faker.string.alpha({ length: { min: 10, max: 20 } }),
-      undefined,
-    ]),
-    options: faker.helpers.arrayElement([
-      Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        value: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        label: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      })),
-      undefined,
-    ]),
-    validation: faker.helpers.arrayElement([
-      {
-        minLength: faker.helpers.arrayElement([
-          faker.number.int({ min: undefined, max: undefined }),
-          undefined,
-        ]),
-        maxLength: faker.helpers.arrayElement([
-          faker.number.int({ min: undefined, max: undefined }),
-          undefined,
-        ]),
-        pattern: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          undefined,
-        ]),
-        min: faker.helpers.arrayElement([
-          faker.number.float({
-            min: undefined,
-            max: undefined,
-            fractionDigits: 2,
-          }),
-          undefined,
-        ]),
-        max: faker.helpers.arrayElement([
-          faker.number.float({
-            min: undefined,
-            max: undefined,
-            fractionDigits: 2,
-          }),
-          undefined,
-        ]),
-        multipleOf: faker.helpers.arrayElement([
-          faker.number.float({
-            min: undefined,
-            max: undefined,
-            fractionDigits: 2,
-          }),
-          undefined,
-        ]),
-        minItems: faker.helpers.arrayElement([
-          faker.number.int({ min: undefined, max: undefined }),
-          undefined,
-        ]),
-        maxItems: faker.helpers.arrayElement([
-          faker.number.int({ min: undefined, max: undefined }),
-          undefined,
-        ]),
-        targetResourceTypeId: faker.helpers.arrayElement([
-          faker.string.uuid(),
-          undefined,
-        ]),
-      },
-      undefined,
-    ]),
-  })),
+export const getUpdateResourceTypeResponseMock = (): ResourceType => ({
+  id: "0193f4c2-7a3b-7c3e-8e2a-1f9b6c5d4e3a",
+  key: "phone_booth",
+  label: "Phone booth",
+  version: 1,
+  fields: [
+    {
+      key: "has_phone_charger",
+      label: "Has phone charger",
+      type: "boolean",
+      required: true,
+    },
+  ],
   flowConfig: {
-    confirmation: faker.helpers.arrayElement(
-      Object.values(BookingConfirmation),
-    ),
-    checkIn: {
-      required: faker.datatype.boolean(),
-      opensMinutesBefore: faker.number.int({ min: undefined, max: undefined }),
-      noShowAfterMinutes: faker.number.int({ min: undefined, max: undefined }),
-    },
-    cancellation: {
-      allowedUntilMinutesBefore: faker.number.int({
-        min: undefined,
-        max: undefined,
-      }),
-    },
+    confirmation: "instant",
+    checkIn: { required: true, opensMinutesBefore: 15, noShowAfterMinutes: 15 },
+    cancellation: { allowedUntilMinutesBefore: 60 },
   },
-  createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
-  updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
-  ...overrideResponse,
+  availabilityConfig: { slotMinutes: 15 },
+  createdAt: "2026-10-28T09:00:00+07:00",
+  updatedAt: "2026-10-28T09:00:00+07:00",
 });
 
 export const getListResourceTypesMockHandler = (

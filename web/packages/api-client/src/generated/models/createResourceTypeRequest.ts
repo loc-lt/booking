@@ -8,6 +8,7 @@
  */
 import type { FieldDefinition } from "./fieldDefinition";
 import type { FlowConfig } from "./flowConfig";
+import type { AvailabilityConfig } from "./availabilityConfig";
 
 export interface CreateResourceTypeRequest {
   /** @pattern ^[a-z][a-z0-9_]*$ */
@@ -15,4 +16,5 @@ export interface CreateResourceTypeRequest {
   label: string;
   fields?: FieldDefinition[];
   flowConfig: FlowConfig;
+  availabilityConfig: AvailabilityConfig;
 }

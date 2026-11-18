@@ -1,27 +1,84 @@
-import { ApiError, useListBookings, useListResources } from '@booking-core/api-client';
-import { Skeleton } from '@booking-core/ui';
+import {
+	ApiError,
+	type Booking,
+	getListBookingsQueryKey,
+	type ResourceType,
+	useListBookings,
+	useListResources,
+	useListResourceTypes,
+} from '@booking-core/api-client';
+import { BookingStatusBadge, formatTimeRange } from '@booking-core/booking-ui';
+import { DataTable, type DataTableColumn } from '@booking-core/ui';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { BookingRow } from './booking-row';
+import { BookingActionsCell } from './booking-actions-cell';
+import { BookingDetailsModal } from './booking-details-modal';
 
 export function BookingsPage() {
-	const [expandedId, setExpandedId] = useState<string>();
+	const [viewingBookingId, setViewingBookingId] = useState<string>();
+	const queryClient = useQueryClient();
 	const bookingsQuery = useListBookings();
 	const resourcesQuery = useListResources();
+	const resourceTypesQuery = useListResourceTypes();
 
 	const resourceLabelsById = new Map(
 		(resourcesQuery.data?.data ?? []).map((resource) => [resource.id, resource.label]),
 	);
+	const resourceTypesById = new Map<string, ResourceType>(
+		(resourceTypesQuery.data?.data ?? []).map((type) => [type.id, type]),
+	);
+
+	function handleChanged() {
+		queryClient.invalidateQueries({ queryKey: getListBookingsQueryKey() });
+	}
+
+	const columns: DataTableColumn<Booking>[] = [
+		{
+			id: 'resource',
+			header: 'Resource',
+			cell: (booking) => resourceLabelsById.get(booking.resourceId) ?? 'Resource',
+		},
+		{
+			id: 'type',
+			header: 'Type',
+			cell: (booking) => resourceTypesById.get(booking.resourceTypeId)?.label ?? '—',
+		},
+		{
+			id: 'when',
+			header: 'When',
+			cell: (booking) => formatTimeRange(booking.start, booking.end),
+		},
+		{
+			id: 'status',
+			header: 'Status',
+			cell: (booking) => <BookingStatusBadge status={booking.status} />,
+		},
+		{
+			id: 'member',
+			header: 'Member',
+			cell: (booking) => (
+				<span className='text-muted-foreground font-mono text-xs' title={booking.memberId}>
+					{booking.memberId.slice(0, 8)}…
+				</span>
+			),
+		},
+		{
+			id: 'actions',
+			header: 'Actions',
+			align: 'right',
+			cell: (booking) => (
+				<BookingActionsCell
+					booking={booking}
+					onChanged={handleChanged}
+					onView={() => setViewingBookingId(booking.id)}
+				/>
+			),
+		},
+	];
 
 	return (
-		<div className='mx-auto flex max-w-2xl flex-col gap-4 p-6'>
+		<div className='flex flex-col gap-4'>
 			<h1 className='text-xl font-semibold'>Bookings</h1>
-
-			{bookingsQuery.isPending && (
-				<div className='flex flex-col gap-2'>
-					<Skeleton className='h-24 w-full' />
-					<Skeleton className='h-24 w-full' />
-				</div>
-			)}
 
 			{bookingsQuery.error && (
 				<p className='text-destructive text-sm'>
@@ -31,21 +88,23 @@ export function BookingsPage() {
 				</p>
 			)}
 
-			{bookingsQuery.data && bookingsQuery.data.data.length === 0 && (
-				<p className='text-muted-foreground text-sm'>No bookings yet.</p>
-			)}
+			<DataTable
+				columns={columns}
+				data={bookingsQuery.data?.data ?? []}
+				emptyLabel='No bookings yet.'
+				getRowId={(booking) => booking.id}
+				isLoading={bookingsQuery.isPending}
+				rowHeight={52}
+			/>
 
-			{bookingsQuery.data?.data.map((booking) => (
-				<BookingRow
-					key={booking.id}
-					booking={booking}
-					resourceLabel={resourceLabelsById.get(booking.resourceId) ?? 'Resource'}
-					expanded={expandedId === booking.id}
-					onToggle={() =>
-						setExpandedId((current) => (current === booking.id ? undefined : booking.id))
-					}
+			{viewingBookingId && (
+				<BookingDetailsModal
+					bookingId={viewingBookingId}
+					onChanged={handleChanged}
+					onOpenChange={(open) => !open && setViewingBookingId(undefined)}
+					open
 				/>
-			))}
+			)}
 		</div>
 	);
 }

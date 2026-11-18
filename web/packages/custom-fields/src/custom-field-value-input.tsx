@@ -5,7 +5,9 @@ import {
 	DatePicker,
 	DateTimePicker,
 	formatCalendarDate,
+	IconButton,
 	Input,
+	Label,
 	padNumber,
 	parseCalendarDateTime,
 	Select,
@@ -14,6 +16,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '@booking-core/ui';
+import { createMockFileId, mockFileName } from './mock-file-id';
 
 export interface ReferenceOption {
 	value: string;
@@ -30,7 +33,7 @@ export interface CustomFieldValueInputProps {
 }
 
 /** `datetime` fields store a full ISO string (docs/domain/configuration.md); `DateTimePicker` works in `"YYYY-MM-DD HH:MM:SS"`. */
-function isoToDateTimePickerValue(value: string): string {
+export function isoToDateTimePickerValue(value: string): string {
 	const date = new Date(value);
 
 	if (Number.isNaN(date.getTime())) {
@@ -41,7 +44,7 @@ function isoToDateTimePickerValue(value: string): string {
 	return `${formatCalendarDate(date)} ${time}`;
 }
 
-function dateTimePickerValueToIso(value: string): string | undefined {
+export function dateTimePickerValueToIso(value: string): string | undefined {
 	return parseCalendarDateTime(value)?.toISOString();
 }
 
@@ -161,17 +164,91 @@ export function CustomFieldValueInput({
 			);
 		}
 
-		default:
-			// multi_select, file, multi_file: no dedicated input yet.
+		case 'multi_select': {
+			const selected = Array.isArray(value) ? value.map(String) : [];
+			function toggle(optionValue: string, checked: boolean) {
+				const next = checked
+					? [...selected, optionValue]
+					: selected.filter((item) => item !== optionValue);
+				onChange(next.length > 0 ? next : undefined);
+			}
 			return (
-				<ClearableInput
-					id={id}
-					clearLabel='Clear'
-					onChange={(e) => onChange(e.target.value || undefined)}
-					onClear={() => onChange(undefined)}
-					placeholder={`${field.type} — enter raw value`}
-					value={typeof value === 'string' ? value : ''}
-				/>
+				<div className='flex flex-col gap-1.5'>
+					{(field.options ?? []).map((option) => {
+						const optionId = `${id}-${option.value}`;
+						return (
+							<div className='flex items-center gap-2 text-sm' key={option.value}>
+								<Checkbox
+									checked={selected.includes(option.value)}
+									id={optionId}
+									onCheckedChange={(checked) => toggle(option.value, Boolean(checked))}
+								/>
+								<Label htmlFor={optionId}>{option.label}</Label>
+							</div>
+						);
+					})}
+				</div>
 			);
+		}
+
+		case 'file': {
+			const fileName = typeof value === 'string' ? mockFileName(value) : undefined;
+			return (
+				<div className='flex items-center gap-2'>
+					<input
+						className='text-sm'
+						id={id}
+						onChange={(e) => {
+							const picked = e.target.files?.[0];
+							onChange(picked ? createMockFileId(picked.name) : undefined);
+						}}
+						type='file'
+					/>
+					{fileName && <span className='text-muted-foreground text-xs'>{fileName}</span>}
+				</div>
+			);
+		}
+
+		case 'multi_file': {
+			const fileIds = Array.isArray(value) ? value.map(String) : [];
+			function removeFile(fileId: string) {
+				const next = fileIds.filter((id) => id !== fileId);
+				onChange(next.length > 0 ? next : undefined);
+			}
+			return (
+				<div className='flex flex-col gap-2'>
+					<input
+						className='text-sm'
+						id={id}
+						multiple
+						onChange={(e) => {
+							const picked = Array.from(e.target.files ?? []);
+							if (picked.length === 0) return;
+							onChange([...fileIds, ...picked.map((picked) => createMockFileId(picked.name))]);
+							e.target.value = '';
+						}}
+						type='file'
+					/>
+					{fileIds.length > 0 && (
+						<ul className='flex flex-col gap-1'>
+							{fileIds.map((fileId) => (
+								<li className='flex items-center gap-2 text-xs' key={fileId}>
+									<span>{mockFileName(fileId)}</span>
+									<IconButton
+										icon='X'
+										label='Remove file'
+										onClick={() => removeFile(fileId)}
+										variant='ghost'
+									/>
+								</li>
+							))}
+						</ul>
+					)}
+				</div>
+			);
+		}
+
+		default:
+			return field.type satisfies never;
 	}
 }

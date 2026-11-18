@@ -5,7 +5,13 @@ export interface TimeRange {
 	end: string;
 }
 
-/** Statuses that hold the slot — everything else (cancelled, rejected, expired, no_show) left it free. */
+/**
+ * Statuses that hold the slot — everything else (cancelled, rejected, expired,
+ * no_show) left it free. Includes `completed` deliberately, unlike
+ * `ACTIVE_STATUSES` in api-client's bookingsOperations.ts: a completed
+ * booking still blocks the calendar slot it occupied, but isn't "active" for
+ * rule-evaluation purposes like counting toward a booking quota.
+ */
 const BLOCKING_STATUSES: ReadonlySet<Booking['status']> = new Set([
 	'awaiting_payment',
 	'pending_approval',

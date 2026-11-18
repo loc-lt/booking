@@ -5,6 +5,5 @@
   "code": "BOOKING_DENIED",
   "reasons": [
     { "ruleId": "guests-max-2h", "message": "Guests can book at most 2 hours" }
-  ],
-  "errors": []
+  ]
 }

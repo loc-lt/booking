@@ -15,4 +15,6 @@ export interface BookingHistoryEntry {
   toStatus: BookingStatus;
   occurredAt: string;
   actor: Actor;
+  /** Shown to the member — set on moves that carry one, e.g. a rejection. */
+  reason?: string;
 }

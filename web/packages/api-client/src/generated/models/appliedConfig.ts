@@ -9,6 +9,7 @@
 import type { BookingConfirmation } from "./bookingConfirmation";
 import type { CheckInPolicy } from "./checkInPolicy";
 import type { CancellationPolicy } from "./cancellationPolicy";
+import type { PaymentPolicy } from "./paymentPolicy";
 
 /**
  * The resource type's policies at the moment this booking was made. Changing settings later never changes this.
@@ -19,4 +20,5 @@ export interface AppliedConfig {
   confirmation: BookingConfirmation;
   checkIn: CheckInPolicy;
   cancellation: CancellationPolicy;
+  payment?: PaymentPolicy;
 }

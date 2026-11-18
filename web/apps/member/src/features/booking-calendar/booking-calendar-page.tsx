@@ -1,31 +1,56 @@
 import {
 	type Booking,
+	createBookingWithIdempotencyKey,
+	getGetResourceHoursQueryKey,
+	getListAvailabilityExceptionsQueryKey,
+	getListAvailabilityExceptionsQueryOptions,
 	getListBookingsQueryKey,
+	useAllPages,
 	useCancelBooking,
 	useCreateBooking,
+	useGetResourceHours,
+	useListResourceTypes,
 } from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
 import {
+	availabilityExceptionsForResource,
 	BookingCreatePanel,
 	BookingDetailsPanel,
 	BookingMonthGrid,
 	BookingTimeGrid,
 	CalendarToolbar,
 	getErrorCode,
-	ResourceSelect,
+	getErrorDetail,
+	ResourceCardList,
+	ResourceTypeCardList,
 	type TimeRange,
 	toDateKey,
 	toLocalDate,
 	useBookingCalendarNavigation,
 } from '@booking-core/booking-ui';
-import { Calendar, Card, CardContent, CardHeader, Icon, Skeleton } from '@booking-core/ui';
+import { isBookingScoped, isResourceScoped } from '@booking-core/custom-fields';
+import {
+	Calendar,
+	Card,
+	CardContent,
+	CardHeader,
+	CardTitle,
+	Icon,
+	Skeleton,
+	useIsMobile,
+} from '@booking-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { auth } from '@/auth';
+import { isOwnBooking } from './is-own-booking';
+
+/** Matches the page's `lg:` breakpoint, so the stacked layout and the Day-only
+ * view restriction always switch together. */
+const MOBILE_BREAKPOINT = 1024;
 
 type Panel = { mode: 'create'; range: TimeRange } | { mode: 'details'; booking: Booking } | null;
 
-/** Member calendar — pick a resource, see every booking on it by Day/Week/Month, book a free slot by dragging on the grid, and cancel a booking of your own. */
+/** Member calendar — pick a resource type then a resource, see every booking on it by Day/Week/Month, book a free slot by dragging on the grid, and cancel a booking of your own. */
 export function BookingCalendarPage() {
 	const [panel, setPanel] = useState<Panel>(null);
 	// The grid's highlight tracks this separately from `panel.range` (which only
@@ -33,6 +58,10 @@ export function BookingCalendarPage() {
 	// fields there updates the highlight live without resetting the panel.
 	const [highlightRange, setHighlightRange] = useState<TimeRange | null>(null);
 	const [createValues, setCreateValues] = useState<Record<string, unknown>>({});
+	// Minted once per submit attempt, not per render — reused across retries
+	// of the same attempt (so the server's replay path actually applies) and
+	// cleared whenever a new one starts (handleSelectRange, handleClearPanel).
+	const idempotencyKeyRef = useRef<string | undefined>(undefined);
 
 	// Navigating away (resource/view-mode/day change) only drops the open
 	// panel and highlight — unlike a successful submit, it leaves any
@@ -45,7 +74,20 @@ export function BookingCalendarPage() {
 	const handleClearPanel = useCallback(() => {
 		clearSelection();
 		setCreateValues({});
+		idempotencyKeyRef.current = undefined;
 	}, [clearSelection]);
+
+	const resourceTypesQuery = useListResourceTypes();
+	const resourceTypes = resourceTypesQuery.data?.data ?? [];
+	const [selectedResourceTypeId, setSelectedResourceTypeId] = useState<string>();
+
+	// Pick the first resource type once the list loads, if nothing's selected yet —
+	// same reasoning as the resource auto-select in useBookingCalendarNavigation.
+	useEffect(() => {
+		if (!selectedResourceTypeId && resourceTypes.length > 0) {
+			setSelectedResourceTypeId(resourceTypes[0]?.id);
+		}
+	}, [resourceTypes, selectedResourceTypeId]);
 
 	const {
 		bookingsByDay,
@@ -54,6 +96,9 @@ export function BookingCalendarPage() {
 		resources,
 		selectedResource,
 		selectedResourceId,
+		siteOffset,
+		siteTimezone,
+		siteQuery,
 		viewMode,
 		referenceDate,
 		setReferenceDate,
@@ -64,10 +109,97 @@ export function BookingCalendarPage() {
 		handleSelectDay,
 		handleNavigate,
 		handleToday,
-	} = useBookingCalendarNavigation({ onNavigate: clearSelection });
+	} = useBookingCalendarNavigation({
+		audience: 'member',
+		onNavigate: clearSelection,
+		resourceTypeId: selectedResourceTypeId,
+	});
+
+	const isMobile = useIsMobile(MOBILE_BREAKPOINT);
+	// Browser-local, matching `referenceDate`/`handleToday` below rather than
+	// the grid's own site-time "today" — the sidebar picker already navigates
+	// in the viewer's local calendar days.
+	const todayDateKey = toDateKey(new Date());
+
+	// Week needs more width than a phone has, and Month's day cells are too
+	// cramped to read on a small screen — mobile sticks to Day only.
+	useEffect(() => {
+		if (isMobile && viewMode !== 'day') {
+			handleViewModeChange('day');
+		}
+	}, [isMobile, viewMode, handleViewModeChange]);
+
+	const resourcesOfSelectedType = resources.filter(
+		(resource) => resource.resourceTypeId === selectedResourceTypeId,
+	);
+	const selectedResourceType = resourceTypes.find((type) => type.id === selectedResourceTypeId);
+	const resourceScopedFields = selectedResourceType?.fields.filter(isResourceScoped) ?? [];
+	// The create panel collects values from the member, so it only ever asks
+	// for booking-scoped fields — a resource-scoped field (e.g. "has phone
+	// charger") is fixed once on the resource itself and must never be asked
+	// again at booking time (docs/domain/configuration.md's field scope table).
+	const bookingScopedFields = selectedResourceType?.fields.filter(isBookingScoped) ?? [];
+	// Falls back to the grid/panel's own default (15) until the resource type loads.
+	const slotMinutes = selectedResourceType?.availabilityConfig.slotMinutes;
+	const bufferMinutes = selectedResourceType?.availabilityConfig.bufferMinutes;
+	const availabilityExceptionsQuery = useAllPages((cursor) =>
+		getListAvailabilityExceptionsQueryOptions(
+			{ limit: 100, cursor },
+			{
+				query: {
+					queryKey: getListAvailabilityExceptionsQueryKey({ limit: 100, cursor }),
+					refetchOnMount: 'always',
+					refetchOnWindowFocus: 'always',
+				},
+			},
+		),
+	);
+	const hoursQuery = useGetResourceHours(selectedResourceId ?? '', {
+		query: {
+			enabled: !!selectedResourceId,
+			queryKey: getGetResourceHoursQueryKey(selectedResourceId ?? ''),
+			refetchOnMount: 'always',
+			refetchOnWindowFocus: 'always',
+		},
+	});
+	const schedulePending =
+		availabilityExceptionsQuery.isPending ||
+		(!!selectedResource && (hoursQuery.isPending || siteQuery.isPending));
+	const scheduleError =
+		availabilityExceptionsQuery.errorCode ??
+		(hoursQuery.error
+			? getErrorCode(hoursQuery.error)
+			: siteQuery.error
+				? getErrorCode(siteQuery.error)
+				: !schedulePending && !availabilityExceptionsQuery.isComplete
+					? 'TOO_MANY_EXCEPTIONS'
+					: undefined);
+	const scheduleReady = !!selectedResource && !schedulePending && !scheduleError;
+
+	const blackoutDates = availabilityExceptionsForResource(
+		[...availabilityExceptionsQuery.items],
+		selectedResource,
+	);
+
+	// Resolves `reference`-type custom field values regardless of which type is selected.
+	const referenceOptions: Record<string, { value: string; label: string }[]> = {};
+	for (const resource of resources) {
+		const existing = referenceOptions[resource.resourceTypeId] ?? [];
+		existing.push({ value: resource.id, label: resource.label });
+		referenceOptions[resource.resourceTypeId] = existing;
+	}
 
 	const queryClient = useQueryClient();
-	const createBooking = useCreateBooking();
+	const createBooking = useCreateBooking({
+		mutation: {
+			mutationFn: ({ data }) => {
+				if (!idempotencyKeyRef.current) {
+					idempotencyKeyRef.current = crypto.randomUUID();
+				}
+				return createBookingWithIdempotencyKey(data, idempotencyKeyRef.current);
+			},
+		},
+	});
 	const cancelBooking = useCancelBooking();
 
 	useEffect(() => {
@@ -85,6 +217,7 @@ export function BookingCalendarPage() {
 	const handleSelectRange = (range: TimeRange) => {
 		setPanel({ mode: 'create', range });
 		setHighlightRange(range);
+		idempotencyKeyRef.current = undefined;
 	};
 
 	const handleSelectBooking = (booking: Booking) => {
@@ -97,7 +230,7 @@ export function BookingCalendarPage() {
 	}, []);
 
 	const handleCreateSubmit = (range: TimeRange) => {
-		if (!selectedResourceId) return;
+		if (!selectedResourceId || !scheduleReady) return;
 
 		createBooking.mutate(
 			{
@@ -142,22 +275,125 @@ export function BookingCalendarPage() {
 		</p>
 	) : undefined;
 
-	const isOwnBooking = (booking: Booking) => booking.memberId === auth.currentMemberId();
+	const gridTitle = selectedResource ? (
+		<>
+			{selectedResource.label}
+			<span className='text-muted-foreground ml-2 text-base font-normal'>{toolbarTitle}</span>
+		</>
+	) : (
+		toolbarTitle
+	);
 
 	return (
-		<div className='flex flex-col gap-4 p-6 lg:h-[calc(100vh-3rem)] lg:flex-row'>
-			<div className='flex w-full shrink-0 flex-col gap-4 lg:w-56'>
-				<ResourceSelect
-					disabled={resources.length === 0}
-					onValueChange={handleResourceChange}
-					placeholder='Select a resource'
-					resources={resources}
-					value={selectedResourceId}
-				/>
+		<div className='flex w-full flex-col gap-4 p-6 lg:h-[calc(100svh-6rem)] lg:flex-row lg:overflow-hidden'>
+			<div className='flex w-full shrink-0 flex-col gap-4 lg:h-full lg:min-h-0 lg:w-72 lg:overflow-y-auto'>
+				<Card className='shrink-0 lg:h-[30%]'>
+					<CardHeader className='shrink-0'>
+						<CardTitle>Resource type</CardTitle>
+					</CardHeader>
+					<CardContent className='lg:min-h-0 lg:flex-1 lg:overflow-y-auto'>
+						{resourceTypesQuery.isPending ? (
+							<Skeleton className='h-24 w-full' />
+						) : resourceTypesQuery.error ? (
+							<p className='text-destructive text-sm'>
+								Couldn't load resource types ({getErrorCode(resourceTypesQuery.error)}).
+							</p>
+						) : (
+							<ResourceTypeCardList
+								onValueChange={setSelectedResourceTypeId}
+								resourceTypes={resourceTypes}
+								resources={resources}
+								value={selectedResourceTypeId}
+							/>
+						)}
+					</CardContent>
+				</Card>
 
-				<Card>
+				<Card className='shrink-0 lg:min-h-0 lg:flex-1'>
+					<CardHeader className='shrink-0'>
+						<CardTitle>Resource</CardTitle>
+					</CardHeader>
+					<CardContent className='lg:min-h-0 lg:flex-1 lg:overflow-y-auto'>
+						<ResourceCardList
+							disabled={resourcesOfSelectedType.length === 0}
+							fields={resourceScopedFields}
+							onValueChange={handleResourceChange}
+							referenceOptions={referenceOptions}
+							resources={resourcesOfSelectedType}
+							value={selectedResourceId}
+						/>
+					</CardContent>
+				</Card>
+			</div>
+
+			<div className='order-3 flex min-h-0 min-w-0 flex-1 flex-col lg:order-none'>
+				<Card className='min-h-0 flex-1'>
+					<CardHeader className='shrink-0'>
+						<CalendarToolbar
+							availableViewModes={isMobile ? ['day'] : undefined}
+							onNext={() => handleNavigate(1)}
+							onPrevious={() => handleNavigate(-1)}
+							onToday={handleToday}
+							onViewModeChange={handleViewModeChange}
+							title={gridTitle}
+							viewMode={viewMode}
+						/>
+					</CardHeader>
+					<CardContent className='flex min-h-0 flex-1 flex-col'>
+						{isLoading || schedulePending ? (
+							<Skeleton className='h-full w-full' />
+						) : !selectedResource ? (
+							<div className='flex h-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed text-center'>
+								<Icon className='text-muted-foreground size-8' name='DoorClosed' />
+								<p className='font-medium'>No resources available</p>
+								<p className='text-muted-foreground text-sm'>Check back once one's set up.</p>
+							</div>
+						) : scheduleError ? (
+							<div className='flex h-full items-center justify-center rounded-xl border border-dashed p-6 text-center'>
+								<p className='text-destructive text-sm'>
+									Couldn't load the complete opening schedule ({scheduleError}).
+								</p>
+							</div>
+						) : viewMode === 'month' ? (
+							<BookingMonthGrid
+								blackoutDates={blackoutDates}
+								weeklyHours={hoursQuery.data?.weekly}
+								siteTimezone={siteTimezone}
+								bookingsByDay={bookingsByDay}
+								onNavigateMonth={handleNavigate}
+								onSelectBooking={handleSelectBooking}
+								onSelectDay={handleSelectDay}
+								referenceDate={referenceDate}
+								siteOffset={siteOffset}
+							/>
+						) : (
+							<BookingTimeGrid
+								weeklyHours={hoursQuery.data?.weekly}
+								siteTimezone={siteTimezone}
+								blackoutDates={blackoutDates}
+								bookingsByDay={bookingsByDay}
+								bufferMinutes={bufferMinutes}
+								days={visibleDays}
+								minSelectionMinutes={slotMinutes}
+								onSelectBooking={handleSelectBooking}
+								onSelectRange={handleSelectRange}
+								selectedBookingId={panel?.mode === 'details' ? panel.booking.id : undefined}
+								selectedRange={highlightRange}
+								siteOffset={siteOffset}
+								snapMinutes={slotMinutes}
+							/>
+						)}
+					</CardContent>
+				</Card>
+			</div>
+
+			<div className='contents lg:flex lg:h-full lg:w-80 lg:shrink-0 lg:flex-col lg:gap-4 lg:overflow-y-auto'>
+				<Card className='order-2 shrink-0 lg:order-none'>
 					<CardContent className='px-2'>
 						<Calendar
+							disabled={(date) => toDateKey(date) < todayDateKey}
+							fullWidth
+							highlightCurrentWeek
 							mode='single'
 							month={toLocalDate(referenceDate)}
 							onMonthChange={(date) => setReferenceDate(toDateKey(date))}
@@ -166,70 +402,41 @@ export function BookingCalendarPage() {
 						/>
 					</CardContent>
 				</Card>
-			</div>
 
-			<div className='flex min-h-0 min-w-0 flex-1 flex-col'>
-				<Card className='min-h-0 flex-1'>
-					<CardHeader className='shrink-0'>
-						<CalendarToolbar
-							onNext={() => handleNavigate(1)}
-							onPrevious={() => handleNavigate(-1)}
-							onToday={handleToday}
-							onViewModeChange={handleViewModeChange}
-							title={toolbarTitle}
-							viewMode={viewMode}
-						/>
-					</CardHeader>
-					<CardContent className='flex min-h-0 flex-1 flex-col'>
-						{isLoading ? (
-							<Skeleton className='h-full w-full' />
-						) : resources.length === 0 ? (
-							<div className='flex h-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed text-center'>
-								<Icon className='text-muted-foreground size-8' name='DoorClosed' />
-								<p className='font-medium'>No resources yet</p>
-								<p className='text-muted-foreground text-sm'>Check back once one's set up.</p>
-							</div>
-						) : viewMode === 'month' ? (
-							<BookingMonthGrid
-								bookingsByDay={bookingsByDay}
-								onNavigateMonth={handleNavigate}
-								onSelectBooking={handleSelectBooking}
-								onSelectDay={handleSelectDay}
-								referenceDate={referenceDate}
-							/>
-						) : (
-							<BookingTimeGrid
-								bookingsByDay={bookingsByDay}
-								days={visibleDays}
-								onSelectBooking={handleSelectBooking}
-								onSelectRange={handleSelectRange}
-								selectedBookingId={panel?.mode === 'details' ? panel.booking.id : undefined}
-								selectedRange={highlightRange}
-							/>
-						)}
-					</CardContent>
-				</Card>
-			</div>
-
-			<div className='w-full shrink-0 lg:w-80'>
-				<Card>
+				<Card className='order-4 shrink-0 lg:order-none'>
 					<CardContent>
-						{panel?.mode === 'create' ? (
+						{panel?.mode === 'create' && !scheduleReady ? (
+							<p
+								className={
+									scheduleError ? 'text-destructive text-sm' : 'text-muted-foreground text-sm'
+								}
+							>
+								{scheduleError
+									? `Couldn't load the complete opening schedule (${scheduleError}).`
+									: 'Loading opening schedule…'}
+							</p>
+						) : panel?.mode === 'create' ? (
 							<BookingCreatePanel
+								weeklyHours={hoursQuery.data?.weekly}
+								siteTimezone={siteTimezone}
+								blackoutDates={blackoutDates}
 								bookingsByDay={bookingsByDay}
 								error={
 									createBooking.error ? (
 										<p className='text-destructive text-sm'>
-											Couldn't book this slot ({getErrorCode(createBooking.error)}).
+											{getErrorDetail(createBooking.error) ??
+												`Couldn't book this slot (${getErrorCode(createBooking.error)}).`}
 										</p>
 									) : undefined
 								}
-								fields={fields}
+								fields={bookingScopedFields}
 								initialRange={panel.range}
 								isSubmitting={createBooking.isPending}
 								onRangeChange={handleRangeChange}
 								onSubmit={handleCreateSubmit}
 								onValuesChange={setCreateValues}
+								siteOffset={siteOffset}
+								stepMinutes={slotMinutes}
 								values={createValues}
 							/>
 						) : panel?.mode === 'details' ? (
@@ -239,7 +446,9 @@ export function BookingCalendarPage() {
 								fields={fields}
 								isCancelling={cancelBooking.isPending}
 								onCancel={
-									isOwnBooking(panel.booking) ? () => handleCancel(panel.booking) : undefined
+									isOwnBooking(panel.booking, auth.currentMemberId())
+										? () => handleCancel(panel.booking)
+										: undefined
 								}
 								resourceLabel={selectedResource?.label}
 							/>
