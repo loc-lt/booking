@@ -44,6 +44,8 @@ A reference is normally a `resource`-scoped field: an admin assigns the specific
 
 A resource type can reference any other resource type, including itself. The core only stores the id and resolves it for display; it doesn't enforce lifecycle coupling (e.g. deleting a referenced resource doesn't cascade) — that stays a cross-product concern, same as [core-boundaries.md](../core-boundaries.md) describes for anything else a specific product needs.
 
+A reference field may also be marked `mustBeAvailable` (D-006). Pipeline step 2 ([booking.md](booking.md)) then checks the referenced resource's own schedule — hours, blackouts, buffers — the same way it checks the primary resource, before the booking is offered or confirmed. This is how staff and service-provider scheduling works: the provider is just another resource type with its own resource-specific schedule, referenced from the appointment type's booking form.
+
 ### Field types
 
 | Type | Stored as | Validations |

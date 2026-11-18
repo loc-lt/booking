@@ -6,7 +6,7 @@ A rule is **scope + condition + consequence + priority**: what the condition com
 | --- | --- |
 | Scope | Tenant, site, resource type or resource |
 | Condition (`when`) | JSONLogic over a fixed context: `booking`, `resource`, `user`, `user.roles`, `time`, `usage` |
-| Consequence | `deny`, `require_approval` or `require_payment` — what happens when the condition matches (`pricing` may be added later) |
+| Consequence | `deny`, `require_approval`, `require_payment` or `set_price` — what happens when the condition matches |
 | Priority | Higher runs first |
 
 ## How rules are evaluated
@@ -18,6 +18,8 @@ A rule is **scope + condition + consequence + priority**: what the condition com
 5. Return a decision and a **trace** naming every rule that matched and what it did.
 
 `require_payment` sits alongside the resource type's payment policy ([booking.md](booking.md)), not instead of it: it can push a booking the policy wouldn't otherwise gate into `awaiting_payment`, the same way `require_approval` can add approval on top of a policy that doesn't ask for it. It never skips a payment the policy already takes earlier (e.g. `upfront`'s hold at submit).
+
+A `set_price` rule sets the booking's price when its condition matches — the mechanism behind dynamic pricing: peak/off-peak, weekday/weekend, seasonal or customer-segment rates (D-004). Unlike `deny`, `require_approval` and `require_payment`, which all accumulate across every matching rule, only the highest-priority matching `set_price` rule sets the price — prices never stack. Without a match, the resource type's base price plan applies.
 
 An enabled `require_payment` rule can only be published when every resource type its current scope reaches has a positive `flowConfig.payment.amountMinor`. The console rejects an unpriced scope immediately instead of publishing a rule that would silently make no difference. Disabled drafts may be saved first, but the same validation runs when they are enabled.
 

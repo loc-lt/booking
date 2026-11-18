@@ -23,3 +23,6 @@
 | **Seed** | A demo tenant defined as configuration data in `seeds/`, applied through the public API. |
 | **Contract** | `contracts/openapi.yaml`, the API description both sides follow. |
 | **Mock mode** | A frontend app running against generated mock APIs instead of the real backend. |
+| **Credit** | A prepaid unit (session, hour, or pass) a customer buys in advance and spends when booking, tracked as a balance (D-003). |
+| **Booking series** | A group of bookings created from one recurring request, sharing a `seriesId`; each occurrence is an ordinary booking that runs the full pipeline on its own (D-005). |
+| **Channel** | One way a notification can be delivered — email, SMS, Zalo ZNS — enabled per event, per tenant (D-008). |
