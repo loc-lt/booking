@@ -21,6 +21,7 @@ One merged, read-top-to-bottom copy of everything under [`docs/`](docs/), for an
   - [Backend guide](#backend-guide)
   - [Analytics and tracking](#analytics-and-tracking)
   - [Operations](#operations)
+  - [AI service](#ai-service)
 - **Project**
   - [Decision log](#decision-log)
 
@@ -126,6 +127,7 @@ One Flask application split into core modules, one PostgreSQL database with per-
 | Client and mocks | Orval generates typed hooks, Zod schemas and MSW mocks from the contract |
 | Rules | JSONLogic, evaluated in Python and in the browser |
 | Auth | The core issues and verifies its own JWTs (D-003) |
+| AI service | Python, FastAPI, a local decision model on GPU; called only by the core (D-004, [ai.md](#ai-service)) |
 | Analytics and errors | PostHog and Sentry, hosted |
 | Code and CI | Private GitLab, GitLab CI, GitLab container and package registries |
 | Demo hosting | Our physical server, Docker Compose, Caddy |
@@ -151,6 +153,8 @@ Each module owns its data and talks to others only through its public service.
 
 Later: **Payments** (plugs into the lifecycle's payment hook), files and media, search.
 
+Next to the core, not inside it, runs the **AI service**. It turns an admin's plain-language request into a configuration draft. It is a separate deployment because it needs a GPU and its own release cycle. It is stateless, reachable only from the core over the internal network, and never publishes anything: the core validates the draft and an admin publishes it. See [ai.md](#ai-service).
+
 ### Repo layout
 
 ```text
@@ -163,8 +167,10 @@ booking-core/
 │   │   ├── console/          operators: sites, resource types, fields, rules, flows, approvals
 │   │   └── member/           members: search, book, my bookings, check in, cancel
 │   └── mock-server/          local stand-in API: runs the apps' shared mock data as one real server, so console and member see each other's changes before core/api exists for a feature
+├── ai/                       AI service: plain language → configuration drafts, called only by the core
 ├── seeds/                    demo tenants as configuration data
 ├── contracts/openapi.yaml    the API contract
+├── contracts/ai-service.yaml the AI service's internal contract
 ├── infra/                    Dockerfiles, Compose files, Caddyfile
 ├── docs/                     these docs
 └── .gitlab-ci.yml            the pipeline
@@ -353,6 +359,8 @@ A rule is **scope + condition + consequence + priority**: what the condition com
 
 `require_payment` sits alongside the resource type's payment policy ([booking.md](#booking-pipeline-lifecycle-policies)), not instead of it: it can push a booking the policy wouldn't otherwise gate into `awaiting_payment`, the same way `require_approval` can add approval on top of a policy that doesn't ask for it. It never skips a payment the policy already takes earlier (e.g. `upfront`'s hold at submit).
 
+An enabled `require_payment` rule can only be published when every resource type its current scope reaches has a positive `flowConfig.payment.amountMinor`. The console rejects an unpriced scope immediately instead of publishing a rule that would silently make no difference. Disabled drafts may be saved first, but the same validation runs when they are enabled.
+
 The same rules run in Python (the server's decision) and in the browser (admin impact checks). A shared file of example rules and expected results runs against both evaluators in the pipeline, so they can never disagree silently.
 
 ### The condition builder's clause types
@@ -372,7 +380,7 @@ A rule wanting both a minimum and a maximum notice period (e.g. "at least 1 hour
 ### Limits
 
 - No loops, no external calls inside conditions, and a cap on rules per consequence. Anything beyond that is an extension.
-- AI-written rules return rule JSON, which is validated against the rule schema, checked for impact, and published by a person. The model never publishes.
+- AI-written rules come from the AI service ([ai.md](#ai-service)) through the core, as drafts in the condition builder's clause form. The core validates them against the rule schema, the admin can check their impact, and a person publishes them. The model never publishes.
 
 ### Impact analysis before publishing
 
@@ -597,6 +605,8 @@ For anyone working in `web/apps/` or `web/packages/`. Shared rules live in the r
 | Tracking, errors | PostHog and Sentry, set up by `app-kit` |
 | Unit and component tests | Vitest, React Testing Library |
 | Component preview | Storybook (`web/storybook`), one instance for every package and app |
+
+Cursor paging may also drive TanStack Query with the Orval-generated query-options factories via `useQueries` (one query per page), which keeps keys and fetchers generated so prefix invalidation still matches.
 
 #### Two validators, two jobs
 
@@ -875,9 +885,20 @@ We build product and UX analytics first, to answer: how many people use our prod
 | `booking.confirmed` (server) | Lifecycle confirms | path, minutesSinceSearch | Member booking |
 | `booking.denied` (server) | A rule blocks | ruleIds | What blocks them |
 | `resource_type_created` | Admin saves a type | fieldCount | Tenant setup |
-| `resource_created` | Admin adds a resource to a type | resourceTypeId | Tenant setup |
+| `resource_created` | Admin adds a resource to a type and site | resourceTypeId, siteId | Tenant setup |
+| `sites_viewed` | Admin opens site management | resultsCount | Tenant setup |
+| `site_created` | Admin creates a site | siteId, timezone | Tenant setup |
+| `site_updated` | Admin saves a site's name or address | siteId | Tenant setup |
+| `site_closed` | Admin closes a site after the booking-safety check passes | siteId | Tenant setup |
+| `site_reopened` | Admin reopens a closed site | siteId | Tenant setup |
+| `site_hours_updated` | Admin replaces a site's weekly hours | siteId, rangeCount | Tenant setup |
+| `resource_hours_updated` | Admin saves a resource-specific weekly-hours override | resourceId, rangeCount | Tenant setup |
+| `resource_hours_inheritance_restored` | Admin removes a resource hours override | resourceId | Tenant setup |
 | `resource_type_flow_config_updated` | Admin saves a type's flow config | resourceTypeId, confirmation | Tenant setup |
+| `scope_node_selected` | Admin selects a node in the resource workspace | kind (site, type or resource), ruleCount | Tenant setup |
+| `site_context_selected` | Admin changes the active site context in a site-aware screen | siteId, screen | Tenant setup |
 | `rule_published` | Admin publishes a rule | consequence | Rule change |
+| `rule_enabled_changed` | Admin enables or disables a rule | consequence, enabled, scope | Rule change |
 | `rule_ai_draft_generated` | Admin generates a rule draft from plain language | consequence | Rule change |
 | `survey_answered` | Member answers the post-booking survey | score | Do they like it |
 | `my_bookings_viewed` | Member opens "My bookings" | resultsCount | — |
@@ -888,6 +909,10 @@ We build product and UX analytics first, to answer: how many people use our prod
 | `booking_rejected` | Admin rejects a pending booking | resourceTypeId | Admin approvals |
 | `booking_completed` | Admin ends a checked-in booking early | resourceTypeId | — |
 | `booking_no_show` | Admin marks a confirmed booking as no-show | resourceTypeId | What blocks them |
+| `payments_reconciliation_viewed` | Admin opens payment reconciliation | resultsCount | — |
+| `payment_marked_paid` | Admin records an off-gateway payment as received | source (`booking_details` or `reconciliation`) | — |
+| `blackout_created` | Admin saves a blackout (a `block` availability exception) | scope (site or resource), affectedBookingsCount | — |
+| `blackout_deleted` | Admin removes a blackout | scope | — |
 
 
 ---
@@ -968,6 +993,156 @@ A merge request can't be merged until the pipeline passes.
 
 ---
 
+<!-- source: docs/ai.md -->
+
+## AI service
+
+The AI service turns an admin's plain-language request into a configuration draft. The admin describes a rule ("guests book at most 2 hours"), the core sends that text to the AI service, and the service returns a structured draft that the admin reviews in the normal editor. Admins no longer have to work out which settings to click; they only check that the draft says what they meant.
+
+The service runs a **local decision model**: a model that picks answers from options we give it, rather than generating free text. Why we chose this over an LLM: [D-004 in decisions.md](#decision-log).
+
+### Scope
+
+| Version | Tasks |
+| --- | --- |
+| v1 | `rule_draft`: plain language → one or more rule drafts ([domain/rules.md](#rules)) |
+| Later | Other configuration, such as resource-type flow config or availability. Each one is a new task; the service itself does not change |
+
+### How it fits
+
+```text
+Console ──► core API ──► AI service ──► draft
+              │  (internal network only)
+              └── validates the draft, checks impact; the admin publishes
+```
+
+- **Only the core calls it.** The service is never exposed publicly. Frontends reach it through a core endpoint, so authentication, tenancy and rate limits stay in the core.
+- **Stateless.** Each request carries everything the service needs, including the tenant's catalog (sites, resource types, groups). The service has no database and never sees which tenant or product it is serving ([core-boundaries.md](#core-boundaries)).
+- **It proposes, the caller decides.** The service guarantees that its response matches its own contract. Business validation, such as the rule schema, the pricing check for `require_payment` and impact analysis, is the caller's job. The model never publishes anything ([domain/rules.md](#rules)).
+- **One request, one answer.** No multi-turn conversation. When the model is unsure, it says so in `clarifications` instead of guessing.
+
+### How a request is answered
+
+```text
+text + catalog
+ → 1. Extract   deterministic parsers find candidate values: numbers, durations, hours, day counts (Vietnamese and English)
+ → 2. Decide    the decision model answers the task's fixed questions, each from a closed list of options
+ → 3. Assemble  the answers become a draft; any answer below the confidence threshold becomes a clarification
+```
+
+The decision model only ever **chooses**. Values it can't choose from a fixed list, such as "120 minutes", come from step 1 as candidates, and the model picks among them. A model swap changes step 2 only; the questions (step 2's input) and the assembler stay the same.
+
+### Contract
+
+The service has its own contract, `contracts/ai-service.yaml`, separate from the core's public API. Changes to it follow the same contract-first workflow as [api.md](#api). The core's endpoint that admins use, `POST /rules/drafts`, lives in `contracts/openapi.yaml` as usual.
+
+| Request field | Meaning |
+| --- | --- |
+| `task` | Which task to run, e.g. `rule_draft` |
+| `locale` | The language of the text, e.g. `vi` or `en` |
+| `text` | The admin's request, as typed |
+| `catalog` | The options the model may refer to: sites, resource types, resources and groups, each as an `id` and a `name` |
+
+| Response field | Meaning |
+| --- | --- |
+| `taskVersion`, `modelVersion` | Exactly which questions and which model produced this answer |
+| `drafts[]` | The proposed configuration. For `rule_draft`: `scope`, `consequence`, `clauses[]` |
+| `clarifications[]` | Questions the model couldn't answer confidently, each with its options |
+| `unsupported[]` | Parts of the text no task question covers, e.g. a discount, since pricing rules don't exist yet |
+| `trace[]` | Every question asked, the option chosen and its confidence |
+
+Drafts carry **no label and no priority**. The caller writes the label from the clauses (the same plain-language summary the editor shows) and applies its default priority, so neither can drift from what the rule actually does.
+
+### Task: `rule_draft`
+
+The draft uses the condition builder's clauses ([domain/rules.md](#rules)), not raw JSONLogic. That keeps every draft valid by construction and lets the editor open it like a rule built by hand.
+
+| # | Question | Options |
+| --- | --- | --- |
+| 1 | What happens when the condition matches? | `deny`, `require_approval`, `require_payment`, none of these |
+| 2 | Which scope level? | Tenant, site, resource type, resource |
+| 3 | Which target? | Items of that level from the request's `catalog` |
+| 4 | Which clauses are present? | One yes/no question per clause type: group, duration, start hour, starts within/after, max active bookings |
+| 5 | For each clause present: its mode or operator | The clause's own operators |
+| 6 | For each clause present: its value | Groups from the catalog, or values from step 1 |
+
+When the text sets both a lower and an upper bound for one clause type ("at least 1 hour, at most 30 days ahead"), the assembler returns two drafts, one per bound, as the rules doc requires.
+
+### Repo layout
+
+```text
+contracts/ai-service.yaml      the service's contract
+ai/
+├── CLAUDE.md                  loads this guide
+├── pyproject.toml
+├── service/                   FastAPI app: routes and request/response schemas only
+├── engine/                    knows nothing about any one task or model
+│   ├── task.py                the task interface: questions → decisions → result
+│   ├── extractors/            deterministic value parsers (vi, en)
+│   ├── deciders/              decision backends behind one interface (model, heuristic baseline, test double)
+│   └── confidence.py          thresholds that turn weak answers into clarifications
+├── tasks/
+│   └── rule_draft/            questions.yaml, options.py (catalog → options), assemble.py
+├── models/manifest.yaml       model name, version and checksum; weights are never in git
+├── training/                  offline only: synthetic data, fine-tuning. Not shipped in the image
+├── evals/                     datasets and the eval runner
+└── tests/
+```
+
+**Adding a task** means adding a folder under `ai/tasks/` with its questions, its options builder and its assembler, plus eval data for it. Nothing in `engine/` or `service/` should need to change; if it does, that's a design gap to raise first.
+
+### Models
+
+- Models run **locally on our GPU servers**. Request text and tenant catalogs never leave our infrastructure.
+- The first candidate is the multilingual checkpoint of the open-weight Laya decision model. It is only adopted if it passes the spike below. Check its license on the model card before adopting it.
+- Weights live in the model store, never in git. `models/manifest.yaml` pins the exact version and checksum; changing it is a reviewed change like any other, and must come with eval results.
+
+### Quality
+
+Quality is measured, not judged by eye. Every dataset has a **train** and a **dev** split, made up mostly of synthetic sentences generated from the clause space and reworded, plus a **test** split written by people (Vietnamese and English) that is never used for training.
+
+| Measure | Bar (test split) |
+| --- | --- |
+| Correct drafts: every draft matches the expected one exactly | At least 85% |
+| Confidently wrong: a draft with no clarification that is still wrong | At most 3% |
+
+"Confidently wrong" is the measure that matters most. A wrong draft that looks certain is the one a reviewer is most likely to wave through.
+
+The bar is the go/no-go for the first spike, and the release gate for every later change: a new model, new questions or new thresholds. Each one ships with eval results in its merge request.
+
+### Libraries
+
+| Concern | Choice |
+| --- | --- |
+| HTTP | FastAPI, served by Uvicorn |
+| Schemas | Pydantic v2 |
+| Model runtime | PyTorch + Hugging Face Transformers (ONNX Runtime to be considered for serving) |
+| Fine-tuning (`training/` only) | Hugging Face Datasets, Accelerate |
+| Environment | uv |
+| Lint and format | ruff |
+| Tests | pytest |
+
+### Testing
+
+- Unit tests cover the extractors, the assemblers and the options builders. These are deterministic, so their tests are exact.
+- Service tests run against the test-double decider. CI never loads a real model.
+- Model quality is covered by the evals above, run on demand and in every merge request that changes a model, questions or thresholds.
+
+### Rollout
+
+1. **Spike:** questions, extractors, eval data; measure the heuristic baseline, the untuned model and the fine-tuned model against the bar.
+2. **Service:** contract, FastAPI app, GPU image, CI jobs, model manifest.
+3. **Core integration:** `POST /rules/drafts` in the core; the console's AI assistant switches from its mock parser to the generated client hook. This needs `core/api`.
+
+### Open questions
+
+- What the service logs. Admins' request text is useful for evals, but may contain personal data.
+- Where the model store lives on the demo server and in production.
+- Whether request text and corrected drafts are collected, with consent, to grow the test set.
+
+
+---
+
 <!-- source: docs/decisions.md -->
 
 ## Decision log
@@ -976,4 +1151,5 @@ Every decision that affects more than one person is recorded here, in the same m
 
 | ID | Date | Decision | Why | Rejected |
 | --- | --- | --- | --- | --- |
+| D-004 | 2026-11-17 | Plain-language configuration drafts come from a separate **AI service** in `ai/` (FastAPI) that runs a **local, open-weight decision model** on our GPUs. Only the core calls it, over the internal network; it is stateless and gets the tenant's catalog in each request. Its output is a draft in clause form that the core validates and an admin publishes. v1 covers rules only. See [ai.md](#ai-service). | Our configuration space is closed: fixed clause types, operators, consequences and catalog items. A decision model that only picks from given options can't invent invalid settings and is fast. Running it locally keeps admins' text and tenant catalogs on our infrastructure. A separate service keeps GPU needs and model releases out of the core's deployment. | An LLM through a hosted API: sends tenant data outside and allows free-form output. A module inside the core: puts GPU and ML dependencies into the core's deployment. Frontends calling the service directly: the service would need its own auth, tenancy and rate limits, and would have to be public. A classic classifier trained from scratch: needs labelled data we don't have. |
 

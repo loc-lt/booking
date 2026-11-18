@@ -40,3 +40,8 @@
 /docs/domain/           @hienpt
 /docs/api.md            @hienpt
 /docs/decisions.md      @hienpt
+
+[AI]
+/ai/                        @thotrinhhuu
+/contracts/ai-service.yaml  @thotrinhhuu
+/docs/ai.md                 @thotrinhhuu
