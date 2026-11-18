@@ -28,12 +28,12 @@ Each module owns its data and talks to others only through its public service.
 | Tenancy | Tenants, account settings, branding, timezone |
 | Users | People, roles, groups, permissions |
 | Resources | Sites, resource types, resources, custom field values |
-| Availability | Hours, blackouts, slot size, buffers, free/busy search |
-| Booking | Bookings, the lifecycle, booking history |
-| Rules | Rule definitions, evaluation, decision traces |
-| Pricing | Price plans, rates, credits |
+| Availability | Hours, blackouts, slot size, buffers, free/busy search, referenced-resource availability (D-010) |
+| Booking | Bookings, recurring series (D-009), the lifecycle, booking history |
+| Rules | Rule definitions, evaluation, decision traces, dynamic pricing rules (D-008) |
+| Pricing | Price plans, rates, credit balances (D-007) |
 | Configuration | Versioned settings, field definitions, presets |
-| Notifications | Templates per event and channel (email first) |
+| Notifications | Templates per event and channel: email, SMS, Zalo ZNS (D-012) |
 | Events | Outbox, delivery; later webhooks and automations |
 | Analytics | Turns events into metrics |
 

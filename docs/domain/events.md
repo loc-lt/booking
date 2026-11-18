@@ -17,7 +17,7 @@ A change and its event are saved in the **same database transaction**. A worker 
 | Name | `booking.confirmed`, past tense: a fact, not a command |
 | Tenant | The tenant's id |
 | Subject | Booking 8841 on Room A |
-| Actor | A user, or `system` for timers |
+| Actor | A user, `system` for timers, or a verified check-in token for device-triggered check-in (D-011) |
 | Time | When it happened |
 | Changes | Status `pending_approval` → `confirmed` |
 | Config version | The flow config and rule set versions in force |
@@ -32,15 +32,18 @@ Example: [examples/event.json](../examples/event.json).
 | `booking.denied` | A rule blocks the request (nothing is saved) | Analytics |
 | `booking.awaiting_payment` | Payment needed | Payments, notifications |
 | `booking.approval_requested` | Approval needed | Notification to approver |
-| `booking.confirmed` | Booking confirmed | Email, calendar, analytics, webhooks |
-| `booking.rejected` | Approver rejects | Email, analytics |
-| `booking.expired` | Payment fails or times out | Email, analytics |
-| `booking.checked_in` | Member checks in | Analytics |
+| `booking.confirmed` | Booking confirmed | Email, SMS, Zalo ZNS, calendar, analytics, webhooks |
+| `booking.rejected` | Approver rejects | Email, SMS, Zalo ZNS, analytics |
+| `booking.expired` | Payment fails or times out | Email, SMS, Zalo ZNS, analytics |
+| `booking.checked_in` | Member, admin, or a verified check-in token checks in (D-011) | Analytics |
 | `booking.completed` | Booking ends | Analytics; invoicing later |
-| `booking.cancelled` | Member or admin cancels | Email, analytics |
-| `booking.no_show` | Check-in window passes | Email, strike counter, analytics |
+| `booking.cancelled` | Member or admin cancels | Email, SMS, Zalo ZNS, analytics |
+| `booking.no_show` | Check-in window passes | Email, SMS, Zalo ZNS, strike counter, analytics |
 | `resource.created`, `resource.updated` | Admin changes a resource | Audit, analytics |
 | `config.published` | Admin publishes settings or rules | Audit, cache refresh |
+| `credits.purchased` | A customer buys a credit package (D-007) | Notifications, analytics |
+| `credits.consumed` | A booking debits a credit balance (D-007) | Analytics |
+| `credits.refunded` | A cancelled or refunded booking returns credits (D-007) | Notifications, analytics |
 
 ## Ground rules
 

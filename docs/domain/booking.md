@@ -9,7 +9,7 @@ Every request runs through the same seven steps, in this order:
 | Step | Job | Tenant configures | Changes data? |
 | --- | --- | --- | --- |
 | 1. Validate request | Fields present and valid | Booking form, custom fields | No |
-| 2. Check availability | Resource free for that time | Hours, blackouts, buffers, slots | No |
+| 2. Check availability | Resource free for that time, and any `mustBeAvailable` reference (e.g. an assigned provider) free too ([configuration.md](configuration.md), D-010) | Hours, blackouts, buffers, slots | No |
 | 3. Eligibility rules | May this person book this resource? | Who may book what | No |
 | 4. Limit rules | Duration, advance window, quotas | Limits | No |
 | 5. Approval rules | Instant or needs approval? | Approval conditions | No |
@@ -51,12 +51,20 @@ Nine fixed statuses. Tenants never add statuses; their policies switch optional 
 | awaiting_payment | `payment_failed`, timeout | expired | Payment provider or timer | Slot released |
 | pending_approval | `reject` | rejected | Approver | Money released, member told why |
 | awaiting_payment, pending_approval, confirmed | `cancel` | cancelled | Member or admin | Cancellation policy, refund if any |
-| confirmed | `check_in` | checked_in | Member (if `selfCheckInAllowed`) or admin | Only if check-in is `required`, and only inside the check-in window |
+| confirmed | `check_in` | checked_in | Member (if `selfCheckInAllowed`), admin, or a verified check-in token (D-011) | Only if check-in is `required`, and only inside the check-in window |
 | confirmed | `complete` | completed | Timer (`AUTO_COMPLETE`) | Only if check-in is **not** `required` — otherwise the booking would sit in `confirmed` forever once it has no `checked_in` path to take |
 | confirmed | `no_show` | no_show | Timer | No-show policy: release, fee or strike |
 | checked_in | `complete` | completed | Timer or check-out | Usage recorded; when payment mode is `complete`, payment must already be paid |
 
 Every move goes through one `transition()` function. It runs the rules and the payment hook, writes history, and emits exactly one event, so a booking can never reach an impossible state.
+
+### Check-in tokens (D-011)
+
+A `confirmed` booking can carry a signed, short-lived check-in token, verified by a dedicated endpoint instead of a user's JWT. This gives self-service kiosks, scanners and door systems a way to trigger the same `check_in` move a member or admin can trigger — it is a third actor on the existing transition, not a new status or a parallel check-in path.
+
+### Recurring bookings (D-009)
+
+A recurring request (e.g. "every Monday at 6pm") creates a group of ordinary bookings sharing one `seriesId`. Each occurrence runs the full 7-step pipeline on its own date — so a blackout or a rule change only affects the occurrences it actually applies to, and cancelling one occurrence never touches the others. The lifecycle keeps its nine fixed statuses; `seriesId` is just a grouping used by "my bookings," the booking workspace, and booking history to show the series together.
 
 ## Policies per resource type
 
@@ -77,6 +85,7 @@ The payment policy says **which transition takes the money** — `flowConfig.pay
 | Pay before completion | `complete` | Payment pending during use; completion is blocked until payment is paid |
 | Monthly invoice | `none` + invoice | Each completed booking adds a line to the month's invoice |
 | Free | `none` | The payment hook does nothing |
+| Pay from a prepaid balance | `credits` (D-007) | Debits the customer's credit balance at the same transition another mode would charge money; an insufficient balance is declined the same way a failed payment is |
 
 A new payment timing is a new `mode` option, never a change to the pipeline or the lifecycle.
 

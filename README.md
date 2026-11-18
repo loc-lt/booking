@@ -104,6 +104,9 @@ A request outside these axes is a new option on an existing axis or an extension
 | **Seed** | A demo tenant defined as configuration data in `seeds/`, applied through the public API. |
 | **Contract** | `contracts/openapi.yaml`, the API description both sides follow. |
 | **Mock mode** | A frontend app running against generated mock APIs instead of the real backend. |
+| **Credit** | A prepaid unit (session, hour, or pass) a customer buys in advance and spends when booking, tracked as a balance (D-007). |
+| **Booking series** | A group of bookings created from one recurring request, sharing a `seriesId`; each occurrence is an ordinary booking that runs the full pipeline on its own (D-009). |
+| **Channel** | One way a notification can be delivered — email, SMS, Zalo ZNS — enabled per event, per tenant (D-012). |
 
 
 ---
@@ -140,12 +143,12 @@ Each module owns its data and talks to others only through its public service.
 | Tenancy | Tenants, account settings, branding, timezone |
 | Users | People, roles, groups, permissions |
 | Resources | Sites, resource types, resources, custom field values |
-| Availability | Hours, blackouts, slot size, buffers, free/busy search |
-| Booking | Bookings, the lifecycle, booking history |
-| Rules | Rule definitions, evaluation, decision traces |
-| Pricing | Price plans, rates, credits |
+| Availability | Hours, blackouts, slot size, buffers, free/busy search, referenced-resource availability (D-010) |
+| Booking | Bookings, recurring series (D-009), the lifecycle, booking history |
+| Rules | Rule definitions, evaluation, decision traces, dynamic pricing rules (D-008) |
+| Pricing | Price plans, rates, credit balances (D-007) |
 | Configuration | Versioned settings, field definitions, presets |
-| Notifications | Templates per event and channel (email first) |
+| Notifications | Templates per event and channel: email, SMS, Zalo ZNS (D-012) |
 | Events | Outbox, delivery; later webhooks and automations |
 | Analytics | Turns events into metrics |
 
@@ -255,7 +258,7 @@ Every request runs through the same seven steps, in this order:
 | Step | Job | Tenant configures | Changes data? |
 | --- | --- | --- | --- |
 | 1. Validate request | Fields present and valid | Booking form, custom fields | No |
-| 2. Check availability | Resource free for that time | Hours, blackouts, buffers, slots | No |
+| 2. Check availability | Resource free for that time, and any `mustBeAvailable` reference (e.g. an assigned provider) free too ([configuration.md](#configuration-and-custom-fields), D-010) | Hours, blackouts, buffers, slots | No |
 | 3. Eligibility rules | May this person book this resource? | Who may book what | No |
 | 4. Limit rules | Duration, advance window, quotas | Limits | No |
 | 5. Approval rules | Instant or needs approval? | Approval conditions | No |
@@ -297,12 +300,20 @@ Nine fixed statuses. Tenants never add statuses; their policies switch optional 
 | awaiting_payment | `payment_failed`, timeout | expired | Payment provider or timer | Slot released |
 | pending_approval | `reject` | rejected | Approver | Money released, member told why |
 | awaiting_payment, pending_approval, confirmed | `cancel` | cancelled | Member or admin | Cancellation policy, refund if any |
-| confirmed | `check_in` | checked_in | Member (if `selfCheckInAllowed`) or admin | Only if check-in is `required`, and only inside the check-in window |
+| confirmed | `check_in` | checked_in | Member (if `selfCheckInAllowed`), admin, or a verified check-in token (D-011) | Only if check-in is `required`, and only inside the check-in window |
 | confirmed | `complete` | completed | Timer (`AUTO_COMPLETE`) | Only if check-in is **not** `required` — otherwise the booking would sit in `confirmed` forever once it has no `checked_in` path to take |
 | confirmed | `no_show` | no_show | Timer | No-show policy: release, fee or strike |
 | checked_in | `complete` | completed | Timer or check-out | Usage recorded; when payment mode is `complete`, payment must already be paid |
 
 Every move goes through one `transition()` function. It runs the rules and the payment hook, writes history, and emits exactly one event, so a booking can never reach an impossible state.
+
+#### Check-in tokens (D-011)
+
+A `confirmed` booking can carry a signed, short-lived check-in token, verified by a dedicated endpoint instead of a user's JWT. This gives self-service kiosks, scanners and door systems a way to trigger the same `check_in` move a member or admin can trigger — it is a third actor on the existing transition, not a new status or a parallel check-in path.
+
+#### Recurring bookings (D-009)
+
+A recurring request (e.g. "every Monday at 6pm") creates a group of ordinary bookings sharing one `seriesId`. Each occurrence runs the full 7-step pipeline on its own date — so a blackout or a rule change only affects the occurrences it actually applies to, and cancelling one occurrence never touches the others. The lifecycle keeps its nine fixed statuses; `seriesId` is just a grouping used by "my bookings," the booking workspace, and booking history to show the series together.
 
 ### Policies per resource type
 
@@ -323,6 +334,7 @@ The payment policy says **which transition takes the money** — `flowConfig.pay
 | Pay before completion | `complete` | Payment pending during use; completion is blocked until payment is paid |
 | Monthly invoice | `none` + invoice | Each completed booking adds a line to the month's invoice |
 | Free | `none` | The payment hook does nothing |
+| Pay from a prepaid balance | `credits` (D-007) | Debits the customer's credit balance at the same transition another mode would charge money; an insufficient balance is declined the same way a failed payment is |
 
 A new payment timing is a new `mode` option, never a change to the pipeline or the lifecycle.
 
@@ -343,7 +355,7 @@ A rule is **scope + condition + consequence + priority**, with an optional **lim
 | --- | --- |
 | Scope | Tenant (`{}`), or one of `siteId`, `resourceTypeId`, `resourceId` |
 | Condition (`when`) | JSONLogic over a fixed context: `booking`, `resource`, `user`, `user.roles`, `time`, `usage`. Absent = always |
-| Consequence | `deny`, `require_approval`, `require_payment` |
+| Consequence | `deny`, `require_approval`, `require_payment` (the frontend design also lists `set_price`, D-008; not built in the backend) |
 | Limit (deny only, optional) | `max_duration {minutes}`, `max_advance {days}`, `quota {per: day\|week, maxBookings?, maxMinutes?}` |
 | Priority | Higher runs first |
 | `label`, `message`, `enabled` | Name in the console; text shown to the member on a deny (defaults to `label`); `false` keeps the rule without applying it |
@@ -373,6 +385,10 @@ The resource type's own limits (`flowConfig.limits`: min and max duration, lead 
 3. Evaluate every enabled rule's condition in one pass, highest priority first, and collect the consequences: each matching `deny` adds a reason, any `require_approval` or `require_payment` match sets that flag.
 4. Resolve conflicts: deny beats allow. For `max_duration` and `max_advance`, the most specific matching scope wins, so a room can allow longer than the tenant-wide limit; quotas are each checked.
 5. Return a decision and a **trace** naming every rule that ran and what it did. A condition that cannot be evaluated denies instead of silently allowing.
+
+`require_payment` sits alongside the resource type's payment policy ([booking.md](#booking-pipeline-lifecycle-policies)), not instead of it: it can push a booking the policy wouldn't otherwise gate into `awaiting_payment`, the same way `require_approval` can add approval on top of a policy that doesn't ask for it. It never skips a payment the policy already takes earlier (e.g. `upfront`'s hold at submit).
+
+A `set_price` rule sets the booking's price when its condition matches — the mechanism behind dynamic pricing: peak/off-peak, weekday/weekend, seasonal or customer-segment rates (D-008). Unlike `deny`, `require_approval` and `require_payment`, which all accumulate across every matching rule, only the highest-priority matching `set_price` rule sets the price — prices never stack. Without a match, the resource type's base price plan applies. The backend does not evaluate `set_price` yet.
 
 The same rules run in Python (the server's decision) and in the browser (admin impact checks). A shared file of example rules and expected results runs against both evaluators in the pipeline, so they can never disagree silently.
 
@@ -457,6 +473,8 @@ A reference is normally a `resource`-scoped field: an admin assigns the specific
 
 A resource type can reference any other resource type, including itself. The core only stores the id and resolves it for display; it doesn't enforce lifecycle coupling (e.g. deleting a referenced resource doesn't cascade) — that stays a cross-product concern, same as [core-boundaries.md](#core-boundaries) describes for anything else a specific product needs.
 
+A reference field may also be marked `mustBeAvailable` (D-010). Pipeline step 2 ([booking.md](#booking-pipeline-lifecycle-policies)) then checks the referenced resource's own schedule — hours, blackouts, buffers — the same way it checks the primary resource, before the booking is offered or confirmed. This is how staff and service-provider scheduling works: the provider is just another resource type with its own resource-specific schedule, referenced from the appointment type's booking form.
+
 #### Field types
 
 | Type | Stored as | Validations |
@@ -507,7 +525,7 @@ A change and its event are saved in the **same database transaction**. A worker 
 | Name | `booking.confirmed`, past tense: a fact, not a command |
 | Tenant | The tenant's id |
 | Subject | Booking 8841 on Room A |
-| Actor | A user, or `system` for timers |
+| Actor | A user, `system` for timers, or a verified check-in token for device-triggered check-in (D-011) |
 | Time | When it happened |
 | Changes | Status `pending_approval` → `confirmed` |
 | Config version | The flow config and rule set versions in force |
@@ -522,15 +540,18 @@ Example: [examples/event.json](docs/examples/event.json).
 | `booking.denied` | A rule blocks the request (nothing is saved) | Analytics |
 | `booking.awaiting_payment` | Payment needed | Payments, notifications |
 | `booking.approval_requested` | Approval needed | Notification to approver |
-| `booking.confirmed` | Booking confirmed | Email, calendar, analytics, webhooks |
-| `booking.rejected` | Approver rejects | Email, analytics |
-| `booking.expired` | Payment fails or times out | Email, analytics |
-| `booking.checked_in` | Member checks in | Analytics |
+| `booking.confirmed` | Booking confirmed | Email, SMS, Zalo ZNS, calendar, analytics, webhooks |
+| `booking.rejected` | Approver rejects | Email, SMS, Zalo ZNS, analytics |
+| `booking.expired` | Payment fails or times out | Email, SMS, Zalo ZNS, analytics |
+| `booking.checked_in` | Member, admin, or a verified check-in token checks in (D-011) | Analytics |
 | `booking.completed` | Booking ends | Analytics; invoicing later |
-| `booking.cancelled` | Member or admin cancels | Email, analytics |
-| `booking.no_show` | Check-in window passes | Email, strike counter, analytics |
+| `booking.cancelled` | Member or admin cancels | Email, SMS, Zalo ZNS, analytics |
+| `booking.no_show` | Check-in window passes | Email, SMS, Zalo ZNS, strike counter, analytics |
 | `resource.created`, `resource.updated` | Admin changes a resource | Audit, analytics |
 | `config.published` | Admin publishes settings or rules | Audit, cache refresh |
+| `credits.purchased` | A customer buys a credit package (D-007) | Notifications, analytics |
+| `credits.consumed` | A booking debits a credit balance (D-007) | Analytics |
+| `credits.refunded` | A cancelled or refunded booking returns credits (D-007) | Notifications, analytics |
 
 ### Ground rules
 
@@ -1030,4 +1051,10 @@ Every decision that affects more than one person is recorded here, in the same m
 | D-003 | 2026-11-04 | **Proposed, waiting for the lead.** The core signs people in itself: email + password, short JWT access tokens with rotating refresh tokens, invitation links, guest tokens (module `modules/identity`, `/api/v1/auth/*`). Every other endpoint keeps only verifying JWTs. Changes `backend.md` "Auth"; `architecture.md` and `operations.md` still name an external auth service. | There is no existing auth service to rely on: the system must have its own sign-in. Keeping verification behind `AuthAdapter` means an external provider can still be plugged in later (`JWT_JWKS_URL`). | A separate auth service in this repository: cleaner split, but one more thing to deploy and run for the demo. Social login / SSO: later, as another way to obtain the same tokens. |
 | D-005 | 2026-11-17 | Availability exceptions may target a site, a resource type within one site, or one resource. | Operators need to close a large category of resources at one location without editing every resource. Keeping the type scope site-bound gives every exception one unambiguous site timezone. | Resource-type opening hours: wrong abstraction for one-off closures. Tenant-wide resource-type exceptions: ambiguous across site timezones. |
 | D-006 | 2026-11-17 | Replace automatic charge-on-completion with payment before completion, retaining payment mode `complete`. Completion requires the linked payment to be `paid` and never changes payment status. | A booking must remain open until payment has been received; clicking Complete is not evidence of payment. | A separate timing option: the requested behavior replaces the existing one. Moving a checked-in booking back to `awaiting_payment`: payment status can track the outstanding amount without losing the booking's check-in state. |
+| D-007 | 2026-11-17 | Add a `credits` payment mode: debits a customer's prepaid credit balance at the same transition another mode would charge money. | Prepaid session packs and hour bundles are common across verticals (coworking, clinics, sports courts); reusing the existing payment hook avoids a parallel billing system. | A standalone billing/subscription module: recurring membership billing stays a product concern per [core-boundaries.md](#core-boundaries), not a core payment mode. |
+| D-008 | 2026-11-17 | Add a `set_price` rule consequence to the existing rule engine for dynamic pricing (peak/off-peak, weekday/weekend, seasonal, customer-segment rates). Only the highest-priority matching `set_price` rule applies; prices don't stack. | `rules.md` already flagged "pricing may be added later"; reusing the condition builder and evaluator avoids a second rule language and a second admin editor. | A standalone dynamic-pricing engine: would duplicate the rule engine for no added expressiveness. |
+| D-009 | 2026-11-17 | Model recurring bookings as a `seriesId` grouping over ordinary bookings. Each occurrence runs the full 7-step pipeline independently; no new lifecycle status is added. | Keeps the nine fixed statuses fixed ([booking.md](#booking-pipeline-lifecycle-policies)) and lets each occurrence respect its own availability, rules and pricing on its own date. | A dedicated recurring-booking entity with its own lifecycle: would duplicate the pipeline and bypass `transition()`. |
+| D-010 | 2026-11-17 | Add a `mustBeAvailable` flag to `reference` field definitions ([configuration.md](#configuration-and-custom-fields)). Pipeline step 2 (check availability) also checks the schedule of any resource a flagged reference field points to, not just the primary resource. | Staff/service-provider scheduling needs the assigned provider's own hours checked before confirming, and this reuses the existing reference-field and resource-schedule mechanisms. | A dedicated "staff" or "provider" resource kind: the three-customer rule says don't add a new primitive when reference fields plus resource types already cover it. |
+| D-011 | 2026-11-17 | Add a third `check_in` trigger actor: a signed, short-lived check-in token issued for a `confirmed` booking, verified by a new endpoint, alongside the existing member and admin actors. | Self-service kiosks, scanners and door systems need to trigger check-in without a logged-in user's JWT. | A separate "device" booking status: transitions must stay inside the fixed lifecycle and go through the one `transition()` function. |
+| D-012 | 2026-11-17 | Add SMS and Zalo ZNS as Notifications channels alongside email, each a template-per-event-per-channel a tenant enables independently. | The Notifications module was already designed channel-agnostic ("templates per event and channel, email first"); Zalo ZNS is a primary channel for Vietnam-based tenants. | A Zalo-specific or tenant-specific branch in the Notifications module: banned per [core-boundaries.md](#core-boundaries) — channels must stay generic. |
 
