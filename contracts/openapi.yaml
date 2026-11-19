@@ -4701,6 +4701,11 @@ components:
         nextCursor:
           type: string
           nullable: true
+        ruleSetVersion:
+          type: integer
+          description: >
+            The current rule set's version: the `baseVersion` a later `PUT /rules` must send.
+            Editing one rule uses that rule's own `version` instead.
 
     RuleImpactRequest:
       type: object
