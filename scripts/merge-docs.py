@@ -23,6 +23,7 @@ DOCS = [
     ("docs/backend.md", "Engineering guides"),
     ("docs/analytics.md", "Engineering guides"),
     ("docs/operations.md", "Engineering guides"),
+    ("docs/ai.md", "Engineering guides"),
     ("docs/decisions.md", "Project"),
 ]
 

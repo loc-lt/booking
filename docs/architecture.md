@@ -14,6 +14,7 @@ One Flask application split into core modules, one PostgreSQL database with per-
 | Client and mocks | Orval generates typed hooks, Zod schemas and MSW mocks from the contract |
 | Rules | JSONLogic, evaluated in Python and in the browser |
 | Auth | The core issues and verifies its own JWTs (D-003) |
+| AI service | Python, FastAPI, a local decision model on GPU; called only by the core (D-013, [ai.md](ai.md)) |
 | Analytics and errors | PostHog and Sentry, hosted |
 | Code and CI | Private GitLab, GitLab CI, GitLab container and package registries |
 | Demo hosting | Our physical server, Docker Compose, Caddy |
@@ -39,6 +40,8 @@ Each module owns its data and talks to others only through its public service.
 
 Later: **Payments** (plugs into the lifecycle's payment hook), files and media, search.
 
+Next to the core, not inside it, runs the **AI service**. It turns an admin's plain-language request into a configuration draft. It is a separate deployment because it needs a GPU and its own release cycle. It is stateless, reachable only from the core over the internal network, and never publishes anything: the core validates the draft and an admin publishes it. See [ai.md](ai.md).
+
 ## Repo layout
 
 ```text
@@ -51,8 +54,10 @@ booking-core/
 │   │   ├── console/          operators: sites, resource types, fields, rules, flows, approvals
 │   │   └── member/           members: search, book, my bookings, check in, cancel
 │   └── mock-server/          local stand-in API: runs the apps' shared mock data as one real server, so console and member see each other's changes before core/api exists for a feature
+├── ai/                       AI service: plain language → configuration drafts, called only by the core
 ├── seeds/                    demo tenants as configuration data
 ├── contracts/openapi.yaml    the API contract
+├── contracts/ai-service.yaml the AI service's internal contract
 ├── infra/                    Dockerfiles, Compose files, Caddyfile
 ├── docs/                     these docs
 └── .gitlab-ci.yml            the pipeline

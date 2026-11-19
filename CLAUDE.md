@@ -21,10 +21,11 @@ These docs are the single source of truth. If code and docs disagree, the docs w
 | [docs/backend.md](docs/backend.md) | Backend structure, data, tenancy, auth, engine, testing | `core/` |
 | [docs/analytics.md](docs/analytics.md) | What we measure, tracking plan | Screens and tracked events |
 | [docs/operations.md](docs/operations.md) | Environments, Docker, CI/CD, deploys, secrets | `infra/`, `.gitlab-ci.yml` |
+| [docs/ai.md](docs/ai.md) | AI service: plain language → configuration drafts, models, evals | `ai/`, `contracts/ai-service.yaml` |
 | [docs/decisions.md](docs/decisions.md) | Decision log | Before changing a convention |
 | [docs/examples/](docs/examples/) | Example payloads, SQL, product setup | When a doc points there |
 
-Folder-level `CLAUDE.md` files load the right guide automatically: `web/apps/` and `web/packages/` load the frontend guide, `core/` the backend guide, `contracts/` the API guide, `infra/` the operations guide.
+Folder-level `CLAUDE.md` files load the right guide automatically: `web/apps/` and `web/packages/` load the frontend guide, `core/` the backend guide, `contracts/` the API guide, `infra/` the operations guide, `ai/` the AI service guide.
 
 ## Rules for everyone, including agents
 
@@ -62,6 +63,7 @@ Give a short summary: what changed, anything left undone or uncertain, and any d
 | `docs/backend.md`, `core/CLAUDE.md` | One backend engineer |
 | `docs/operations.md`, `infra/CLAUDE.md` | One engineer working on DevOps |
 | `docs/analytics.md` | One frontend engineer; the lead too if a metric's definition changes |
+| `docs/ai.md`, `ai/CLAUDE.md` | The AI engineer. The whole team is asked for comments on each change |
 | Shared docs: this file, `product`, `glossary`, `architecture`, `core-boundaries`, `domain/*`, `api` | The lead and one engineer from each affected role |
 | `docs/decisions.md` | The lead |
 

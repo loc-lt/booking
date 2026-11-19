@@ -66,7 +66,7 @@ A rule wanting both a minimum and a maximum notice period (e.g. "at least 1 hour
 ## Limits
 
 - No loops, no external calls inside conditions, and at most 200 rules per set. Anything beyond that is an extension.
-- AI-written rules return rule JSON, which is validated against the rule schema, checked for impact, and published by a person. The model never publishes.
+- AI-written rules come from the AI service ([ai.md](../ai.md)) through the core, as drafts in the condition builder's clause form. The core validates them against the rule schema, the admin can check their impact, and a person publishes them. The model never publishes.
 
 ## Impact analysis before publishing
 
