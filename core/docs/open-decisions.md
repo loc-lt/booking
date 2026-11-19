@@ -7,7 +7,7 @@ proposal and this page is its record. When one is approved: update the shared do
 
 | # | Decision in the code | Changes which shared doc | Approver |
 | --- | --- | --- | --- |
-| 1 | **D-002: Django + DRF instead of Flask + SQLAlchemy + Alembic.** Migrations are Django's, run by the `migrate` container and the deploy job (`python manage.py migrate`). | `docs/backend.md` ("Structure", "Libraries", table list), `docs/architecture.md` ("Stack") | Lead + one backend engineer; CI already adapted |
+| 1 | **D-002: Django + DRF instead of Flask + SQLAlchemy + Alembic.** Migrations are Django's, run by the `migrate` container and the deploy job (`python manage.py migrate`). | `docs/backend.md` (already rewritten for Django), `docs/architecture.md` ("Stack") | Lead + one backend engineer; CI already adapted |
 | 2 | **The database stores the contract's nine booking statuses** (`confirmed`, `awaiting_payment`, …), not the seven of `booking_core_mvp.dbml`; `create_target` was dropped from the policy body. | Team database doc (notes folder); `docs/backend.md` table list | Backend engineers |
 | 3 | **Policy body keys** `cancel_allowed_until_seconds` and the contract's `flowConfig.limits`, `buffers`, `payment` sections (`price` → `{amount_minor, per}`, `refund_rules` → `[{before_seconds, percent}]`). | `docs/domain/configuration.md`, `docs/examples/flow-config.json`, `payment-policy.json` | Lead + frontend + backend |
 | 4 | **A confirmed booking whose policy needs no check-in completes at its end** (`AUTO_COMPLETE`, move `confirmed → completed`, timer only). | `docs/domain/booking.md` ("Allowed moves") | Lead |
@@ -20,7 +20,7 @@ proposal and this page is its record. When one is approved: update the shared do
 | 11 | **Webhook path `/webhooks/payments/{gateway}/tenants/{tenantId}`**: the one place the tenant comes from the URL; mock gateway only, HMAC-SHA256 with `PAYMENT_WEBHOOK_SECRET`. | `docs/api.md` ("Tenant: never from URL" needs the exception), `docs/domain/booking.md` ("Payment") | Lead + frontend + backend |
 | 12 | **The contract grew from 16 to 69 operations**, additively. Needs the frontend's `pnpm gen` and one frontend + one backend + lead approval per `docs/api.md`. | `contracts/openapi.yaml` (done), generated client (frontend) | Lead + both roles |
 | 13 | **D-003: the core signs people in** (`modules/identity`, `/auth/*`, three tables without RLS). Proposed in `docs/decisions.md`; `docs/backend.md` "Auth" already rewritten. HS256 now; RS256 + JWKS before products verify tokens themselves. | `docs/architecture.md` ("Auth" row, "How products use the core"), `docs/operations.md` ("Outside services"), `docs/glossary.md` ("Guest") | Lead |
-| 14 | **Two non-atomic views** (`/auth/login`, `/auth/refresh`) commit before answering 401, so the failed-login counter and the revocation of a reused token survive. | `docs/backend.md` ("Rules": one transaction per request) | Backend engineers |
+| 14 | **Two non-atomic views** (`/auth/login`, `/auth/refresh`) commit before answering 401, so the failed-login counter and the revocation of a reused token survive. | `docs/backend.md` ("Backend rules": one transaction per request) | Backend engineers |
 | 15 | **Refunds are recorded by whoever has `payment.refund`**; the `staff` system role has `payment.mark_paid` but not `payment.refund`, so the desk cannot settle a cash refund. Either give `staff` the permission or keep it for owners/admins. | `docs/backend.md` (roles), `users/constants.py` | Backend engineers, product owner |
 | 16 | **Second rule shape** (FE drift report pass 2, adopted 12 Nov): `consequence` (`deny`, `require_approval`, `require_payment`) + optional `limit` instead of `stage` + `effect`; `label`; `scope.resourceTypeId`; `user.roles`. Kept against the proposal: the more specific scope wins for `max_duration`/`max_advance`, and `flowConfig.limits.maxDurationMinutes` stays (type-wide default, like `payment.mode`). A scoped `require_payment` without a price is rejected at publish. | `docs/domain/rules.md`, `docs/examples/rule.json`, `contracts/openapi.yaml` (done on `main`); `docs/analytics.md` `rule_published` props (frontend) | Lead + one frontend + one backend |
 
@@ -68,7 +68,7 @@ approval (lead, one frontend, one backend engineer) when the merge request is re
   creates demo data through service functions instead.
 - Outbound webhooks, service tokens, a notifications engine and real pricing are listed in
   `docs/architecture.md` as "before the first product" and are not built
-  ([engines.md](engines.md), "What is deliberately not an engine").
+  ([The engines](../../docs/backend.md#the-engines), "What is deliberately not an engine").
 - Three lifecycle moves the code allows have no scenario step yet: `awaiting_payment →
   pending_approval`, and `cancel` from `awaiting_payment` and from `pending_approval`
   (`test_lifecycle.py` covers them; the Postman scenario does not).

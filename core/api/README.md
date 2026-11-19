@@ -1,8 +1,9 @@
 # Booking core API (Django)
 
 The backend of `contracts/openapi.yaml` (69 operations): API and worker, one image. The rules it
-follows are in [docs/backend.md](../../docs/backend.md); how this code follows them, folder by
-folder, is in the **backend handbook: [core/docs/](../docs/README.md)**.
+follows, and how this code follows them folder by folder, are in
+[docs/backend.md](../../docs/backend.md). History and reference pages are in
+[Documentation map](../../docs/backend.md#documentation-map).
 
 > **Needs decision D-002 before merge.** `docs/backend.md` and `docs/architecture.md` still say
 > Flask + SQLAlchemy + Alembic. This code is Django + DRF. All open points:
@@ -35,7 +36,7 @@ curl -s http://localhost:8000/api/v1/resource-types -H "Authorization: Bearer <t
 ```
 
 More: `python scripts/dev.py help` (logs, psql, timers, manage, down, reset);
-[core/docs/getting-started.md](../docs/getting-started.md) for the virtualenv, the tests and
+["Getting started" in docs/backend.md](../../docs/backend.md#getting-started) for the virtualenv, the tests and
 troubleshooting.
 
 ## Check it
@@ -65,8 +66,8 @@ pyproject.toml  dependencies (pinned in uv.lock), ruff, pytest, import contracts
 
 Each request: JWT → tenant + membership → view checks permission → request serializer →
 **one** service function in one transaction (writes + transition_log + outbox) → response.
-Details: [structure](../docs/structure.md), [request-lifecycle](../docs/request-lifecycle.md),
-[engines](../docs/engines.md) (the thirteen guarantees and the test that proves each).
+Details in [docs/backend.md](../../docs/backend.md): "Structure of `core/api/`", "One request,
+end to end" and "The engines" (the thirteen guarantees and the test that proves each).
 
 ## Dependencies
 

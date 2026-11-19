@@ -4,7 +4,7 @@ This page follows the backend from the day `core/core/` held a single `CLAUDE.md
 that runs today. Each phase says which folders and files were created, **why each was needed
 at that point, why it carries its name, and what every file in it does**. It starts from
 [build-history.md](build-history.md) (the short version: phases, order, plan vs result) and
-adds the folder-by-folder detail. [structure.md](structure.md) is the lookup table for the
+adds the folder-by-folder detail. [Structure of `core/api/`](../../docs/backend.md#structure-of-coreapi) is the lookup table for the
 finished tree; this page is the story of how that tree grew.
 
 Read it once from top to bottom, then come back to a phase when you work in its folder.
@@ -473,4 +473,4 @@ infra/compose.yaml  infra/compose.dev.yaml  infra/postgres/init.sql  scripts/dev
 
 When you add a folder or a file that a reader would look for, add it to the phase where it
 belongs (or a new phase at the end), with why it exists and why it has its name, and update
-[structure.md](structure.md). [build-history.md](build-history.md) keeps the short version.
+[Structure of `core/api/`](../../docs/backend.md#structure-of-coreapi). [build-history.md](build-history.md) keeps the short version.

@@ -1,4 +1,5 @@
-"""One file, one job. A module's files may only hold what their name says (docs/conventions.md):
+"""One file, one job. A module's files may only hold what their name says
+(docs/backend.md, "How to build a feature or an API"):
 
 - views.py: imports and View classes. No helpers, no constants, no queries.
 - serializers.py: imports and request serializers. No response shaping.
