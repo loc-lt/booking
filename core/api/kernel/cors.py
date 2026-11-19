@@ -11,7 +11,7 @@ from django.conf import settings
 from django.http import HttpRequest, HttpResponse
 
 ALLOWED_HEADERS = "Authorization, Content-Type, X-Tenant-Id, Idempotency-Key, X-Request-ID"
-ALLOWED_METHODS = "GET, POST, PATCH, OPTIONS"
+ALLOWED_METHODS = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
 
 
 class LocalCorsMiddleware:

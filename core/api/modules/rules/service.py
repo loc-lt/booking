@@ -2,7 +2,11 @@
 
 A tenant's rules are one rule set with a version. Publishing replaces the whole set (with
 baseVersion, like policies), so a booking can always name the exact rules it was checked
-against. The rule shape is docs/examples/rule.json:
+against. Adding, editing or deleting ONE rule is a shortcut for the same thing: read the current
+set, change one rule, publish the result as the next version. Every rule also carries its own
+`version`, `createdAt` and `updatedAt`, which publishing stamps by comparing with the previous
+set (new rule: version 1; changed rule: version + 1; untouched rule: unchanged). The rule shape
+is docs/examples/rule.json:
 
   {"id": "guests-max-2h", "label": "...", "scope": {"resourceTypeId": "<uuid>"},
    "priority": 10, "when": <JSONLogic>, "consequence": "deny",
@@ -18,8 +22,10 @@ from typing import Any
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
-from kernel.errors import StaleVersion, ValidationFailed
+from kernel.errors import NotFound, StaleVersion, ValidationFailed
+from kernel.uuid7 import uuid7
 from modules.events import service as events
 from modules.rules import jsonlogic
 from modules.rules.engine import CONSEQUENCES, LIMITS, MAX_RULES, Decision, Rule, evaluate_rules
@@ -28,6 +34,7 @@ from modules.rules.models import RuleSetVersion
 RULE_SET_VERSION_NONE = 0
 RULE_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
 SCOPE_KEYS = ("siteId", "resourceTypeId", "resourceId")
+STAMP_KEYS = ("version", "createdAt", "updatedAt")  # set by publish(), never by the caller
 
 # limit type -> (required keys, optional keys)
 LIMIT_KEYS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -51,8 +58,11 @@ def list_versions() -> list[RuleSetVersion]:
     return list(RuleSetVersion.objects.order_by("-version"))
 
 
-def get_version(version: int) -> RuleSetVersion | None:
-    return RuleSetVersion.objects.filter(version=version).first()
+def get_version(version: int) -> RuleSetVersion:
+    row = RuleSetVersion.objects.filter(version=version).first()
+    if row is None:
+        raise NotFound("No rule set with this version.")
+    return row
 
 
 def _scope_kind(scope: dict[str, Any]) -> str:
@@ -261,7 +271,7 @@ def publish(
             row = RuleSetVersion.objects.create(
                 tenant_id=tenant_id,
                 version=current + 1,
-                rules=rules,
+                rules=_stamped(rules, last),
                 note=note,
                 published_by_membership_id=membership_id,
             )
@@ -277,3 +287,159 @@ def publish(
         config_versions={"ruleSet": row.version},
     )
     return row
+
+
+def _stamped(rules: list[dict[str, Any]], previous: RuleSetVersion | None) -> list[dict[str, Any]]:
+    """Give every rule its own version and timestamps by comparing with the previous set."""
+    now = timezone.now().isoformat()
+    before_at = previous.published_at.isoformat() if previous else now
+    before = {r["id"]: r for r in (previous.rules if previous else [])}
+    out = []
+    for rule in rules:
+        content = {k: v for k, v in rule.items() if k not in STAMP_KEYS}
+        old = before.get(rule["id"])
+        if old is None:
+            stamp = {"version": 1, "createdAt": now, "updatedAt": now}
+        else:
+            old_content = {k: v for k, v in old.items() if k not in STAMP_KEYS}
+            version = old.get("version", 1)
+            created = old.get("createdAt", before_at)
+            if old_content == content:
+                stamp = {
+                    "version": version,
+                    "createdAt": created,
+                    "updatedAt": old.get("updatedAt", before_at),
+                }
+            else:
+                stamp = {"version": version + 1, "createdAt": created, "updatedAt": now}
+        out.append({**content, **stamp})
+    return out
+
+
+# ---------- one rule at a time ----------
+
+
+def list_rules(
+    *, scope: dict[str, Any], consequence: str | None
+) -> tuple[int, list[dict[str, Any]]]:
+    """(rule set version, rules at exactly this scope, highest priority first). An empty `scope`
+    means no scope filter."""
+    version, rules, _ = current_rule_set()
+    picked = [
+        r
+        for r in rules
+        if (not scope or (r.get("scope") or {}) == scope)
+        and (consequence is None or r["consequence"] == consequence)
+    ]
+    return version, sorted(picked, key=lambda r: -int(r.get("priority", 0)))
+
+
+def _find(rules: list[dict[str, Any]], rule_id: str) -> int:
+    for i, rule in enumerate(rules):
+        if rule["id"] == rule_id:
+            return i
+    raise NotFound("No rule with this id.")
+
+
+def _publish_one(
+    *,
+    tenant_id: UUID,
+    version: int,
+    rules: list[dict[str, Any]],
+    note: str,
+    membership_id: UUID | None,
+    checks: dict[str, Callable[..., bool]],
+) -> RuleSetVersion:
+    return publish(
+        tenant_id=tenant_id,
+        base_version=version,
+        rules=rules,
+        note=note,
+        membership_id=membership_id,
+        **checks,
+    )
+
+
+def _rule_in(row: RuleSetVersion, rule_id: str) -> dict[str, Any]:
+    return row.rules[_find(row.rules, rule_id)]
+
+
+def create_rule(
+    *,
+    tenant_id: UUID,
+    fields: dict[str, Any],
+    membership_id: UUID | None,
+    checks: dict[str, Callable[..., bool]],
+) -> dict[str, Any]:
+    """Add one rule (published at once as the next rule set version)."""
+    version, rules, _ = current_rule_set()
+    rule = {"id": str(uuid7()), "enabled": True, **fields}
+    row = _publish_one(
+        tenant_id=tenant_id,
+        version=version,
+        rules=[*rules, rule],
+        note=f"Add rule: {rule['label']}",
+        membership_id=membership_id,
+        checks=checks,
+    )
+    return _rule_in(row, rule["id"])
+
+
+def update_rule(
+    *,
+    tenant_id: UUID,
+    rule_id: str,
+    base_version: int,
+    changes: dict[str, Any],
+    membership_id: UUID | None,
+    checks: dict[str, Callable[..., bool]],
+) -> dict[str, Any]:
+    """Change label, priority, condition or enabled flag. Scope and consequence stay as created.
+    `base_version` is the rule's own version: a stale edit is refused."""
+    version, rules, _ = current_rule_set()
+    i = _find(rules, rule_id)
+    if rules[i].get("version", 1) != base_version:
+        raise StaleVersion(
+            f"This edit is based on rule version {base_version}; "
+            f"the current one is {rules[i].get('version', 1)}."
+        )
+    edited = [*rules[:i], {**rules[i], **changes}, *rules[i + 1 :]]
+    row = _publish_one(
+        tenant_id=tenant_id,
+        version=version,
+        rules=edited,
+        note=f"Edit rule: {edited[i].get('label', rule_id)}",
+        membership_id=membership_id,
+        checks=checks,
+    )
+    return _rule_in(row, rule_id)
+
+
+def delete_rule(
+    *,
+    tenant_id: UUID,
+    rule_id: str,
+    membership_id: UUID | None,
+    checks: dict[str, Callable[..., bool]],
+) -> None:
+    version, rules, _ = current_rule_set()
+    i = _find(rules, rule_id)
+    _publish_one(
+        tenant_id=tenant_id,
+        version=version,
+        rules=[*rules[:i], *rules[i + 1 :]],
+        note=f"Delete rule: {rules[i].get('label', rule_id)}",
+        membership_id=membership_id,
+        checks=checks,
+    )
+
+
+def condition_matches(when: dict[str, Any] | None, context: dict[str, Any]) -> bool:
+    """Does a rule's condition hold for this context? Absent means always."""
+    if when is None:
+        return True
+    try:
+        jsonlogic.check(when)
+    except jsonlogic.JsonLogicError as exc:
+        raise ValidationFailed.one("when", str(exc)) from None
+    return jsonlogic.truthy(jsonlogic.evaluate(when, context))

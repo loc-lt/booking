@@ -134,6 +134,22 @@ def list_exceptions_qs(
     return qs
 
 
+def closure_reason(
+    *, location_id: UUID, resource_ids: list[UUID], start: datetime, end: datetime
+) -> str | None:
+    """Why this stretch of time is shut by a `block` exception at the site or on one of these
+    resources: its note, else its reason code. None if nothing blocks it."""
+    block = (
+        AvailabilityException.objects.filter(kind=ExceptionKind.BLOCK, during__overlap=(start, end))
+        .filter(Q(location_id=location_id) | Q(resource_id__in=resource_ids))
+        .order_by("created_at")
+        .first()
+    )
+    if block is None:
+        return None
+    return block.note or block.reason_code or "blocked"
+
+
 def get_exception(exception_id: UUID) -> AvailabilityException:
     row = AvailabilityException.objects.filter(id=exception_id).first()
     if row is None:

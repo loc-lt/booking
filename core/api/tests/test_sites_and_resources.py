@@ -241,3 +241,93 @@ def test_maintenance_hides_the_resource_and_lists_its_bookings(world, day):
             ("ACTIVE", "MAINTENANCE"),
             ("MAINTENANCE", "ACTIVE"),
         ]
+
+
+def test_a_site_closes_and_reopens_only_when_nothing_is_booked(world, day):
+    rt = create_type(world)
+    room = create_resource(world, rt["id"])
+    booked = book(world, room["id"], local(day, 9), local(day, 10)).json()
+    owner = world.client("owner")
+    url = f"/api/v1/sites/{world.site_id}"
+    blocked = owner.post(f"{url}/close")
+    assert blocked.status_code == 409
+    assert blocked.json()["code"] == "INVALID_TRANSITION"
+    assert owner.post(f"/api/v1/bookings/{booked['id']}/cancel").status_code == 200
+
+    assert world.client("member").post(f"{url}/close").status_code == 403
+    closed = owner.post(f"{url}/close")
+    assert closed.status_code == 200, closed.json()
+    assert closed.json()["status"] == "closed"
+    assert owner.post(f"{url}/close").status_code == 409  # already closed
+
+    denied = book(world, room["id"], local(day, 11), local(day, 12))
+    assert denied.json()["reasons"][0]["ruleId"] == "resource.status"
+
+    reopened = owner.post(f"{url}/reopen")
+    assert reopened.json()["status"] == "active"
+    assert book(world, room["id"], local(day, 11), local(day, 12)).status_code == 201
+    with tenant_scope(world.tenant_id):
+        moves = TransitionLog.objects.filter(object_code="site", record_id=world.site_id)
+        assert [(m.from_status, m.to_status) for m in moves.order_by("at")] == [
+            ("ACTIVE", "CLOSED"),
+            ("CLOSED", "ACTIVE"),
+        ]
+
+
+def test_a_blocked_day_says_why_in_the_availability_answer(world, day):
+    rt = create_type(world)
+    create_resource(world, rt["id"])
+    params = {"siteId": str(world.site_id), "resourceTypeId": rt["id"], "date": day.isoformat()}
+    open_day = world.client("member").get("/api/v1/availability", params).json()
+    assert "closedReason" not in open_day
+    blocked = world.client("admin").post(
+        "/api/v1/availability-exceptions",
+        {
+            "siteId": str(world.site_id),
+            "kind": "block",
+            "start": local(day, 0).isoformat(),
+            "end": local(day, 23, 59).isoformat(),
+            "reasonCode": "holiday",
+            "note": "Founders' day",
+        },
+        format="json",
+    )
+    assert blocked.status_code == 201, blocked.json()
+    shut = world.client("member").get("/api/v1/availability", params).json()
+    assert shut["closedReason"] == "Founders' day"
+    assert not any(slot["resourceIds"] for slot in shut["slots"])
+
+
+def test_availability_config_is_slot_length_plus_the_gap_between_bookings(world):
+    flow = {
+        "confirmation": "instant",
+        "checkIn": {"required": False, "opensMinutesBefore": 0, "noShowAfterMinutes": 0},
+        "cancellation": {"allowedUntilMinutesBefore": 0},
+    }
+    created = world.client("owner").post(
+        "/api/v1/resource-types",
+        {
+            "key": "court",
+            "label": "Court",
+            "flowConfig": flow,
+            "availabilityConfig": {"slotMinutes": 60, "bufferMinutes": 15},
+        },
+        format="json",
+    )
+    assert created.status_code == 201, created.json()
+    body = created.json()
+    assert body["availabilityConfig"] == {"slotMinutes": 60, "bufferMinutes": 15}
+    assert body["slotMinutes"] == 60
+    assert body["flowConfig"]["buffers"] == {"beforeMinutes": 0, "afterMinutes": 15}
+
+    changed = world.client("owner").patch(
+        f"/api/v1/resource-types/{body['id']}",
+        {
+            "baseVersion": body["version"],
+            "flowConfig": flow,
+            "availabilityConfig": {"slotMinutes": 30},
+        },
+        format="json",
+    )
+    assert changed.status_code == 200, changed.json()
+    assert changed.json()["availabilityConfig"] == {"slotMinutes": 30, "bufferMinutes": 0}

@@ -7,6 +7,7 @@ are copied unchanged from the previous version (or the platform defaults).
 Mapping (docs/database/API_KICH_BAN.md 8.2), units in the body are seconds:
   confirmation: instant|approval            <-> requires_approval
   checkIn.required                          <-> checkin_required
+  checkIn.selfCheckInAllowed                <-> self_checkin_allowed (default true)
   checkIn.opensMinutesBefore                <-> checkin_open_before_seconds / 60
   checkIn.noShowAfterMinutes                <-> no_show_after_seconds / 60
   cancellation.allowedUntilMinutesBefore    <-> cancel_allowed_until_seconds / 60
@@ -74,6 +75,7 @@ BODY_SCHEMA: dict[str, Any] = {
             },
         },
         "checkin_required": {"type": "boolean"},
+        "self_checkin_allowed": {"type": "boolean"},
         "checkin_open_before_seconds": _NON_NEGATIVE_INT,
         "no_show_after_seconds": _NON_NEGATIVE_INT,
         "cancel_allowed_until_seconds": _NON_NEGATIVE_INT,
@@ -94,6 +96,7 @@ DEFAULT_BODY: dict[str, Any] = {
     "price": {"amount_minor": 0, "per": "booking"},
     "refund_rules": [],
     "checkin_required": False,
+    "self_checkin_allowed": True,
     "checkin_open_before_seconds": 900,
     "no_show_after_seconds": 900,
     "cancel_allowed_until_seconds": 0,
@@ -132,6 +135,7 @@ def body_from_flow_config(
     body.update(
         requires_approval=flow["confirmation"] == "approval",
         checkin_required=bool(check_in["required"]),
+        self_checkin_allowed=bool(check_in.get("selfCheckInAllowed", True)),
         checkin_open_before_seconds=int(check_in["opensMinutesBefore"]) * 60,
         no_show_after_seconds=int(check_in["noShowAfterMinutes"]) * 60,
         cancel_allowed_until_seconds=int(flow["cancellation"]["allowedUntilMinutesBefore"]) * 60,
@@ -181,6 +185,7 @@ def flow_config_from_body(body: dict[str, Any]) -> dict[str, Any]:
         "confirmation": "approval" if body["requires_approval"] else "instant",
         "checkIn": {
             "required": body["checkin_required"],
+            "selfCheckInAllowed": body["self_checkin_allowed"],
             "opensMinutesBefore": body["checkin_open_before_seconds"] // 60,
             "noShowAfterMinutes": body["no_show_after_seconds"] // 60,
         },

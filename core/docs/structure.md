@@ -59,7 +59,7 @@ Shared by every module; imports Django, DRF and the standard library only.
 | `db.py` | Migration helpers that return `RunSQL` operations: `enable_rls(table)` (policy on `app.tenant_id`, `FORCE`), `same_tenant_fk()` (composite foreign key `(tenant_id, x_id)` so a row can never point into another tenant), `attributes_check()`; plus `violated_constraint()` and `sqlstate()` to read a database error. |
 | `tenant_context.py` | The tenant of the current request or job in a `ContextVar`: `activate_tenant()` runs `SET LOCAL app.tenant_id`, `activate_user()` sets `app.user_id`, `tenant_scope()` is the context manager the worker uses per job, `fresh_tenant_context()` resets the variable per request (middleware). |
 | `auth.py` | `AuthAdapter.verify()` checks signature, `exp`, `iss`, `aud` (JWKS or HS256). `JWTAuthentication` is DRF's authentication class: it maps `sub` to a core user through `modules.users.service.user_from_claims` (resolved by import path, so the kernel still imports no module) and returns a `Principal`. |
-| `access.py` | `TenantAPIView`: the base class of every tenant endpoint. Reads `X-Tenant-Id`, activates the tenant, loads the caller's active membership and permission grants into `request.access` (an `Access` object), or raises 403. `require_perm()`, `require_somewhere()`, `require_any()` are what views call. |
+| `access.py` | The base views. `PublicAPIView` / `ThrottledPublicAPIView`: no token (the second is rate-limited, for sign-in). `TenantScopedAPIView`: reads `X-Tenant-Id` and activates the tenant. `TenantAPIView`: the base class of every tenant endpoint; on top of that it loads the caller's active membership and permission grants into `request.access` (an `Access` object), or raises 403. `require_perm()`, `require_somewhere()`, `require_any()` are what views call. |
 | `permissions.py` | The 27 permission codes (`booking.create`, `payment.refund`, …) and their descriptions, served by `GET /permissions`. |
 | `errors.py` | `ApplicationError` and its subclasses, one per contract error code: `ValidationFailed` (per-field errors), `BookingDenied` (reasons from the rule trace), `SlotTaken`, `InvalidTransition`, `StaleVersion`, `Unauthenticated`, `Forbidden`, `NotFound`. `problem_handler()` turns any exception, DRF's included, into RFC 9457 `application/problem+json` with a stable `code`. |
 | `history.py` | `record_status()` and `history_of()`: `transition_log` rows for objects other than bookings (resources, payments, memberships), so every status change in the system is audited the same way. |
@@ -69,7 +69,7 @@ Shared by every module; imports Django, DRF and the standard library only.
 | `request_context.py` | `RequestIdMiddleware` (reuses `X-Request-ID` or makes one, echoes it, resets the tenant context), `current_request_id()`, and the JSON log formatter that puts request id and tenant id on every line. |
 | `cors.py` | `LocalCorsMiddleware`: CORS for the Vite dev servers only; empty on servers because Caddy serves apps and API on one address. |
 | `params.py` | `uuid_param()`, `datetime_param()`: query-parameter parsing that raises `ValidationFailed` with the field name. |
-| `serializers.py` | `AwareDateTimeField`: rejects timestamps without an offset. |
+| `serializers.py` | `AwareDateTimeField` (rejects timestamps without an offset) and the two ways a view validates input: `parse_input()` returns the validated dict, `build_input()` returns what the serializer's `create()` builds (a service command). |
 | `devtokens.py` | `sign()` (used by identity to issue tokens) and `mint()` (development tokens, DEBUG only). |
 | `management/commands/dev_token.py` | `python manage.py dev_token --sub x --email y`. |
 | `migrations/0001_initial.py`, `0002_db_rules.py` | The three kernel tables and their RLS. |
@@ -77,20 +77,22 @@ Shared by every module; imports Django, DRF and the standard library only.
 ## `modules/`
 
 Ten Django apps. Every one has `apps.py`, `models.py`, `service.py`, `migrations/`; those with
-endpoints add `views.py` and `urls.py`; those with request bodies that need more than a few
-fields add `serializers.py`. Engine code gets its own file named after what it does.
+endpoints add `views.py` and `urls.py`, plus `serializers.py` (request shape) and `presenters.py`
+(response shape). Each file does one job, and `tests/test_module_layout.py` fails if `views.py`,
+`serializers.py` or `presenters.py` holds anything else. Engine code gets its own file named
+after what it does.
 
 | Module | Tables | Endpoints | Engine files |
 | --- | --- | --- | --- |
 | `tenancy` | `tenants` | none (platform commands) | `management/commands/create_tenant.py`, `add_member.py`, `seed_demo.py` |
 | `users` | `users`, `memberships`, `roles`, `role_permissions`, `membership_roles` | `/me`, `/me/accept-invitation`, `/permissions`, `/roles`, `/members` | `constants.py` (system roles and their permissions) |
 | `identity` | `user_credentials`, `refresh_tokens`, `auth_tokens` | `/auth/*`, `/me/tenants` | `consumers.py` (sends the invitation e-mail on `member.invited`), `management/commands/auth_link.py` |
-| `resources` | `locations`, `resource_types`, `resources` | `/sites`, `/resource-types`, `/resources` and their actions | — (policy and field logic is delegated to `config`) |
+| `resources` | `locations`, `resource_types`, `resources` | `/sites` (and `close`, `reopen`), `/resource-types`, `/resources` and their actions | — (policy and field logic is delegated to `config`) |
 | `config` | `policy_versions`, `field_definitions`, `object_schema_versions` | none (reached through `resources`) | `policy.py` (flowConfig ↔ body), `fields.py` (definitions → JSON Schema → value checks) |
 | `availability` | `availability_rules`, `availability_exceptions` | `/availability`, `/sites/{id}/hours`, `/resources/{id}/hours`, `/availability-exceptions` | `search.py` (free-slot search; outside `service.py` to avoid an import cycle with booking) |
-| `booking` | `bookings`, `booking_allocations` | `/bookings`, `/bookings/preview`, `/bookings/{id}/approve|reject|check-in|check-out|cancel` | `lifecycle.py` (`transition()`), `jobs.py` (the four timers) |
+| `booking` | `bookings`, `booking_allocations` | `/bookings`, `/bookings/preview`, `/bookings/{id}/approve|reject|check-in|check-out|complete|no-show|cancel` | `lifecycle.py` (`transition()`), `jobs.py` (the four timers) |
 | `payments` | `payments`, `payment_events`, `refunds` | `/payments/{id}`, `/payments/{id}/mark-paid`, `/refunds/{id}/mark-succeeded`, `/payments/reconciliation`, `/webhooks/payments/{gateway}/tenants/{tenantId}` | the mock gateway signature in `service.py` |
-| `rules` | `rule_set_versions` | `/rules`, `/rules/versions`, `/rules/versions/{v}` | `engine.py` (evaluation, pure), `jsonlogic.py` (the evaluator) |
+| `rules` | `rule_set_versions` | `/rules`, `/rules/{id}`, `/rules/impact`, `/rules/versions`, `/rules/versions/{v}` | `engine.py` (evaluation, pure), `jsonlogic.py` (the evaluator), `references.py` (checks a rule's scope against sites and types) |
 | `events` | `outbox`, `processed_events` | `/events` | `consumers.py` (built-in subscribers), `relay_batch()` in `service.py` |
 
 ### What each file inside a module does
@@ -103,8 +105,9 @@ Using `booking` as the fullest example; the others follow the same shape.
 | `lifecycle.py` | `MOVES`: the allowed `(from, move) -> to` table copied from `docs/domain/booking.md`. `transition()` is the only code that changes `bookings.status`: look up the move, run its guards (check-in window, cancellation deadline), update, run the effects of the new status (allocation HOLD/LOCK/close, timers), write one `transition_log` row, emit exactly one event. `Actor` says who moved (user, system, gateway). |
 | `service.py` | The public interface. `evaluate()` runs pipeline steps 1–6 and only decides; `create_booking()` runs it then step 7 (writes); `preview_booking()` is steps 1–6 as a dry run. The actions `approve`, `reject`, `check_in`, `check_out`, `cancel` each check permissions and call `transition()`. `mark_paid`, `mark_refunded`, `apply_payment_webhook` are the payment side of the lifecycle. `run_timer()` is what the worker calls. `list_bookings`, `get_booking`, `describe()` read. |
 | `jobs.py` | Registers `MARK_NO_SHOW`, `AUTO_COMPLETE`, `APPROVAL_TIMEOUT`, `EXPIRE_HOLD` with the kernel's job runner; each runs `transition()` as `SYSTEM`. |
-| `serializers.py` | Request serializers (`CreateBookingRequest`, `PreviewBookingRequest`, `RejectBookingRequest`, `BookingListQuery`) with the contract's camelCase names, and `booking_json()` that shapes the response (`status`, `history`, `appliedConfig`, `payment`). |
-| `views.py` | One class per path, each method: permission check → serializer → **one** service call → `Response`. `POST /bookings` wraps the service call in `run_idempotent()`. |
+| `serializers.py` | Request serializers (`CreateBookingRequest`, `PreviewBookingRequest`, `RejectBookingRequest`, `BookingListQuery`) with the contract's camelCase names. `create()` builds the `BookingRequest` / the list filters the service takes. |
+| `presenters.py` | `booking_json()` shapes the response (`status`, `history`, `appliedConfig`, `payment`); `present_booking()` / `present_bookings()` load the view data and shape it. |
+| `views.py` | One class per path, each method: permission check → serializer → **one** service call → `Response(presenter(...))`. `POST /bookings` wraps the service call in `run_idempotent()`. The four no-body moves share `BookingActionView`. |
 | `urls.py` | The paths, kebab-case, no trailing slash. |
 | `apps.py` | `AppConfig`; `ready()` imports `jobs` so the handlers register. |
 
@@ -137,7 +140,8 @@ two-way mapping with the contract's `flowConfig`, units in seconds), `config/fie
 | `test_bookings.py` | The pipeline over HTTP and the lifecycle actions. |
 | `test_lifecycle.py` | Every allowed move works, every other move is `INVALID_TRANSITION`, one history row and one event per move (90 cases). |
 | `test_concurrency.py` | Two parallel requests for one slot: exactly one succeeds, including the deadlock case. |
-| `test_rules_engine.py`, `test_rules_api.py` | The evaluator against the shared example, deny beats allow, scope precedence, quotas; publishing with `baseVersion`, preview. |
+| `test_rules_engine.py`, `test_rules_api.py`, `test_rules_one_by_one.py` | The evaluator against the shared example, deny beats allow, scope precedence, quotas; publishing with `baseVersion`, preview; adding, editing, deleting one rule, per-rule versions, impact. |
+| `test_module_layout.py` | One file, one job: `views.py` holds only View classes, `serializers.py` only request serializers, `presenters.py` only response functions. |
 | `test_payments.py` | Upfront payment, mark-paid, signed webhooks, duplicates, forged signatures, expiry, refunds, reconciliation. |
 | `test_worker.py`, `test_flow_end.py` | Outbox delivery once per subscriber, retries, the four timers. |
 | `test_seed_demo.py` | The seed command produces a usable tenant. |

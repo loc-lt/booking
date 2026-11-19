@@ -9,6 +9,7 @@ Steps 1-6 only decide (evaluate(), also used by preview_booking() as a dry run);
 step 7 writes.
 """
 
+import json
 import secrets
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -32,6 +33,7 @@ from kernel.errors import (
     ValidationFailed,
 )
 from kernel.models import ActorKind, TransitionLog
+from kernel.tenant_context import activate_tenant
 from modules.availability import service as availability
 from modules.booking import lifecycle as lc
 from modules.booking.lifecycle import Actor, Applied, transition
@@ -125,6 +127,8 @@ def _rule_context(
             "end": req.end.isoformat(),
             "durationMinutes": int((req.end - req.start).total_seconds() // 60),
             "startsInDays": (local_start.date() - now.astimezone(tz).date()).days,
+            "startsInMinutes": int((req.start - now).total_seconds() // 60),
+            "startHour": local_start.hour,
             "customFieldValues": req.custom_field_values,
         },
         "resource": {
@@ -273,7 +277,7 @@ def evaluate(*, access: Access, req: BookingRequest, now: datetime) -> Evaluatio
     )
 
     # 2. Availability: status, open hours and blackouts. Overlaps are refused by the database.
-    if resource.status != "ACTIVE":
+    if not (resources.is_active(resource) and resources.is_open_for_bookings(location)):
         ev.denied = [{"ruleId": "resource.status", "message": "Not bookable right now."}]
         return ev
     ref = availability.ResourceRef(id=resource.id, location_id=location.id)
@@ -543,6 +547,127 @@ def upcoming_on(
     ]
 
 
+_IMPACT_SCOPE_COLUMN = {
+    "siteId": "location_id",
+    "resourceTypeId": "resource_type_id",
+    "resourceId": "resource_id",
+}
+IMPACT_LIMIT = 2000
+
+
+def rule_impact(
+    *,
+    access: Access,
+    scope: dict[str, str],
+    consequence: str,
+    when: dict[str, Any] | None,
+    start: datetime,
+    end: datetime,
+) -> dict[str, Any]:
+    """Run a candidate rule's condition, with the same evaluator and context the booking
+    pipeline uses, over the open bookings that overlap [start, end] inside its scope. Saves
+    nothing: it only counts."""
+    require_perm(access, perms.RULE_READ)
+    if end < start:
+        raise ValidationFailed.one("to", "Must not be before from.")
+    unknown = set(scope) - set(_IMPACT_SCOPE_COLUMN)
+    if unknown or len(scope) > 1:
+        raise ValidationFailed.one(
+            "scope", "Use {} or exactly one of siteId, resourceTypeId, resourceId."
+        )
+    bookings = Booking.objects.filter(
+        status__in=OPEN_STATUSES, start_at__lte=end, end_at__gte=start
+    ).select_related("resource__resource_type", "resource__location")
+    for key, value in scope.items():
+        bookings = bookings.filter(**{_IMPACT_SCOPE_COLUMN[key]: value})
+    now = timezone.now()
+    in_range, affected = 0, 0
+    for b in bookings[:IMPACT_LIMIT]:
+        in_range += 1
+        tz = ZoneInfo(b.resource.location.timezone)
+        ctx = _rule_context(
+            req=BookingRequest(
+                resource_id=b.resource_id,
+                start=b.start_at,
+                end=b.end_at,
+                custom_field_values=b.attributes,
+            ),
+            resource=b.resource,
+            resource_type_key=b.resource.resource_type.code,
+            member_id=b.booker_membership_id,
+            roles=users.role_codes_of(membership_id=b.booker_membership_id),
+            tz=tz,
+            now=now,
+        )
+        affected += rules.condition_matches(when, ctx)
+    return {"bookingsInRange": in_range, "affectedCount": affected, "decision": consequence}
+
+
+@transaction.atomic
+def add_availability_exception(
+    *,
+    access: Access,
+    site_id: UUID | None,
+    resource_id: UUID | None,
+    kind: str,
+    start: datetime,
+    end: datetime,
+    reason_code: str | None,
+    note: str | None,
+) -> tuple[Any, list[dict[str, Any]]]:
+    """Block or open time for a site or one resource. Returns the exception and, for a block,
+    the open bookings inside it: they are not cancelled, an admin decides."""
+    site, covered = resources.exception_scope(site_id=site_id, resource_id=resource_id)
+    require_perm(access, perms.AVAILABILITY_MANAGE, site)
+    row = availability.add_exception(
+        tenant_id=access.tenant_id,
+        kind=kind.upper(),
+        start=start,
+        end=end,
+        location_id=site_id,
+        resource_id=resource_id,
+        reason_code=reason_code,
+        note=note,
+        membership_id=access.membership_id,
+    )
+    affected = upcoming_on(resource_ids=covered, start=start, end=end) if kind == "block" else []
+    return row, affected
+
+
+@transaction.atomic
+def delete_availability_exception(*, access: Access, exception_id: UUID) -> None:
+    row = availability.get_exception(exception_id)
+    site, _ = resources.exception_scope(site_id=row.location_id, resource_id=row.resource_id)
+    require_perm(access, perms.AVAILABILITY_MANAGE, site)
+    availability.delete_exception(exception_id)
+
+
+@transaction.atomic
+def move_site(*, access: Access, site_id: UUID, move: str) -> Any:
+    """close / reopen. A site cannot close while it has a booking that is upcoming or running."""
+    require_perm(access, perms.SITE_MANAGE, site_id)
+    if move == "close" and upcoming_on(resource_ids=resources.resource_ids_at(site_id)):
+        raise InvalidTransition("The site has upcoming or running bookings; settle them first.")
+    return resources.move_location(
+        location_id=site_id, move=move, membership_id=access.membership_id
+    )
+
+
+@transaction.atomic
+def move_resource(
+    *, access: Access, resource_id: UUID, move: str, reason: str | None
+) -> tuple[Any, list[dict[str, Any]]]:
+    """maintenance / activate / deactivate. Returns the resource and the open bookings still on
+    it when it stops being active: nothing is cancelled automatically."""
+    current = resources.get_resource(resource_id)
+    require_perm(access, perms.RESOURCE_MANAGE, current.location_id)
+    row = resources.move_resource(
+        resource_id=resource_id, move=move, membership_id=access.membership_id, reason=reason
+    )
+    affected = [] if resources.is_active(row) else upcoming_on(resource_ids=[row.id])
+    return row, affected
+
+
 # ---------- lifecycle actions ----------
 
 
@@ -590,8 +715,11 @@ def reject(*, access: Access, booking_id: UUID, reason: str) -> Booking:
     return booking
 
 
-def _check_in_perm(access: Access, booking: Booking) -> None:
-    if _is_own(access, booking) and access.can(perms.BOOKING_CHECK_IN_OWN, booking.location_id):
+def _check_in_perm(access: Access, booking: Booking, *, self_allowed: bool = True) -> None:
+    """Members check themselves in (unless the policy leaves it to the front desk); staff with
+    check_in_any always can."""
+    own = _is_own(access, booking)
+    if own and self_allowed and access.can(perms.BOOKING_CHECK_IN_OWN, booking.location_id):
         return
     require_perm(access, perms.BOOKING_CHECK_IN_ANY, booking.location_id)
 
@@ -599,8 +727,9 @@ def _check_in_perm(access: Access, booking: Booking) -> None:
 @transaction.atomic
 def check_in(*, access: Access, booking_id: UUID) -> Booking:
     booking = get_booking(access=access, booking_id=booking_id, for_update=True)
-    _check_in_perm(access, booking)
-    return transition(booking, "check_in", actor=_user_actor(access), applied=_applied(booking))
+    applied = _applied(booking)
+    _check_in_perm(access, booking, self_allowed=applied.body.get("self_checkin_allowed", True))
+    return transition(booking, "check_in", actor=_user_actor(access), applied=applied)
 
 
 @transaction.atomic
@@ -614,6 +743,35 @@ def check_out(*, access: Access, booking_id: UUID) -> Booking:
         actor=_user_actor(access),
         applied=_applied(booking),
         reason_code="checked_out",
+    )
+
+
+@transaction.atomic
+def complete(*, access: Access, booking_id: UUID) -> Booking:
+    """Staff end a stay early: checked_in -> completed. Normally the end-of-slot timer does it."""
+    booking = get_booking(access=access, booking_id=booking_id, for_update=True)
+    require_perm(access, perms.BOOKING_CHECK_IN_ANY, booking.location_id)
+    return transition(
+        booking,
+        "complete",
+        actor=_user_actor(access, privileged=True),
+        applied=_applied(booking),
+        reason_code="completed_by_staff",
+    )
+
+
+@transaction.atomic
+def mark_no_show(*, access: Access, booking_id: UUID) -> Booking:
+    """Staff mark a confirmed booking whose member never came. Normally the no-show timer does
+    it; staff may do it once the booking has started."""
+    booking = get_booking(access=access, booking_id=booking_id, for_update=True)
+    require_perm(access, perms.BOOKING_CHECK_IN_ANY, booking.location_id)
+    return transition(
+        booking,
+        "no_show",
+        actor=_user_actor(access, privileged=True),
+        applied=_applied(booking),
+        reason_code="no_check_in",
     )
 
 
@@ -676,6 +834,15 @@ def mark_paid(*, access: Access, payment_id: UUID, method: str, note: str | None
     return _after_paid(booking, _user_actor(access, privileged=True))
 
 
+def get_payment_for(*, access: Access, payment_id: UUID) -> Any:
+    """A payment its booker may see, or anyone holding payment.read at the booking's site."""
+    payment = payments.get_payment(payment_id)
+    booking = get_booking(access=access, booking_id=payment.booking_id)
+    if booking.booker_membership_id != access.membership_id:
+        require_perm(access, perms.PAYMENT_READ, booking.location_id)
+    return payment
+
+
 @transaction.atomic
 def mark_refunded(*, access: Access, refund_id: UUID) -> Any:
     refund = payments.get_refund(refund_id)
@@ -708,6 +875,27 @@ def apply_payment_webhook(
                 reason_code="payment_failed",
             )
     return result
+
+
+def receive_payment_webhook(
+    *, gateway: str, raw_body: bytes, signature: str, tenant_id: UUID
+) -> payments.WebhookResult:
+    """A gateway callback: the tenant comes from the callback URL (no JWT, no header), and the
+    body must be a JSON object. Everything after that is `apply_payment_webhook`."""
+    try:
+        tenancy.get_tenant(tenant_id)
+    except Exception:
+        raise NotFound("Unknown tenant.") from None
+    try:
+        body = json.loads(raw_body or b"{}")
+    except ValueError:
+        raise ValidationFailed.one("_", "Body must be JSON.") from None
+    if not isinstance(body, dict):
+        raise ValidationFailed.one("_", "Body must be a JSON object.")
+    activate_tenant(tenant_id)
+    return apply_payment_webhook(
+        gateway=gateway, raw_body=raw_body, signature=signature, body=body, tenant_id=tenant_id
+    )
 
 
 # ---------- timers (run by the worker as SYSTEM) ----------

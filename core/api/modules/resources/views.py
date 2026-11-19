@@ -1,6 +1,3 @@
-"""Thin views: permission -> request serializer -> one service call -> response."""
-
-from typing import Any
 from uuid import UUID
 
 from rest_framework import status
@@ -9,82 +6,94 @@ from rest_framework.response import Response
 
 from kernel import permissions as perms
 from kernel.access import TenantAPIView, require_perm, require_somewhere
-from kernel.errors import ValidationFailed
 from kernel.pagination import paginate
-from kernel.params import uuid_param
+from kernel.serializers import parse_input
 from modules.booking import service as booking
 from modules.config import service as config
-from modules.resources import serializers as s
 from modules.resources import service
-from modules.resources.models import ResourceStatus
-
-
-def _types_json(rows: list[Any]) -> list[dict[str, Any]]:
-    return [s.resource_type_json(v) for v in service.describe_types(rows)]
-
-
-def _type(row: Any) -> dict[str, Any]:
-    return _types_json([row])[0]
-
-
-# ---------- sites ----------
+from modules.resources.presenters import (
+    policy_version_json,
+    present_resource_type,
+    present_resource_types,
+    resource_json,
+    resources_json,
+    site_json,
+    sites_json,
+)
+from modules.resources.serializers import (
+    AddFieldsRequest,
+    CreateResourceRequest,
+    CreateResourceTypeRequest,
+    CreateSiteRequest,
+    ResourceListQuery,
+    ResourceMoveRequest,
+    RestoreVersionRequest,
+    UpdateResourceRequest,
+    UpdateResourceTypeRequest,
+    UpdateSiteRequest,
+)
 
 
 class SiteListView(TenantAPIView):
     def get(self, request: Request) -> Response:
         require_somewhere(request.access, perms.SITE_READ)
-        page = paginate(
-            service.list_locations_qs(),
-            request.query_params,
-            lambda rows: [s.site_json(r) for r in rows],
-        )
-        return Response(page)
+        sites = service.list_locations_qs()
+        return Response(paginate(sites, request.query_params, sites_json))
 
     def post(self, request: Request) -> Response:
         require_perm(request.access, perms.SITE_MANAGE)
-        body = s.CreateSiteRequest(data=request.data)
-        body.is_valid(raise_exception=True)
-        d = body.validated_data
+        data = parse_input(CreateSiteRequest, request.data)
         row = service.create_location(
             tenant_id=request.access.tenant_id,
-            code=d.get("code"),
-            name=d["name"],
-            timezone_name=d["timezone"],
-            address=d["address"],
+            code=data.get("code"),
+            name=data["name"],
+            timezone_name=data["timezone"],
+            address=data["address"],
         )
-        return Response(s.site_json(row), status=status.HTTP_201_CREATED)
+        return Response(site_json(row), status=status.HTTP_201_CREATED)
 
 
 class SiteDetailView(TenantAPIView):
     def get(self, request: Request, site_id: UUID) -> Response:
         require_perm(request.access, perms.SITE_READ, site_id)
-        return Response(s.site_json(service.get_location(site_id)))
+        return Response(site_json(service.get_location(site_id)))
 
     def patch(self, request: Request, site_id: UUID) -> Response:
         require_perm(request.access, perms.SITE_MANAGE, site_id)
-        body = s.UpdateSiteRequest(data=request.data)
-        body.is_valid(raise_exception=True)
-        d = body.validated_data
+        data = parse_input(UpdateSiteRequest, request.data)
         row = service.update_location(
-            location_id=site_id, name=d.get("name"), address=d.get("address")
+            location_id=site_id, name=data.get("name"), address=data.get("address")
         )
-        return Response(s.site_json(row))
+        return Response(site_json(row))
 
 
-# ---------- resource types ----------
+class SiteMoveView(TenantAPIView):
+    """POST /sites/{id}/close | /reopen. Refused while the site has upcoming or running bookings."""
+
+    move = ""
+
+    def post(self, request: Request, site_id: UUID) -> Response:
+        row = booking.move_site(access=request.access, site_id=site_id, move=self.move)
+        return Response(site_json(row))
+
+
+class SiteCloseView(SiteMoveView):
+    move = "close"
+
+
+class SiteReopenView(SiteMoveView):
+    move = "reopen"
 
 
 class ResourceTypeListView(TenantAPIView):
     def get(self, request: Request) -> Response:
         require_perm(request.access, perms.RESOURCE_TYPE_READ)
-        page = paginate(service.list_resource_types_qs(), request.query_params, _types_json)
-        return Response(page)
+        types = service.list_resource_types_qs()
+        return Response(paginate(types, request.query_params, present_resource_types))
 
     def post(self, request: Request) -> Response:
         require_perm(request.access, perms.RESOURCE_TYPE_MANAGE)
-        body = s.CreateResourceTypeRequest(data=request.data)
-        body.is_valid(raise_exception=True)
-        data = body.validated_data
+        data = parse_input(CreateResourceTypeRequest, request.data)
         row = service.create_resource_type(
             tenant_id=request.access.tenant_id,
             key=data["key"],
@@ -94,28 +103,26 @@ class ResourceTypeListView(TenantAPIView):
             membership_id=request.access.membership_id,
             slot_minutes=data["slotMinutes"],
         )
-        return Response(_type(row), status=status.HTTP_201_CREATED)
+        return Response(present_resource_type(row), status=status.HTTP_201_CREATED)
 
 
 class ResourceTypeDetailView(TenantAPIView):
     def get(self, request: Request, resource_type_id: UUID) -> Response:
         require_perm(request.access, perms.RESOURCE_TYPE_READ)
-        return Response(_type(service.get_resource_type(resource_type_id)))
+        return Response(present_resource_type(service.get_resource_type(resource_type_id)))
 
     def patch(self, request: Request, resource_type_id: UUID) -> Response:
         require_perm(request.access, perms.RESOURCE_TYPE_MANAGE)
-        body = s.UpdateResourceTypeRequest(data=request.data)
-        body.is_valid(raise_exception=True)
-        d = body.validated_data
+        data = parse_input(UpdateResourceTypeRequest, request.data)
         row = service.update_flow_config(
             resource_type_id=resource_type_id,
-            base_version=d["baseVersion"],
-            flow_config=d["flowConfig"],
+            base_version=data["baseVersion"],
+            flow_config=data["flowConfig"],
             membership_id=request.access.membership_id,
-            label=d.get("label"),
-            slot_minutes=d.get("slotMinutes"),
+            label=data.get("label"),
+            slot_minutes=data.get("slotMinutes"),
         )
-        return Response(_type(row))
+        return Response(present_resource_type(row))
 
 
 class ResourceTypeFieldsView(TenantAPIView):
@@ -123,14 +130,13 @@ class ResourceTypeFieldsView(TenantAPIView):
 
     def post(self, request: Request, resource_type_id: UUID) -> Response:
         require_perm(request.access, perms.RESOURCE_TYPE_MANAGE)
-        body = s.AddFieldsRequest(data=request.data)
-        body.is_valid(raise_exception=True)
+        data = parse_input(AddFieldsRequest, request.data)
         row = service.add_fields(
             resource_type_id=resource_type_id,
-            fields=body.validated_data["fields"],
+            fields=data["fields"],
             membership_id=request.access.membership_id,
         )
-        return Response(_type(row))
+        return Response(present_resource_type(row))
 
 
 class ResourceTypeFieldArchiveView(TenantAPIView):
@@ -139,69 +145,43 @@ class ResourceTypeFieldArchiveView(TenantAPIView):
         row = service.archive_field(
             resource_type_id=resource_type_id, key=key, membership_id=request.access.membership_id
         )
-        return Response(_type(row))
+        return Response(present_resource_type(row))
 
 
 class ResourceTypeVersionsView(TenantAPIView):
     def get(self, request: Request, resource_type_id: UUID) -> Response:
         require_perm(request.access, perms.RESOURCE_TYPE_READ)
         service.get_resource_type(resource_type_id)
-        return Response(
-            {
-                "data": [
-                    {
-                        "version": v.version,
-                        "status": v.status.lower(),
-                        "basedOnVersion": v.based_on_version,
-                        "flowConfig": v.flow_config,
-                        "publishedBy": (
-                            str(v.published_by_membership_id)
-                            if v.published_by_membership_id
-                            else None
-                        ),
-                        "publishedAt": v.published_at.isoformat() if v.published_at else None,
-                    }
-                    for v in config.list_policy_versions(resource_type_id)
-                ]
-            }
-        )
+        versions = config.list_policy_versions(resource_type_id)
+        return Response({"data": [policy_version_json(v) for v in versions]})
 
 
 class ResourceTypeRestoreView(TenantAPIView):
     def post(self, request: Request, resource_type_id: UUID, version: int) -> Response:
         require_perm(request.access, perms.POLICY_PUBLISH)
-        body = s.RestoreVersionRequest(data=request.data)
-        body.is_valid(raise_exception=True)
+        data = parse_input(RestoreVersionRequest, request.data)
         row = service.restore_policy_version(
             resource_type_id=resource_type_id,
             version=version,
-            base_version=body.validated_data["baseVersion"],
+            base_version=data["baseVersion"],
             membership_id=request.access.membership_id,
         )
-        return Response(_type(row))
-
-
-# ---------- resources ----------
+        return Response(present_resource_type(row))
 
 
 class ResourceListView(TenantAPIView):
     def get(self, request: Request) -> Response:
         require_perm(request.access, perms.RESOURCE_READ)
-        wanted = request.query_params.get("status")
-        if wanted and wanted.upper() not in ResourceStatus.values:
-            raise ValidationFailed.one("status", "Use active, maintenance, inactive.")
-        qs = service.list_resources_qs(
-            resource_type_id=uuid_param(request.query_params, "resourceTypeId"),
-            location_id=uuid_param(request.query_params, "siteId"),
-            status=wanted,
+        query = parse_input(ResourceListQuery, request.query_params)
+        resources = service.list_resources_qs(
+            resource_type_id=query.get("resourceTypeId"),
+            location_id=query.get("siteId"),
+            status=query.get("status"),
         )
-        page = paginate(qs, request.query_params, lambda rows: [s.resource_json(r) for r in rows])
-        return Response(page)
+        return Response(paginate(resources, request.query_params, resources_json))
 
     def post(self, request: Request) -> Response:
-        body = s.CreateResourceRequest(data=request.data)
-        body.is_valid(raise_exception=True)
-        data = body.validated_data
+        data = parse_input(CreateResourceRequest, request.data)
         require_perm(request.access, perms.RESOURCE_MANAGE, location_id=data["siteId"])
         row = service.create_resource(
             tenant_id=request.access.tenant_id,
@@ -212,27 +192,25 @@ class ResourceListView(TenantAPIView):
             membership_id=request.access.membership_id,
             capacity=data["capacity"],
         )
-        return Response(s.resource_json(row), status=status.HTTP_201_CREATED)
+        return Response(resource_json(row), status=status.HTTP_201_CREATED)
 
 
 class ResourceDetailView(TenantAPIView):
     def get(self, request: Request, resource_id: UUID) -> Response:
         require_perm(request.access, perms.RESOURCE_READ)
-        return Response(s.resource_json(service.get_resource(resource_id)))
+        return Response(resource_json(service.get_resource(resource_id)))
 
     def patch(self, request: Request, resource_id: UUID) -> Response:
         current = service.get_resource(resource_id)
         require_perm(request.access, perms.RESOURCE_MANAGE, current.location_id)
-        body = s.UpdateResourceRequest(data=request.data)
-        body.is_valid(raise_exception=True)
-        d = body.validated_data
+        data = parse_input(UpdateResourceRequest, request.data)
         row = service.update_resource(
             resource_id=resource_id,
-            label=d.get("label"),
-            custom_field_values=d.get("customFieldValues"),
+            label=data.get("label"),
+            custom_field_values=data.get("customFieldValues"),
             membership_id=request.access.membership_id,
         )
-        return Response(s.resource_json(row))
+        return Response(resource_json(row))
 
 
 class ResourceMoveView(TenantAPIView):
@@ -242,22 +220,14 @@ class ResourceMoveView(TenantAPIView):
     move = ""
 
     def post(self, request: Request, resource_id: UUID) -> Response:
-        current = service.get_resource(resource_id)
-        require_perm(request.access, perms.RESOURCE_MANAGE, current.location_id)
-        body = s.ResourceMoveRequest(data=request.data)
-        body.is_valid(raise_exception=True)
-        row = service.move_resource(
+        data = parse_input(ResourceMoveRequest, request.data)
+        row, affected = booking.move_resource(
+            access=request.access,
             resource_id=resource_id,
             move=self.move,
-            membership_id=request.access.membership_id,
-            reason=body.validated_data.get("reason") or None,
+            reason=data.get("reason") or None,
         )
-        affected = (
-            booking.upcoming_on(resource_ids=[row.id])
-            if row.status != ResourceStatus.ACTIVE
-            else []
-        )
-        return Response({"resource": s.resource_json(row), "affectedBookings": affected})
+        return Response({"resource": resource_json(row), "affectedBookings": affected})
 
 
 class ResourceMaintenanceView(ResourceMoveView):

@@ -56,7 +56,7 @@ always writes alongside.
 | --- | --- |
 | `../../docs/domain/booking.md` ("The pipeline") | The seven steps and "steps 1–6 only decide". |
 | `modules/booking/service.py` | `BookingRequest`, `Evaluation`, `evaluate()`: find each step and the module it calls. `create_booking()`: where step 7 starts, the allocation insert and `SlotTaken`, `start_payment`, the `transition()` call and which move. `preview_booking()`: how little it adds. Then the actions (`approve` … `cancel`) and the payment side (`mark_paid`, `apply_payment_webhook`, `run_timer`). |
-| `modules/booking/serializers.py` | `booking_json()`: where `history`, `appliedConfig` and `payment` come from. |
+| `modules/booking/presenters.py` | `booking_json()`: where `history`, `appliedConfig` and `payment` come from. |
 | `tests/test_bookings.py`, `tests/test_concurrency.py` | The race test: two threads, one slot, and the deadlock variant. |
 
 ## Stop 4: the engines the pipeline calls (30 min)
@@ -98,7 +98,7 @@ Read each from its pure file to its service.
 | File | Look for |
 | --- | --- |
 | `modules/identity/service.py` | `login()`: why it is not atomic and what it commits before raising. `refresh()`: family revocation on reuse. `issue_link` / `_use_link`: only hashes stored. `guest()`. |
-| `modules/identity/views.py` | `_Public`: no authentication, `AllowAny`, throttle scope `auth`. |
+| `kernel/access.py` | `ThrottledPublicAPIView`: no authentication, `AllowAny`, throttle scope `auth` (the base of the identity views). |
 | `modules/identity/urls.py` | Which two views are `non_atomic_requests` and why. |
 | `tests/test_identity.py` | Which tests need `transaction=True` and why. |
 

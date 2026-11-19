@@ -50,6 +50,14 @@ def _webhook(world, body: dict, signature: str | None = None):
     )
 
 
+def test_mark_paid_without_a_method_records_other(world, paid_room, day):
+    b = book(world, paid_room["id"], local(day, 9), local(day, 10, 30)).json()
+    pay_url = f"/api/v1/payments/{b['payment']['id']}"
+    paid = world.client("staff").post(f"{pay_url}/mark-paid", {}, format="json")
+    assert paid.status_code == 200, paid.json()
+    assert paid.json()["method"] == "other"
+
+
 def test_upfront_payment_holds_the_slot_until_paid_at_the_desk(world, paid_room, day):
     b = book(world, paid_room["id"], local(day, 9), local(day, 10, 30)).json()
     assert b["status"] == "awaiting_payment"

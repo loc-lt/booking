@@ -9,6 +9,10 @@ from django.utils.dateparse import parse_datetime
 from kernel.errors import ValidationFailed
 
 
+def user_agent(request: Any) -> str | None:
+    return request.headers.get("User-Agent")
+
+
 def uuid_param(params: Any, name: str) -> UUID | None:
     raw = params.get(name)
     if not raw:

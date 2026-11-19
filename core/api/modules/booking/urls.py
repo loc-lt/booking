@@ -11,4 +11,6 @@ urlpatterns = [
     path("bookings/<uuid:booking_id>/check-in", views.BookingCheckInView.as_view()),
     path("bookings/<uuid:booking_id>/cancel", views.BookingCancelView.as_view()),
     path("bookings/<uuid:booking_id>/check-out", views.BookingCheckOutView.as_view()),
+    path("bookings/<uuid:booking_id>/complete", views.BookingCompleteView.as_view()),
+    path("bookings/<uuid:booking_id>/no-show", views.BookingNoShowView.as_view()),
 ]

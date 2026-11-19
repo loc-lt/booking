@@ -44,12 +44,15 @@ def test_create_returns_the_contract_shape(world):
         "bookingMode",
         "fields",
         "flowConfig",
+        "availabilityConfig",
         "createdAt",
         "updatedAt",
     }
     assert body["version"] == 1
     assert (body["slotMinutes"], body["bookingMode"]) == (30, "exclusive")
-    assert {k: body["flowConfig"][k] for k in FLOW_INSTANT} == FLOW_INSTANT
+    expected = {**FLOW_INSTANT, "checkIn": {**FLOW_INSTANT["checkIn"], "selfCheckInAllowed": True}}
+    assert {k: body["flowConfig"][k] for k in FLOW_INSTANT} == expected
+    assert body["availabilityConfig"] == {"slotMinutes": 30, "bufferMinutes": 0}
     assert body["flowConfig"]["limits"]["maxDurationMinutes"] == 480  # platform default
     assert [f["key"] for f in body["fields"]] == ["capacity", "equipment", "attendee_count"]
     assert body["fields"][0] == {

@@ -34,6 +34,27 @@ proposal and this page is its record. When one is approved: update the shared do
 | Localized labels | Gone. Field `label`/`help_text` are plain text columns (migration `config/0004`); `tenants.default_locale` and `users.locale` were dropped (`tenancy/0002`, `users/0004`) | The core does not translate; languages are the frontend's job |
 | `file` / `multi_file` | Kept in the `FieldType` enum, refused when a field is defined (`config/fields.py` `NOT_YET_SUPPORTED`, `VALIDATION_FAILED` on `fields[i].type`) | Console hides them; the backend refuses them too, so no client can create a field nobody can fill in. Lifted when uploads exist |
 
+## Backend answers after merging `main` into `master` (tech-lead calls)
+
+How each remaining disagreement with the frontend's contract was settled in code. Every one is
+additive to `contracts/openapi.yaml` and keeps the frontend's names; each needs the usual
+approval (lead, one frontend, one backend engineer) when the merge request is reviewed.
+
+| Topic | Decision | Why |
+| --- | --- | --- |
+| Rules: one set or many rules | **Both, one truth.** The rule *set* stays the unit of versioning: every publish is an immutable snapshot, and a booking names the set it was checked against (`appliedConfig.ruleSetVersion`). `POST/PATCH/DELETE /rules` change one rule by publishing the next set. Every rule also has its own `version`, `createdAt`, `updatedAt`, stamped by comparing with the previous set. `GET /rules` returns the frontend's `RuleList` plus `ruleSetVersion` (the `baseVersion` for `PUT /rules`). | A booking must be explainable later ("which rules said no on 3 May?"). That needs whole-set snapshots. The frontend's per-rule editing needs per-rule versions. Deriving one from the other keeps a single source of truth and no second table to keep in step. |
+| `maxDurationMinutes` | Stays in `flowConfig.limits` | Removing it would silently drop a limit tenants already rely on. A rule with `limit: max_duration` is the way to vary it by scope. |
+| `require_payment` without a price | Rejected at publish for a resource type or resource scope; allowed for a site or the whole tenant | A tenant-wide rule is valid even if some types are free: it only switches payment on where a price exists. Rejecting it would make tenant-wide rules unusable. |
+| Condition variables | Added `booking.startHour` and `booking.startsInMinutes` to the rule context. **Not built:** `usage.activeBookingStarts` (a windowed count over the next M days needs a defined shape first) | The first two are plain values of the request. The third needs a design decision, so it stays on the frontend's list. |
+| `availabilityConfig` | Returned on every resource type and accepted on create and update. `slotMinutes` is the slot length; `bufferMinutes` is the gap between two bookings = the policy's `buffers.before + buffers.after` (writing it sets `after`, `before` = 0) | The frontend has one number, the backend two. The sum is what "gap between two bookings" means. |
+| `selfCheckInAllowed` | `flowConfig.checkIn.selfCheckInAllowed`, default `true`. When `false` only staff with `booking.check_in_any` may check in | As the contract describes it. |
+| Site `close` / `reopen` | `Site.status` gains `closed`. Closing is refused (409) while the site has upcoming or running bookings; a closed site takes no new bookings; nothing is deleted | As the contract describes it. |
+| `complete` and `no-show` | Staff with `booking.check_in_any`. `complete` only from `checked_in`; `no-show` only from `confirmed`, and only once the booking has started | The timers do both in normal operation; these are the manual overrides. |
+| `closedReason`, history `reason` | `GET /availability` adds `closedReason` when a `block` exception empties the day (its note, else its reason code); a history entry adds `reason` when the move carried a note (a rejection) | As the contract describes them. |
+| `mark-paid` `method` | Optional, defaults to `other` | The frontend's contract does not require it. |
+| CORS | `PUT` and `DELETE` allowed in the local-development middleware | Real endpoints use them (`PUT /rules`, `DELETE /rules/{id}`). |
+| Payment `confirm` / `complete` modes, scoped availability exceptions by resource type (D-005), credits, `set_price`, recurring series, check-in token, SMS/Zalo (D-007..D-012) | **Not decided and not built.** | Each is a design of its own; the lead decides whether it belongs to the December scope. |
+
 ## Not decisions, but known gaps
 
 - **Two contracts.** `main` (backend, 69 operations) and `master` (frontend, 35 operations,

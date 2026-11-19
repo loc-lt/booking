@@ -139,6 +139,8 @@ def _guard(booking: Booking, move: str, actor: Actor, applied: Applied, now: dat
         and (applied.body.get("checkin_required") or actor.kind != ActorKind.SYSTEM)
     ):
         raise InvalidTransition("A confirmed booking completes by itself at its end.")
+    if move == "no_show" and actor.kind != ActorKind.SYSTEM and now < booking.start_at:
+        raise InvalidTransition("The booking has not started yet, so nobody can be a no-show.")
     if move == "cancel" and not actor.privileged:
         deadline = cancel_deadline(booking, applied.body)
         if now > deadline:

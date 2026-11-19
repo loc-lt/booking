@@ -1,18 +1,11 @@
-"""Request validation and response shapes, named exactly like contracts/openapi.yaml.
+"""Request shapes of the resources module, named exactly like contracts/openapi.yaml: types,
+required fields, patterns. Business rules live in service.py."""
 
-Requests: DRF serializers check shape only (types, required, patterns). Business rules live
-in service.py. Responses: plain functions, so nested JSON (customFieldValues) keeps its keys.
-"""
-
-from datetime import datetime
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from rest_framework import serializers
 
 from modules.config.service import FIELD_TYPES
-from modules.resources.models import Location, Resource
-from modules.resources.service import ResourceTypeView
 
 KEY_REGEX = r"^[a-z][a-z0-9_]*$"
 
@@ -55,6 +48,7 @@ class FieldDefinitionSerializer(serializers.Serializer):
 
 class CheckInPolicySerializer(serializers.Serializer):
     required = serializers.BooleanField()
+    selfCheckInAllowed = serializers.BooleanField(required=False, default=True)
     opensMinutesBefore = serializers.IntegerField(min_value=0, max_value=24 * 60)
     noShowAfterMinutes = serializers.IntegerField(min_value=0, max_value=24 * 60)
 
@@ -97,7 +91,31 @@ class FlowConfigSerializer(serializers.Serializer):
     payment = PaymentPolicySerializer(required=False)
 
 
-class CreateResourceTypeRequest(serializers.Serializer):
+class AvailabilityConfigSerializer(serializers.Serializer):
+    slotMinutes = serializers.IntegerField()
+    bufferMinutes = serializers.IntegerField(required=False, default=0, min_value=0, max_value=1440)
+
+
+class AvailabilityConfigMixin(serializers.Serializer):
+    """`availabilityConfig` is the frontend's way to say `slotMinutes` plus the gap between two
+    bookings. Here it is folded into the two things the backend stores: the type's slot length
+    and the policy's `buffers` (the whole gap goes after a booking). It wins over a plain
+    `slotMinutes` or `flowConfig.buffers` sent alongside it."""
+
+    availabilityConfig = AvailabilityConfigSerializer(required=False)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        config = attrs.pop("availabilityConfig", None)
+        if config:
+            attrs["slotMinutes"] = config["slotMinutes"]
+            attrs["flowConfig"]["buffers"] = {
+                "beforeMinutes": 0,
+                "afterMinutes": config["bufferMinutes"],
+            }
+        return attrs
+
+
+class CreateResourceTypeRequest(AvailabilityConfigMixin):
     key = serializers.RegexField(KEY_REGEX, max_length=63)
     label = serializers.CharField(max_length=200)
     slotMinutes = serializers.IntegerField(required=False, default=30)
@@ -105,7 +123,7 @@ class CreateResourceTypeRequest(serializers.Serializer):
     flowConfig = FlowConfigSerializer()
 
 
-class UpdateResourceTypeRequest(serializers.Serializer):
+class UpdateResourceTypeRequest(AvailabilityConfigMixin):
     baseVersion = serializers.IntegerField(min_value=1)
     label = serializers.CharField(max_length=200, required=False)
     slotMinutes = serializers.IntegerField(required=False)
@@ -149,52 +167,7 @@ class UpdateSiteRequest(serializers.Serializer):
     address = serializers.DictField(required=False)
 
 
-def resource_type_json(view: ResourceTypeView) -> dict[str, Any]:
-    row = view.row
-    return {
-        "id": str(row.id),
-        "key": row.code,
-        "label": row.name,
-        "version": view.version,
-        "slotMinutes": row.slot_minutes,
-        "bookingMode": row.booking_mode.lower(),
-        "fields": view.fields,
-        "flowConfig": view.flow_config,
-        "createdAt": row.created_at.isoformat(),
-        "updatedAt": row.updated_at.isoformat(),
-    }
-
-
-def resource_json(row: Resource) -> dict[str, Any]:
-    return {
-        "id": str(row.id),
-        "resourceTypeId": str(row.resource_type_id),
-        "siteId": str(row.location_id),
-        "label": row.name,
-        "code": row.code,
-        "status": row.status.lower(),
-        "capacity": row.capacity,
-        "customFieldValues": row.attributes,
-        "createdAt": row.created_at.isoformat(),
-        "updatedAt": row.updated_at.isoformat(),
-    }
-
-
-def current_offset(timezone_name: str) -> str:
-    """The zone's UTC offset right now, "+07:00". Display only: it changes across DST."""
-    raw = datetime.now(ZoneInfo(timezone_name)).strftime("%z")  # "+0700"
-    return f"{raw[:3]}:{raw[3:]}"
-
-
-def site_json(row: Location) -> dict[str, Any]:
-    return {
-        "id": str(row.id),
-        "code": row.code,
-        "name": row.name,
-        "timezone": row.timezone,
-        "currentOffset": current_offset(row.timezone),
-        "address": row.address,
-        "status": row.status.lower(),
-        "createdAt": row.created_at.isoformat(),
-        "updatedAt": row.updated_at.isoformat(),
-    }
+class ResourceListQuery(serializers.Serializer):
+    resourceTypeId = serializers.UUIDField(required=False)
+    siteId = serializers.UUIDField(required=False)
+    status = serializers.ChoiceField(choices=["active", "maintenance", "inactive"], required=False)

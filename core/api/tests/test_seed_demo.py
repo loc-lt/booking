@@ -26,4 +26,4 @@ def test_seed_demo_builds_a_bookable_tenant():
     )
     staff = client_for(data["people"]["staff"]["sub"], data["tenantId"]).get("/api/v1/me").json()
     assert staff["permissions"]["booking.approve"] == [data["sites"]["q1"]]
-    assert owner.get("/api/v1/rules").json()["ruleCount"] == 3
+    assert len(owner.get("/api/v1/rules").json()["data"]) == 3

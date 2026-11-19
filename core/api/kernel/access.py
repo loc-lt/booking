@@ -12,7 +12,9 @@ from typing import Any
 from uuid import UUID
 
 from django.utils.module_loading import import_string
+from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from kernel.errors import Forbidden, ValidationFailed
@@ -77,15 +79,37 @@ def parse_tenant_header(raw: str | None) -> UUID:
         raise ValidationFailed.one("X-Tenant-Id", "Must be a UUID.") from None
 
 
-class TenantAPIView(APIView):
-    """Base view for every /api/v1 endpoint. After DRF authenticates the JWT, it activates
-    the tenant for the request transaction and puts `request.access` on the request."""
+class PublicAPIView(APIView):
+    """An endpoint anyone may call: no token, no tenant header."""
+
+    authentication_classes: list[Any] = []
+    permission_classes = [AllowAny]
+
+
+class ThrottledPublicAPIView(PublicAPIView):
+    """A public sign-in endpoint, rate-limited per client address (`AUTH_RATE`)."""
+
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "auth"
+
+
+class TenantScopedAPIView(APIView):
+    """After DRF authenticates the JWT, activates the tenant named by X-Tenant-Id for the
+    request transaction. No membership is loaded: for calls a not-yet-active member may make."""
 
     def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
         super().initial(request, *args, **kwargs)  # authentication + IsAuthenticated
-        tenant_id = parse_tenant_header(request.headers.get("X-Tenant-Id"))
-        activate_tenant(tenant_id)
-        access = _access_resolver()(user_id=request.user.user_id, tenant_id=tenant_id)
+        request.tenant_id = parse_tenant_header(request.headers.get("X-Tenant-Id"))
+        activate_tenant(request.tenant_id)
+
+
+class TenantAPIView(TenantScopedAPIView):
+    """Base view for every /api/v1 tenant endpoint: also puts the caller's `request.access`
+    (active membership and permissions) on the request, or raises 403."""
+
+    def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
+        super().initial(request, *args, **kwargs)
+        access = _access_resolver()(user_id=request.user.user_id, tenant_id=request.tenant_id)
         if access is None:
             raise Forbidden("You are not a member of this tenant.")
         request.access = access

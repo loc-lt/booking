@@ -10,6 +10,13 @@ class ActiveStatus(models.TextChoices):
     ARCHIVED = "ARCHIVED"
 
 
+class LocationStatus(models.TextChoices):
+    ACTIVE = "ACTIVE"
+    CLOSED = "CLOSED"  # shut on purpose, can reopen: no new bookings, nothing is deleted
+    INACTIVE = "INACTIVE"
+    ARCHIVED = "ARCHIVED"
+
+
 class Location(TenantModel):
     """A site: a physical place of the tenant with its own timezone. The contract calls it
     `site` (siteId)."""
@@ -20,7 +27,7 @@ class Location(TenantModel):
     address = models.JSONField(default=dict)
     latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
-    status = models.TextField(choices=ActiveStatus.choices, default=ActiveStatus.ACTIVE)
+    status = models.TextField(choices=LocationStatus.choices, default=LocationStatus.ACTIVE)
     attributes = models.JSONField(default=dict)
     schema = models.ForeignKey(
         "config.ObjectSchemaVersion",

@@ -1,14 +1,12 @@
-"""Request validation and the contract's Booking shape."""
+"""Request shapes of the booking module: types, required fields, patterns. No business rules."""
 
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from rest_framework import serializers
 
 from kernel.serializers import AwareDateTimeField
 from modules.booking.models import BookingStatus
-from modules.booking.service import BookingView
-from modules.config.service import flow_config_from_body
+from modules.booking.service import BookingRequest
 
 
 class CreateBookingRequest(serializers.Serializer):
@@ -17,6 +15,15 @@ class CreateBookingRequest(serializers.Serializer):
     start = AwareDateTimeField()
     end = AwareDateTimeField()
     customFieldValues = serializers.DictField(default=dict)
+
+    def create(self, validated_data: dict[str, Any]) -> BookingRequest:
+        return BookingRequest(
+            resource_id=validated_data["resourceId"],
+            member_id=validated_data.get("memberId"),
+            start=validated_data["start"],
+            end=validated_data["end"],
+            custom_field_values=validated_data["customFieldValues"],
+        )
 
 
 class PreviewBookingRequest(CreateBookingRequest):
@@ -33,64 +40,20 @@ class BookingListQuery(serializers.Serializer):
     siteId = serializers.UUIDField(required=False)
     memberId = serializers.UUIDField(required=False)
     status = serializers.ChoiceField(choices=BookingStatus.values, required=False)
-    # "from" is a Python keyword, so the field is declared below.
     to = AwareDateTimeField(required=False)
 
-
-BookingListQuery._declared_fields["from"] = AwareDateTimeField(required=False)
-
-
-def payment_summary(p: Any) -> dict[str, Any] | None:
-    if p is None:
-        return None
-    return {
-        "id": str(p.id),
-        "status": p.status.lower(),
-        "amountMinor": p.amount_minor,
-        "refundedAmountMinor": p.refunded_minor,
-        "currency": p.currency,
-        "expiresAt": p.expires_at.isoformat() if p.expires_at else None,
-    }
-
-
-def booking_json(view: BookingView) -> dict[str, Any]:
-    b = view.row
-    tz = ZoneInfo(view.timezone)
-    flow = flow_config_from_body(view.applied.body)
-    history = []
-    for log in view.history:
-        entry: dict[str, Any] = {
-            "toStatus": log.to_status,
-            "occurredAt": log.at.isoformat(),
-            "actor": (
-                {"type": "user", "id": str(log.actor_membership_id)}
-                if log.actor_membership_id
-                else {"type": "system"}
-            ),
+    def create(self, validated_data: dict[str, Any]) -> dict[str, Any]:
+        """The filters `service.list_bookings()` understands."""
+        return {
+            "resource_id": validated_data.get("resourceId"),
+            "resource_type_id": validated_data.get("resourceTypeId"),
+            "site_id": validated_data.get("siteId"),
+            "member_id": validated_data.get("memberId"),
+            "status": validated_data.get("status"),
+            "from": validated_data.get("from"),
+            "to": validated_data.get("to"),
         }
-        if log.from_status:
-            entry["fromStatus"] = log.from_status
-        history.append(entry)
-    return {
-        "id": str(b.id),
-        "resourceId": str(b.resource_id),
-        "resourceTypeId": str(b.resource_type_id),
-        "siteId": str(b.location_id),
-        "memberId": str(b.booker_membership_id),
-        # Start and end in the site's own offset, as in the contract's examples.
-        "start": b.start_at.astimezone(tz).isoformat(),
-        "end": b.end_at.astimezone(tz).isoformat(),
-        "status": b.status,
-        "customFieldValues": b.attributes,
-        "appliedConfig": {
-            "flowConfigVersion": view.applied.version,
-            "ruleSetVersion": view.applied.rule_set_version,
-            **flow,
-        },
-        "history": history,
-        "publicCode": b.public_code,
-        "channel": b.channel,
-        "payment": payment_summary(view.payment),
-        "createdAt": b.created_at.isoformat(),
-        "updatedAt": b.updated_at.isoformat(),
-    }
+
+
+# "from" is a Python keyword, so the field cannot be declared in the class body.
+BookingListQuery._declared_fields["from"] = AwareDateTimeField(required=False)

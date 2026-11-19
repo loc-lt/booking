@@ -18,6 +18,9 @@ PRICED_FREE_FLOW = {
 }
 
 
+STAMPS = ("version", "createdAt", "updatedAt")
+
+
 def _publish(world, rules, base, role="owner"):
     return world.client(role).put(
         "/api/v1/rules", {"baseVersion": base, "rules": rules, "note": "test"}, format="json"
@@ -40,7 +43,9 @@ def test_the_shared_example_rule_limits_guests(world, room_type, room, day):
     published = _publish(world, [example], 0)
     assert published.status_code == 200, published.json()
     assert published.json()["version"] == 1
-    assert published.json()["rules"] == [example]
+    stored = published.json()["rules"][0]
+    assert {k: v for k, v in stored.items() if k not in STAMPS} == example
+    assert stored["version"] == 1
     denied = book(world, room["id"], local(day, 9), local(day, 12), role="guest")
     assert denied.status_code == 422
     assert denied.json()["reasons"] == [{"ruleId": "guests-max-2h", "message": example["label"]}]

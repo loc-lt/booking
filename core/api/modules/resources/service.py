@@ -16,6 +16,7 @@ from modules.events import service as events
 from modules.resources.models import (
     ActiveStatus,
     Location,
+    LocationStatus,
     Resource,
     ResourceStatus,
     ResourceType,
@@ -74,6 +75,47 @@ def update_location(
     return location
 
 
+_SITE_MOVES = {
+    "close": (LocationStatus.ACTIVE, LocationStatus.CLOSED),
+    "reopen": (LocationStatus.CLOSED, LocationStatus.ACTIVE),
+}
+
+
+def move_location(*, location_id: UUID, move: str, membership_id: UUID | None) -> Location:
+    """close: active -> closed. reopen: closed -> active. Nothing is deleted either way."""
+    location = Location.objects.select_for_update().filter(id=location_id).first()
+    if location is None:
+        raise NotFound("No site with this id.")
+    expected, target = _SITE_MOVES[move]
+    if location.status != expected:
+        raise InvalidTransition(f"Cannot {move} a site that is {location.status.lower()}.")
+    before = location.status
+    location.status = target
+    location.save(update_fields=["status", "updated_at"])
+    record_status(
+        tenant_id=location.tenant_id,
+        object_code="site",
+        record_id=location.id,
+        action=move,
+        from_status=before,
+        to_status=target,
+        membership_id=membership_id,
+    )
+    events.emit_event(
+        tenant_id=location.tenant_id,
+        name="site.updated",
+        subject_type="site",
+        subject_id=location.id,
+        actor=_actor(membership_id),
+        changes={"status": {"from": before.lower(), "to": target.lower()}},
+    )
+    return location
+
+
+def is_open_for_bookings(location: Location) -> bool:
+    return location.status == LocationStatus.ACTIVE
+
+
 def get_location(location_id: UUID) -> Location:
     try:
         return Location.objects.get(id=location_id)
@@ -82,7 +124,7 @@ def get_location(location_id: UUID) -> Location:
 
 
 def list_locations_qs() -> QuerySet[Location]:
-    return Location.objects.exclude(status=ActiveStatus.ARCHIVED)
+    return Location.objects.exclude(status=LocationStatus.ARCHIVED)
 
 
 # ---------- resource types ----------
@@ -528,6 +570,20 @@ def bookable_resources(*, location_id: UUID, resource_type_id: UUID) -> list[Res
 
 def resource_ids_at(location_id: UUID) -> list[UUID]:
     return list(Resource.objects.filter(location_id=location_id).values_list("id", flat=True))
+
+
+def is_active(resource: Resource) -> bool:
+    return resource.status == ResourceStatus.ACTIVE
+
+
+def exception_scope(*, site_id: UUID | None, resource_id: UUID | None) -> tuple[UUID, list[UUID]]:
+    """(the site an availability exception applies at, the resources it covers): one resource,
+    or every resource of the site."""
+    if resource_id:
+        resource = get_resource(resource_id)
+        return resource.location_id, [resource.id]
+    site = get_location(site_id)
+    return site.id, resource_ids_at(site.id)
 
 
 def list_resources_qs(

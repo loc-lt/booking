@@ -8,7 +8,7 @@ file.
 
 | Kind | Endpoints | Must carry | Base view |
 | --- | --- | --- | --- |
-| Public | `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/password/forgot`, `/auth/password/reset`, `/auth/invitations/accept`, `/auth/guest` | nothing; throttled per client address (`AUTH_RATE`) | `identity/views.py: _Public` |
+| Public | `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/password/forgot`, `/auth/password/reset`, `/auth/invitations/accept`, `/auth/guest` | nothing; throttled per client address (`AUTH_RATE`) | `kernel/access.py: ThrottledPublicAPIView` |
 | Gateway | `/webhooks/payments/{gateway}/tenants/{tenantId}` | `X-Signature` (HMAC-SHA256 of the raw body); the tenant is in the URL because payments sit behind RLS and the gateway has no JWT | `payments/views.py: PaymentWebhookView` |
 | Signed in, no tenant | `/auth/password/change`, `/me/tenants` | `Authorization: Bearer <access token>` | DRF `APIView` with `JWTAuthentication` |
 | In a tenant | everything else | `Authorization` and `X-Tenant-Id`; `Idempotency-Key` on `POST /bookings` | `kernel/access.py: TenantAPIView` |
@@ -78,7 +78,7 @@ client ──► Caddy (/api/*) ──► gunicorn (app.wsgi) ──► Django m
    `APPROVAL_TIMEOUT`, `EXPIRE_HOLD`), inserts one `transition_log` row with the request id,
    and calls `events.service.emit_event()` once: one `outbox` row in the same transaction.
 
-9. **Response.** `booking_json()` shapes the contract's `Booking` (`status`, `history` from
+9. **Response.** `booking_json()` (`booking/presenters.py`) shapes the contract's `Booking` (`status`, `history` from
    `transition_log`, `appliedConfig` from the policy version the booking stored, `payment`).
    The idempotency row is updated with the response. Django commits; `SET LOCAL` values vanish
    with the transaction. `X-Request-ID` is echoed.

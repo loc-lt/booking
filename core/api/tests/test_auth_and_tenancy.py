@@ -114,6 +114,10 @@ def test_cors_only_for_configured_origins(settings, rf):
     assert preflight.status_code == 204
     assert preflight["Access-Control-Allow-Origin"] == "http://localhost:5173"
     assert "Idempotency-Key" in preflight["Access-Control-Allow-Headers"]
+    # PUT and DELETE are real endpoints (PUT /rules, DELETE /rules/{id}); a browser asks first.
+    allowed = preflight["Access-Control-Allow-Methods"]
+    assert "PUT" in allowed
+    assert "DELETE" in allowed
 
     other = mw(rf.get("/api/v1/bookings", HTTP_ORIGIN="http://evil.example"))
     assert "Access-Control-Allow-Origin" not in other

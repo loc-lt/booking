@@ -42,7 +42,7 @@ def search(
         buffer_before=before,
         buffer_after=after,
     )
-    return {
+    result: dict[str, Any] = {
         "siteId": str(location.id),
         "resourceTypeId": str(resource_type.id),
         "date": day.isoformat(),
@@ -56,3 +56,13 @@ def search(
             for start, end, free in slots
         ],
     }
+    if not any(free for _, _, free in slots):
+        reason = availability.closure_reason(
+            location_id=location.id,
+            resource_ids=[r.id for r in rows],
+            start=day_start,
+            end=day_end,
+        )
+        if reason:
+            result["closedReason"] = reason
+    return result

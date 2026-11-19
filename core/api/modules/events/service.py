@@ -145,3 +145,14 @@ def relay_batch(limit: int | None = None) -> int:
                 event.published_at = now
             event.save(update_fields=["attempts", "last_error", "available_at", "published_at"])
     return len(events)
+
+
+def list_events(*, tenant_id: UUID, subject_id: UUID | None, name: str | None) -> Any:
+    """The tenant's events, newest first. The outbox has no RLS (the worker reads across
+    tenants), so the tenant filter here is what keeps one tenant out of another's log."""
+    events = Outbox.objects.filter(tenant_id=tenant_id)
+    if subject_id:
+        events = events.filter(aggregate_id=subject_id)
+    if name:
+        events = events.filter(event_type__startswith=name)
+    return events

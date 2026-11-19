@@ -50,6 +50,7 @@ def test_instant_booking_is_confirmed_with_history_and_applied_config(world, roo
         "flowConfigVersion": 1,
         "ruleSetVersion": 0,
         **FLOW_INSTANT,
+        "checkIn": {**FLOW_INSTANT["checkIn"], "selfCheckInAllowed": True},  # the default
     }
     assert applied["payment"]["mode"] == "none"
     assert b["history"] == [
@@ -254,6 +255,78 @@ def test_check_in_only_inside_the_window(world, room, day, freeze):
             ScheduledJob.objects.filter(record_id=b["id"]).values_list("job_type", "status")
         )
     assert jobs == {"MARK_NO_SHOW": "CANCELLED", "AUTO_COMPLETE": "PENDING"}
+
+
+def test_staff_can_complete_a_checked_in_booking_early(world, room, day, freeze):
+    b = book(
+        world, room["id"], local(day, 9), local(day, 11), customFieldValues={"attendee_count": 1}
+    ).json()
+    freeze(local(day, 8, 50))
+    world.client("member").post(f"/api/v1/bookings/{b['id']}/check-in")
+    url = f"/api/v1/bookings/{b['id']}/complete"
+    assert world.client("member").post(url).status_code == 403  # members use check-out
+    done = world.client("staff").post(url)
+    assert done.status_code == 200
+    assert done.json()["status"] == "completed"
+    assert world.client("staff").post(url).status_code == 409  # already completed
+
+
+def test_complete_needs_a_checked_in_booking(world, room, day, freeze):
+    b = book(
+        world, room["id"], local(day, 9), local(day, 10), customFieldValues={"attendee_count": 1}
+    ).json()
+    freeze(local(day, 9, 30))
+    resp = world.client("staff").post(f"/api/v1/bookings/{b['id']}/complete")
+    assert resp.status_code == 409
+    assert resp.json()["code"] == "INVALID_TRANSITION"
+
+
+def test_staff_mark_no_show_only_after_the_start(world, room, day, freeze):
+    b = book(
+        world, room["id"], local(day, 9), local(day, 10), customFieldValues={"attendee_count": 1}
+    ).json()
+    url = f"/api/v1/bookings/{b['id']}/no-show"
+    freeze(local(day, 8, 0))
+    early = world.client("staff").post(url)
+    assert early.status_code == 409
+    assert early.json()["code"] == "INVALID_TRANSITION"
+    freeze(local(day, 9, 20))
+    assert world.client("member").post(url).status_code == 403
+    done = world.client("staff").post(url)
+    assert done.status_code == 200
+    assert done.json()["status"] == "no_show"
+
+
+def test_a_rejection_reason_shows_in_the_history(world, approval_room, day):
+    b = book(world, approval_room["id"], local(day, 9), local(day, 10)).json()
+    world.client("staff").post(
+        f"/api/v1/bookings/{b['id']}/reject", {"reason": "Room is closed"}, format="json"
+    )
+    history = world.client("member").get(f"/api/v1/bookings/{b['id']}").json()["history"]
+    assert history[-1]["toStatus"] == "rejected"
+    assert history[-1]["reason"] == "Room is closed"
+    assert "reason" not in history[0]
+
+
+def test_a_desk_only_check_in_policy_stops_members_but_not_staff(world, day, freeze):
+    flow = {
+        "confirmation": "instant",
+        "checkIn": {
+            "required": True,
+            "selfCheckInAllowed": False,
+            "opensMinutesBefore": 15,
+            "noShowAfterMinutes": 15,
+        },
+        "cancellation": {"allowedUntilMinutesBefore": 60},
+    }
+    rt = create_type(world, key="desk_room", flowConfig=flow)
+    assert rt["flowConfig"]["checkIn"]["selfCheckInAllowed"] is False
+    room = create_resource(world, rt["id"])
+    b = book(world, room["id"], local(day, 9), local(day, 10)).json()
+    freeze(local(day, 8, 50))
+    url = f"/api/v1/bookings/{b['id']}/check-in"
+    assert world.client("member").post(url).status_code == 403
+    assert world.client("staff").post(url).json()["status"] == "checked_in"
 
 
 def test_cancel_deadline_applies_to_members_not_staff(world, room, day, freeze):
