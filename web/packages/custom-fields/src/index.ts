@@ -18,3 +18,4 @@ export type { FieldValueViewProps } from './field-value-view';
 export { FieldValueView } from './field-value-view';
 export { formatFieldValue } from './format-field-value';
 export { createMockFileId, mockFileName } from './mock-file-id';
+export { nameToKey } from './name-to-key';

@@ -53,3 +53,16 @@ export const WithFields: Story = {
 	args: { value: FIELDS },
 	render: (args) => <FieldDefinitionsEditorDemo {...args} />,
 };
+
+export const NewField: Story = {
+	args: { value: [{ key: '', label: '', type: 'text', scope: 'resource' }] },
+	render: (args) => <FieldDefinitionsEditorDemo {...args} />,
+};
+
+export const NameError: Story = {
+	args: {
+		value: [{ key: '', label: '123', type: 'text', scope: 'resource' }],
+		errors: { 0: 'Include at least one Latin letter in the name' },
+	},
+	render: (args) => <FieldDefinitionsEditorDemo {...args} />,
+};

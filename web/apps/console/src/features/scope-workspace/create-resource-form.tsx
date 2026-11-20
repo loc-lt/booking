@@ -67,7 +67,7 @@ export function CreateResourceForm({
 	return (
 		<div className='flex flex-col gap-3'>
 			<div className='space-y-1'>
-				<Label htmlFor={`resource-label-${resourceType.id}`}>Label</Label>
+				<Label htmlFor={`resource-label-${resourceType.id}`}>Name</Label>
 				<ClearableInput
 					id={`resource-label-${resourceType.id}`}
 					clearLabel='Clear'

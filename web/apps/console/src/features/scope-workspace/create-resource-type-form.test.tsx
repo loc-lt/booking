@@ -1,10 +1,5 @@
-// Renders the real form (rather than unit-testing a pure function) because
-// the behavior under test is how a submitted mutation's error routes into
-// react-hook-form state — field-level for VALIDATION_FAILED, a top-level
-// banner otherwise — which only happens through the component's own
-// onSubmit/onError wiring. The api-client hooks are mocked, same pattern as
-// booking-details-modal.test.tsx, so this only exercises this component's own
-// error handling, not the network layer.
+// Render the form to verify name validation, generated mutation payloads, and
+// server errors through the actual React Hook Form submit wiring.
 import { ApiError, useCreateResourceType, useListResourceTypes } from '@booking-core/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
@@ -37,8 +32,50 @@ beforeEach(() => {
 	} as unknown as ReturnType<typeof useListResourceTypes>);
 });
 
-describe('CreateResourceTypeForm submit errors', () => {
-	it('routes a VALIDATION_FAILED field error to the matching form field', async () => {
+describe('CreateResourceTypeForm', () => {
+	it('submits a key derived from the latest name without manual key entry', async () => {
+		const user = userEvent.setup();
+		const mutate = vi.fn();
+		vi.mocked(useCreateResourceType).mockReturnValue({
+			mutate,
+			isPending: false,
+			error: null,
+		} as unknown as ReturnType<typeof useCreateResourceType>);
+		renderForm();
+
+		expect(screen.queryByLabelText('Key')).not.toBeInTheDocument();
+		const name = screen.getByLabelText('Name');
+		await user.type(name, 'Phone booth');
+		await user.clear(name);
+		await user.type(name, '  Phòng họp Đẹp  ');
+		await user.click(screen.getByRole('button', { name: /Create resource type/ }));
+
+		expect(mutate).toHaveBeenCalledTimes(1);
+		expect(mutate).toHaveBeenCalledWith(
+			{ data: expect.objectContaining({ label: 'Phòng họp Đẹp', key: 'phong_hop_dep' }) },
+			expect.any(Object),
+		);
+	});
+
+	it.each([
+		['   ', 'Name is required'],
+		['123 !!!', 'Include at least one Latin letter in the name'],
+	])('prevents submitting an unusable name: %j', async (name, message) => {
+		const user = userEvent.setup();
+		const mutate = vi.fn();
+		vi.mocked(useCreateResourceType).mockReturnValue({
+			mutate,
+			isPending: false,
+			error: null,
+		} as unknown as ReturnType<typeof useCreateResourceType>);
+		renderForm();
+		await user.type(screen.getByLabelText('Name'), name);
+		await user.click(screen.getByRole('button', { name: /Create resource type/ }));
+		expect(await screen.findByText(message)).toBeInTheDocument();
+		expect(mutate).not.toHaveBeenCalled();
+	});
+
+	it('shows actionable name feedback when the generated key conflicts', async () => {
 		const user = userEvent.setup();
 		const mutate = vi.fn((_vars, options) => {
 			options?.onError?.(
@@ -55,16 +92,15 @@ describe('CreateResourceTypeForm submit errors', () => {
 
 		renderForm();
 
-		await user.type(screen.getByLabelText('Label'), 'Phone booth');
-		await user.type(screen.getByLabelText('Key'), 'phone_booth');
+		await user.type(screen.getByLabelText('Name'), 'Phone booth');
 		await user.click(screen.getByRole('button', { name: /Create resource type/ }));
 
 		expect(
-			await screen.findByText('Key is already used by another resource type.'),
+			await screen.findByText('This name produces an unavailable key. Try a different name.'),
 		).toBeInTheDocument();
 	});
 
-	it('ignores a VALIDATION_FAILED field error for a field this form has no control for', async () => {
+	it('shows backend custom-field key errors beside the field name', async () => {
 		const user = userEvent.setup();
 		const mutate = vi.fn((_vars, options) => {
 			options?.onError?.(
@@ -81,12 +117,67 @@ describe('CreateResourceTypeForm submit errors', () => {
 
 		renderForm();
 
-		await user.type(screen.getByLabelText('Label'), 'Phone booth');
-		await user.type(screen.getByLabelText('Key'), 'phone_booth');
+		await user.type(screen.getByLabelText('Name'), 'Phone booth');
+		await user.click(screen.getByText('Custom fields'));
+		await user.click(screen.getByRole('button', { name: 'Add custom field' }));
+		await user.type(screen.getByLabelText('Name', { selector: '#field-0-label' }), 'Floor');
 		await user.click(screen.getByRole('button', { name: /Create resource type/ }));
 
 		expect(mutate).toHaveBeenCalledTimes(1);
-		expect(screen.queryByText('Duplicate field key.')).not.toBeInTheDocument();
+		expect(
+			await screen.findByText('This field name produces an unavailable key. Try a different name.'),
+		).toBeInTheDocument();
+	});
+
+	it('submits a custom-field key from its edited name', async () => {
+		const user = userEvent.setup();
+		const mutate = vi.fn();
+		vi.mocked(useCreateResourceType).mockReturnValue({
+			mutate,
+			isPending: false,
+			error: null,
+		} as unknown as ReturnType<typeof useCreateResourceType>);
+		renderForm();
+		await user.type(screen.getByLabelText('Name'), 'Meeting room');
+		await user.click(screen.getByText('Custom fields'));
+		await user.click(screen.getByRole('button', { name: 'Add custom field' }));
+		const name = screen.getByLabelText('Name', { selector: '#field-0-label' });
+		await user.type(name, 'Floor');
+		await user.clear(name);
+		await user.type(name, 'Số người');
+		expect(screen.queryByLabelText('Key')).not.toBeInTheDocument();
+		await user.click(screen.getByRole('button', { name: /Create resource type/ }));
+		expect(mutate).toHaveBeenCalledWith(
+			{
+				data: expect.objectContaining({
+					fields: [expect.objectContaining({ label: 'Số người', key: 'so_nguoi' })],
+				}),
+			},
+			expect.any(Object),
+		);
+	});
+
+	it.each([
+		[['Floor', 'Flóor'], 'This name produces the same key as another field. Try a different name.'],
+		[['123 !!!'], 'Include at least one Latin letter in the name'],
+	])('rejects unusable custom-field names: %j', async (names, message) => {
+		const user = userEvent.setup();
+		const mutate = vi.fn();
+		vi.mocked(useCreateResourceType).mockReturnValue({
+			mutate,
+			isPending: false,
+			error: null,
+		} as unknown as ReturnType<typeof useCreateResourceType>);
+		renderForm();
+		await user.type(screen.getByLabelText('Name'), 'Meeting room');
+		await user.click(screen.getByText('Custom fields'));
+		for (const [index, name] of names.entries()) {
+			await user.click(screen.getByRole('button', { name: 'Add custom field' }));
+			await user.type(screen.getByLabelText('Name', { selector: `#field-${index}-label` }), name);
+		}
+		await user.click(screen.getByRole('button', { name: /Create resource type/ }));
+		expect(await screen.findByText(message)).toBeInTheDocument();
+		expect(mutate).not.toHaveBeenCalled();
 	});
 
 	it('shows a generic banner for a non-VALIDATION_FAILED mutation error', () => {

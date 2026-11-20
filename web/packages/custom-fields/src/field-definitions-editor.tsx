@@ -14,6 +14,7 @@ import {
 import { DEFAULT_FIELD_SCOPE, FIELD_SCOPE_OPTIONS, fieldScope } from './field-scopes';
 import { FIELD_TYPE_OPTIONS, fieldAfterTypeChange, fieldTypeNeedsOptions } from './field-types';
 import { FieldValidationFields } from './field-validation-fields';
+import { nameToKey } from './name-to-key';
 
 export interface ResourceTypeOption {
 	value: string;
@@ -34,8 +35,8 @@ function emptyField(): FieldDefinition {
 }
 
 /**
- * Lets an admin author a resource type's custom field definitions: key,
- * label, type, required, and the option list for select/multi_select.
+ * Lets an admin author new custom fields with keys generated from their names.
+ * For creation only: saved field keys must never change when their names do.
  * Controlled, framework-agnostic — the console wires it into its form.
  */
 export function FieldDefinitionsEditor({
@@ -70,28 +71,19 @@ export function FieldDefinitionsEditor({
 					className='space-y-3 rounded-lg border p-3'
 				>
 					<div className='flex items-start justify-between gap-3'>
-						<div className='grid flex-1 grid-cols-2 gap-3'>
+						<div className='min-w-0 flex-1'>
 							<div className='min-w-0 space-y-1'>
-								<Label htmlFor={`field-${index}-label`}>Label</Label>
+								<Label htmlFor={`field-${index}-label`}>Name</Label>
 								<ClearableInput
 									id={`field-${index}-label`}
-									clearLabel='Clear'
-									onChange={(e) => updateField(index, { label: e.target.value })}
-									onClear={() => updateField(index, { label: '' })}
-									placeholder='Floor'
-									value={field.label}
-								/>
-							</div>
-							<div className='min-w-0 space-y-1'>
-								<Label htmlFor={`field-${index}-key`}>Key</Label>
-								<ClearableInput
-									id={`field-${index}-key`}
 									aria-invalid={errors?.[index] ? true : undefined}
 									clearLabel='Clear'
-									onChange={(e) => updateField(index, { key: e.target.value })}
-									onClear={() => updateField(index, { key: '' })}
-									placeholder='floor'
-									value={field.key}
+									onChange={(e) =>
+										updateField(index, { label: e.target.value, key: nameToKey(e.target.value) })
+									}
+									onClear={() => updateField(index, { label: '', key: '' })}
+									placeholder='Floor'
+									value={field.label}
 								/>
 							</div>
 						</div>
