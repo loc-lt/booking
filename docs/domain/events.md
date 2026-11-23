@@ -17,7 +17,7 @@ A change and its event are saved in the **same database transaction**. A worker 
 | Name | `booking.confirmed`, past tense: a fact, not a command |
 | Tenant | The tenant's id |
 | Subject | Booking 8841 on Room A |
-| Actor | A user, `system` for timers, or a verified check-in token for device-triggered check-in (D-011) |
+| Actor | A user, `system` for timers, or `check_in_token` for device-triggered check-in (D-011) |
 | Time | When it happened |
 | Changes | Status `pending_approval` → `confirmed` |
 | Config version | The flow config and rule set versions in force |
@@ -44,6 +44,8 @@ Example: [examples/event.json](../examples/event.json).
 | `credits.purchased` | A customer buys a credit package (D-007) | Notifications, analytics |
 | `credits.consumed` | A booking debits a credit balance (D-007) | Analytics |
 | `credits.refunded` | A cancelled or refunded booking returns credits (D-007) | Notifications, analytics |
+| `credits.adjusted` | An admin gives credits for free or corrects a balance (D-007) | Analytics |
+| `notification_template.created`, `.updated`, `.deleted` | A tenant changes a message template (D-012) | Analytics |
 
 ## Ground rules
 

@@ -35,6 +35,10 @@ tags:
     description: Payment and refund state for a booking, per the resource type's payment policy (docs/domain/booking.md).
   - name: events
     description: The tenant's event log (outbox) with delivery state.
+  - name: credits
+    description: Prepaid credit balances a member spends on bookings (D-007).
+  - name: notifications
+    description: E-mail, SMS and Zalo ZNS templates per event, and the log of what was sent (D-012).
 
 paths:
   /auth/register:
@@ -1188,6 +1192,32 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+    patch:
+      operationId: updateMe
+      summary: Update my contact details
+      description: Sets or clears the caller's own phone number (E.164, e.g. `+84901234567`). SMS and Zalo ZNS notifications go to this number (D-012).
+      tags: [people]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMeRequest"
+      responses:
+        "200":
+          description: The caller, with the new phone number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
 
   /me/accept-invitation:
     post:
@@ -1517,6 +1547,12 @@ paths:
             $ref: "#/components/schemas/Uuid"
         - name: memberId
           in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Uuid"
+        - name: seriesId
+          in: query
+          description: Only the bookings of one recurring series (D-009).
           required: false
           schema:
             $ref: "#/components/schemas/Uuid"
@@ -2360,6 +2396,351 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationFailed"
 
+  /bookings/upcoming-summary:
+    get:
+      operationId: getUpcomingBookingSummary
+      summary: What is coming up, per resource
+      description: For every resource, how many open bookings (awaiting payment, pending approval, confirmed, checked in) start from now on, and the soonest start in the site's own timezone. Counts only the bookings the caller may see, soonest first. The console uses it to warn before maintenance or a closure.
+      tags: [bookings]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+      responses:
+        "200":
+          description: One entry per resource with upcoming bookings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpcomingBookingSummary"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /bookings/series:
+    post:
+      operationId: createBookingSeries
+      summary: Book a recurring series
+      description: |
+        One request that repeats (D-009), for example every Monday at 18:00. Each occurrence is an ordinary booking that runs the whole pipeline on its own date and shares one `seriesId`; times are repeated on the site's wall clock, so daylight-saving changes never move them. An occurrence that a rule, a blackout, a credit balance or another booking refuses is skipped and reported in `skipped`; the others are kept. If none can be booked, the first refusal is returned (`BOOKING_DENIED` or `SLOT_TAKEN`). At most 52 occurrences.
+      tags: [bookings]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateBookingSeriesRequest"
+      responses:
+        "201":
+          description: The bookings that were made and the occurrences that were skipped.
+          headers:
+            Idempotent-Replayed:
+              description: Present and `true` when this response replays an earlier request with the same key.
+              schema:
+                type: boolean
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingSeriesResult"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/SlotTaken"
+        "422":
+          $ref: "#/components/responses/BookingRequestFailed"
+
+  /bookings/series/{seriesId}/cancel:
+    post:
+      operationId: cancelBookingSeries
+      summary: Cancel the rest of a series
+      description: Cancels the occurrences of the series that have not started, each under the normal cancel rules (member deadline, refunds). An occurrence that cannot be cancelled is listed in `skipped` and the rest still go ahead. Cancelling one occurrence with `POST /bookings/{bookingId}/cancel` never touches the others.
+      tags: [bookings]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/SeriesId"
+      responses:
+        "200":
+          description: What was cancelled and what was skipped.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CancelBookingSeriesResult"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /bookings/{bookingId}/check-in-token:
+    post:
+      operationId: issueCheckInToken
+      summary: Get a check-in code for a device
+      description: A signed, short-lived code (D-011) for a `confirmed` booking, to show as a QR code or hand to a kiosk, scanner or door system. The booking's member, or staff who can check anyone in, may ask. It expires after a few minutes and never after the check-in window closes.
+      tags: [bookings]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/BookingId"
+      responses:
+        "200":
+          description: The code and when it expires.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckInToken"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InvalidTransition"
+
+  /check-in:
+    post:
+      operationId: checkInWithToken
+      summary: Check in with a device code
+      description: A kiosk, scanner or door presents a check-in code (D-011). No JWT and no `X-Tenant-Id`, because the signed code names the tenant and the booking. It makes the same `check_in` move a member or admin can make, with the code as the actor; the check-in window still applies, and a booking that is no longer `confirmed` is refused with `INVALID_TRANSITION`. Rate-limited per client address.
+      tags: [bookings]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckInTokenRequest"
+      responses:
+        "200":
+          description: The checked-in booking.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Booking"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InvalidTransition"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /credits/balance:
+    get:
+      operationId: getCreditBalance
+      summary: A member's credit balance
+      description: The caller's own balance, or another member's with `memberId` (needs `credit.read`). Credits are the prepaid units a resource type with payment mode `credits` spends (D-007).
+      tags: [credits]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - name: memberId
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Uuid"
+      responses:
+        "200":
+          description: The balance.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditBalance"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /credits/entries:
+    get:
+      operationId: listCreditEntries
+      summary: A member's credit ledger
+      description: >-
+        Every change to a balance, newest first: purchases, gifts, corrections, credits spent on bookings and credits given back. Own ledger, or another member's with `memberId` (needs `credit.read`).
+      tags: [credits]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+        - name: memberId
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Uuid"
+      responses:
+        "200":
+          description: A page of ledger entries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditEntryList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /credits/grants:
+    post:
+      operationId: addCredits
+      summary: Add credits to a member
+      description: >-
+        Records that a member bought a package (`purchase`, the product took the money), was given credits (`grant`), or that an admin corrected the balance (`adjustment`, may be negative but never below zero). Needs `credit.manage`. Idempotent: a retried purchase credits once.
+      tags: [credits]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddCreditsRequest"
+      responses:
+        "201":
+          description: The ledger entry and the new balance.
+          headers:
+            Idempotent-Replayed:
+              description: Present and `true` when this response replays an earlier request with the same key.
+              schema:
+                type: boolean
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AddCreditsResult"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /notification-templates:
+    get:
+      operationId: listNotificationTemplates
+      summary: List notification templates
+      description: The templates a tenant has saved. A channel is on for an event when its template exists and is enabled. Needs `notification.manage`.
+      tags: [notifications]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: A page of templates.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationTemplateList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /notification-templates/{eventName}/{channel}:
+    put:
+      operationId: upsertNotificationTemplate
+      summary: Save the template of one event on one channel
+      description: |
+        Creates or replaces a template (D-012). `eventName` is one of `booking.confirmed`, `booking.rejected`, `booking.expired`, `booking.cancelled`, `booking.no_show`, `credits.purchased`, `credits.refunded`; `channel` is `email`, `sms` or `zalo_zns`. E-mail needs a `subject`; Zalo ZNS needs the provider-approved `providerTemplateId`; SMS and ZNS text is at most 480 characters. Text may use `{{memberName}}`, `{{bookingCode}}`, `{{resourceName}}`, `{{siteName}}`, `{{start}}`, `{{end}}`, `{{credits}}`, `{{balance}}`. Needs `notification.manage`.
+      tags: [notifications]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/NotificationEventName"
+        - $ref: "#/components/parameters/NotificationChannelParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpsertNotificationTemplateRequest"
+      responses:
+        "200":
+          description: The saved template.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationTemplate"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+    delete:
+      operationId: deleteNotificationTemplate
+      summary: Switch a channel off for an event
+      description: Removes the template, so nothing is sent on that channel for that event. Needs `notification.manage`.
+      tags: [notifications]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/NotificationEventName"
+        - $ref: "#/components/parameters/NotificationChannelParam"
+      responses:
+        "204":
+          description: Removed.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /notification-deliveries:
+    get:
+      operationId: listNotificationDeliveries
+      summary: What was sent
+      description: The log of messages the worker sent, with the text, newest first. `skipped` means nobody to send to (no e-mail address or phone number); `failed` means the provider refused. Needs `notification.manage`.
+      tags: [notifications]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+        - name: eventName
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: channel
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/NotificationChannel"
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/NotificationDeliveryStatus"
+        - name: bookingId
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Uuid"
+      responses:
+        "200":
+          description: A page of deliveries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationDeliveryList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -2430,6 +2811,28 @@ components:
 
     BookingId:
       name: bookingId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+
+    NotificationEventName:
+      name: eventName
+      in: path
+      required: true
+      description: A notifiable event, for example `booking.confirmed`.
+      schema:
+        type: string
+
+    NotificationChannelParam:
+      name: channel
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/NotificationChannel"
+
+    SeriesId:
+      name: seriesId
       in: path
       required: true
       schema:
@@ -2749,6 +3152,14 @@ components:
             $ref: "#/components/schemas/FieldOption"
         validation:
           $ref: "#/components/schemas/FieldValidation"
+        mustBeAvailable:
+          type: boolean
+          description: >
+            Only for `reference` fields in the booking form (D-010). When set, the referenced
+            resource's own schedule (hours, blackouts, other bookings) must allow the booking
+            too, and it is held with the booking. This is how staff and service-provider
+            scheduling works: the provider is a resource referenced from the booking form.
+            A denial carries ruleId `availability.reference`.
 
     BookingConfirmation:
       type: string
@@ -2803,7 +3214,7 @@ components:
     PaymentPolicy:
       type: object
       description: |
-        Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs/domain/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (payment required before completion; the booking stays checked in until its payment is paid and completion is requested).
+        Absent means free (no payment hook runs) — the default while other payment modes are still being built. Five timings (docs/domain/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid; without approval it waits for payment at once), `complete` (payment required before completion; the booking stays checked in until its payment is paid and completion is requested), and `credits` (D-007: the booking spends the member's prepaid credits at submit; not enough credits is `BOOKING_DENIED` with ruleId `credits.balance`; a cancellation or rejection gives them back by the refund rules).
       required:
         - mode
       properties:
@@ -2814,11 +3225,12 @@ components:
             - upfront
             - confirm
             - complete
+            - credits
           default: none
         amountMinor:
           type: integer
           minimum: 1
-          description: The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents). Required for a paid mode and whenever an enabled `require_payment` rule can match this resource type, including when `mode` is `none` and the rule conditionally turns payment on.
+          description: The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents). With mode `credits` it is a number of credits instead (D-007). Required for a paid mode and whenever an enabled `require_payment` rule can match this resource type, including when `mode` is `none` and the rule conditionally turns payment on.
         per:
           type: string
           enum:
@@ -2861,9 +3273,12 @@ components:
           type: integer
         currency:
           type: string
+          description: ISO 4217, or `CRD` when the booking is paid with credits (the amounts are then credits).
         expiresAt:
           type: string
           format: date-time
+          nullable: true
+          description: When an unpaid hold runs out. Null when nothing is held (free, paid with credits, mode `complete`, or a `confirm` booking still waiting for approval).
           nullable: true
 
     Payment:
@@ -2893,7 +3308,7 @@ components:
           default: 0
         currency:
           type: string
-          description: ISO 4217, e.g. "VND", "USD".
+          description: ISO 4217, e.g. "VND", "USD", or `CRD` when paid with credits.
         gatewayRef:
           type: string
           description: The payment gateway's own reference for this payment, if any.
@@ -3670,6 +4085,10 @@ components:
         email:
           type: string
           nullable: true
+        phone:
+          type: string
+          nullable: true
+          description: E.164 phone number for SMS and Zalo ZNS notifications. The member sets it with `PATCH /me`.
         displayName:
           type: string
           nullable: true
@@ -4398,6 +4817,11 @@ components:
         publicCode:
           type: string
           description: Short code printed on the ticket, e.g. BK-7F3K2Q.
+        seriesId:
+          allOf:
+            - $ref: "#/components/schemas/Uuid"
+          nullable: true
+          description: Set when the booking is one occurrence of a recurring series (D-009).
         channel:
           type: string
           enum:
@@ -4452,13 +4876,368 @@ components:
           type: string
           nullable: true
 
+    RulePrice:
+      type: object
+      description: The price a `set_price` rule sets, in the tenant's minor currency unit (credits when the resource type's payment mode is `credits`).
+      required: [amountMinor, per]
+      properties:
+        amountMinor:
+          type: integer
+          minimum: 0
+        per:
+          type: string
+          enum: [booking, hour]
+
+    UpdateMeRequest:
+      type: object
+      required: [phone]
+      properties:
+        phone:
+          type: string
+          nullable: true
+          pattern: "^\\+[1-9][0-9]{7,14}$"
+          description: E.164 format, or null to remove the number.
+
+    ResourceUpcomingBookingSummary:
+      type: object
+      required: [resourceId, upcomingBookingCount, nextBookingStart]
+      properties:
+        resourceId:
+          $ref: "#/components/schemas/Uuid"
+        upcomingBookingCount:
+          type: integer
+        nextBookingStart:
+          type: string
+          format: date-time
+
+    UpcomingBookingSummary:
+      type: object
+      required: [resources]
+      properties:
+        resources:
+          type: array
+          items:
+            $ref: "#/components/schemas/ResourceUpcomingBookingSummary"
+
+    BookingRecurrence:
+      type: object
+      description: How a request repeats. Give `count` or `until`; the first occurrence is the request itself. Times repeat on the site's wall clock.
+      required: [frequency]
+      properties:
+        frequency:
+          type: string
+          enum: [daily, weekly]
+        interval:
+          type: integer
+          minimum: 1
+          maximum: 12
+          default: 1
+          description: Every N days or weeks.
+        count:
+          type: integer
+          minimum: 2
+          maximum: 52
+          description: Total number of occurrences, the first included.
+        until:
+          type: string
+          format: date
+          description: Last local date (at the site) an occurrence may start on, inclusive. At most 52 occurrences either way.
+
+    CreateBookingSeriesRequest:
+      allOf:
+        - $ref: "#/components/schemas/CreateBookingRequest"
+        - type: object
+          required: [recurrence]
+          properties:
+            recurrence:
+              $ref: "#/components/schemas/BookingRecurrence"
+
+    SkippedOccurrence:
+      type: object
+      required: [start, end, code, reasons]
+      properties:
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+        code:
+          type: string
+          enum: [BOOKING_DENIED, SLOT_TAKEN]
+        reasons:
+          type: array
+          items:
+            $ref: "#/components/schemas/RuleReason"
+
+    BookingSeriesResult:
+      type: object
+      required: [seriesId, createdCount, skippedCount, bookings, skipped]
+      properties:
+        seriesId:
+          $ref: "#/components/schemas/Uuid"
+        createdCount:
+          type: integer
+        skippedCount:
+          type: integer
+        bookings:
+          type: array
+          items:
+            $ref: "#/components/schemas/Booking"
+        skipped:
+          type: array
+          items:
+            $ref: "#/components/schemas/SkippedOccurrence"
+
+    CancelBookingSeriesResult:
+      type: object
+      required: [seriesId, cancelled, skipped]
+      properties:
+        seriesId:
+          $ref: "#/components/schemas/Uuid"
+        cancelled:
+          type: array
+          items:
+            $ref: "#/components/schemas/Booking"
+        skipped:
+          type: array
+          items:
+            type: object
+            required: [bookingId, reason]
+            properties:
+              bookingId:
+                $ref: "#/components/schemas/Uuid"
+              reason:
+                type: string
+
+    CheckInToken:
+      type: object
+      required: [token, expiresAt, bookingId]
+      properties:
+        token:
+          type: string
+          description: >-
+            Opaque signed code; show it as a QR code or hand it to a device. Treat it like a ticket, not a password: it only checks this one booking in.
+        expiresAt:
+          type: string
+          format: date-time
+        bookingId:
+          $ref: "#/components/schemas/Uuid"
+
+    CheckInTokenRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          maxLength: 2000
+
+    CreditBalance:
+      type: object
+      required: [memberId, balance]
+      properties:
+        memberId:
+          $ref: "#/components/schemas/Uuid"
+        balance:
+          type: integer
+          minimum: 0
+
+    CreditEntryKind:
+      type: string
+      enum: [purchase, grant, adjustment, consumed, refund]
+
+    CreditEntry:
+      type: object
+      required: [id, memberId, kind, credits, balanceAfter, createdAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        memberId:
+          $ref: "#/components/schemas/Uuid"
+        kind:
+          $ref: "#/components/schemas/CreditEntryKind"
+        credits:
+          type: integer
+          description: Positive when credits were added or given back, negative when spent or taken away.
+        balanceAfter:
+          type: integer
+        bookingId:
+          allOf:
+            - $ref: "#/components/schemas/Uuid"
+          nullable: true
+        note:
+          type: string
+          nullable: true
+        createdBy:
+          allOf:
+            - $ref: "#/components/schemas/Uuid"
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    CreditEntryList:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreditEntry"
+        nextCursor:
+          type: string
+          nullable: true
+
+    AddCreditsRequest:
+      type: object
+      required: [memberId, credits, kind]
+      properties:
+        memberId:
+          $ref: "#/components/schemas/Uuid"
+        credits:
+          type: integer
+          description: Above 0 for `purchase` and `grant`; any whole number except 0 for `adjustment`, as long as the balance stays at or above 0.
+        kind:
+          type: string
+          enum: [purchase, grant, adjustment]
+        note:
+          type: string
+          maxLength: 500
+
+    AddCreditsResult:
+      type: object
+      required: [entry, balance]
+      properties:
+        entry:
+          $ref: "#/components/schemas/CreditEntry"
+        balance:
+          type: integer
+
+    NotificationChannel:
+      type: string
+      enum: [email, sms, zalo_zns]
+
+    NotificationDeliveryStatus:
+      type: string
+      enum: [sent, failed, skipped]
+
+    NotificationTemplate:
+      type: object
+      required: [id, eventName, channel, enabled, body, updatedAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        eventName:
+          type: string
+        channel:
+          $ref: "#/components/schemas/NotificationChannel"
+        enabled:
+          type: boolean
+        subject:
+          type: string
+          nullable: true
+        body:
+          type: string
+        providerTemplateId:
+          type: string
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+
+    NotificationTemplateList:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/NotificationTemplate"
+        nextCursor:
+          type: string
+          nullable: true
+
+    UpsertNotificationTemplateRequest:
+      type: object
+      required: [body]
+      properties:
+        enabled:
+          type: boolean
+          default: true
+        subject:
+          type: string
+          nullable: true
+          maxLength: 200
+          description: Required for `email`, not allowed for the other channels.
+        body:
+          type: string
+          minLength: 1
+          maxLength: 5000
+          description: At most 480 characters for `sms` and `zalo_zns`.
+        providerTemplateId:
+          type: string
+          nullable: true
+          maxLength: 100
+          description: Required for `zalo_zns` (the template Zalo approved), not allowed for the other channels.
+
+    NotificationDelivery:
+      type: object
+      required: [id, eventId, eventName, channel, status, body, createdAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        eventId:
+          $ref: "#/components/schemas/Uuid"
+        eventName:
+          type: string
+        channel:
+          $ref: "#/components/schemas/NotificationChannel"
+        memberId:
+          allOf:
+            - $ref: "#/components/schemas/Uuid"
+          nullable: true
+        bookingId:
+          allOf:
+            - $ref: "#/components/schemas/Uuid"
+          nullable: true
+        recipient:
+          type: string
+          nullable: true
+        status:
+          $ref: "#/components/schemas/NotificationDeliveryStatus"
+        detail:
+          type: string
+          nullable: true
+        subject:
+          type: string
+          nullable: true
+        body:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    NotificationDeliveryList:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/NotificationDelivery"
+        nextCursor:
+          type: string
+          nullable: true
+
     RuleConsequence:
       type: string
-      enum: [deny, require_approval, require_payment]
+      enum: [deny, require_approval, require_payment, set_price]
       description: >
         What happens when a rule's condition matches — `deny` blocks the
         booking outright, `require_approval` lets it through but routes it to
-        `pending_approval` instead of auto-confirming, and `require_payment`
+        `pending_approval` instead of auto-confirming, `set_price` sets the
+        booking's price (D-008; only the highest-priority matching `set_price`
+        rule applies, prices never stack, and a rule needs a `price`), and `require_payment`
         conditionally turns on the resource type's configured payment without
         changing its price. An enabled payment rule is rejected at publish
         time when its scope includes a resource type without `amountMinor`.
@@ -4532,6 +5311,8 @@ components:
           format: date-time
         limit:
           $ref: "#/components/schemas/RuleLimit"
+        price:
+          $ref: "#/components/schemas/RulePrice"
         message:
           type: string
           description: Shown to the member when this rule says no. Defaults to `label`.
@@ -4566,11 +5347,14 @@ components:
           default: 0
         when:
           description: JSONLogic over booking, resource, user, user.roles, time, usage. Absent = always.
+        price:
+          $ref: "#/components/schemas/RulePrice"
         consequence:
           type: string
-          enum: [deny, require_approval, require_payment]
+          enum: [deny, require_approval, require_payment, set_price]
           description: >
-            deny blocks the booking. require_approval and require_payment only ever switch
+            deny blocks the booking. set_price sets the booking's price from `price` (only the
+            highest-priority matching one applies). require_approval and require_payment only ever switch
             approval or payment on, on top of the resource type's flowConfig; the price stays
             the type's flowConfig.payment.amountMinor. A require_payment rule scoped to a
             resource type or resource without a price is rejected at publish.

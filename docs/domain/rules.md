@@ -6,7 +6,7 @@ A rule is **scope + condition + consequence + priority**, with an optional **lim
 | --- | --- |
 | Scope | Tenant (`{}`), or one of `siteId`, `resourceTypeId`, `resourceId` |
 | Condition (`when`) | JSONLogic over a fixed context: `booking`, `resource`, `user`, `user.roles`, `time`, `usage`. Absent = always |
-| Consequence | `deny`, `require_approval`, `require_payment` (the frontend design also lists `set_price`, D-008; not built in the backend) |
+| Consequence | `deny`, `require_approval`, `require_payment`, `set_price` (D-008) |
 | Limit (deny only, optional) | `max_duration {minutes}`, `max_advance {days}`, `quota {per: day\|week, maxBookings?, maxMinutes?}` |
 | Priority | Higher runs first |
 | `label`, `message`, `enabled` | Name in the console; text shown to the member on a deny (defaults to `label`); `false` keeps the rule without applying it |
@@ -39,7 +39,7 @@ The resource type's own limits (`flowConfig.limits`: min and max duration, lead 
 
 `require_payment` sits alongside the resource type's payment policy ([booking.md](booking.md)), not instead of it: it can push a booking the policy wouldn't otherwise gate into `awaiting_payment`, the same way `require_approval` can add approval on top of a policy that doesn't ask for it. It never skips a payment the policy already takes earlier (e.g. `upfront`'s hold at submit).
 
-A `set_price` rule sets the booking's price when its condition matches — the mechanism behind dynamic pricing: peak/off-peak, weekday/weekend, seasonal or customer-segment rates (D-008). Unlike `deny`, `require_approval` and `require_payment`, which all accumulate across every matching rule, only the highest-priority matching `set_price` rule sets the price — prices never stack. Without a match, the resource type's base price plan applies. The backend does not evaluate `set_price` yet.
+A `set_price` rule sets the booking's price when its condition matches — the mechanism behind dynamic pricing: peak/off-peak, weekday/weekend, seasonal or customer-segment rates (D-008). Unlike `deny`, `require_approval` and `require_payment`, which all accumulate across every matching rule, only the highest-priority matching `set_price` rule sets the price — prices never stack. Without a match, the resource type's base price plan applies. A `set_price` rule carries `price {amountMinor, per: booking|hour}` and no other rule may. The pipeline quotes with the matching rule's price instead of the type's, even when the type is free: the amount is recorded on the booking (an invoicing product reads it) and money is taken only if the payment mode takes it. With payment mode `credits` the price is a number of credits.
 
 The same rules run in Python (the server's decision) and in the browser (admin impact checks). A shared file of example rules and expected results runs against both evaluators in the pipeline, so they can never disagree silently.
 

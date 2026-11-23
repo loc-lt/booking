@@ -19,7 +19,7 @@ API when you write code.
 | 2 | [Getting started](#getting-started) | Run it, sign in, run the checks, configure `.env` | |
 | 3 | [Structure of `core/api/`](#structure-of-coreapi) | What each folder and file is for, and why it is named so | [build-walkthrough.md](../core/docs/build-walkthrough.md) |
 | 4 | [One request, end to end](#one-request-end-to-end) | What happens to a request and to the worker afterwards | [api-table-map.md](../core/docs/api-table-map.md) |
-| 5 | [Backend data and tenancy](#backend-data-and-tenancy) | The 28 tables, row-level security, migrations | [api-table-map.md](../core/docs/api-table-map.md) |
+| 5 | [Backend data and tenancy](#backend-data-and-tenancy) | The 32 tables, row-level security, migrations | [api-table-map.md](../core/docs/api-table-map.md) |
 | 6 | [Auth](#auth) | Sign-in, tokens, roles, invitations | [open-decisions.md](../core/docs/open-decisions.md) |
 | 7 | [The engines](#the-engines) | The guarantees the core gives and the test that proves each | [open-decisions.md](../core/docs/open-decisions.md) |
 | 8 | [Backend conventions](#backend-conventions) | Errors, transactions, time, lint | [open-decisions.md](../core/docs/open-decisions.md) |
@@ -154,7 +154,7 @@ Dependencies are declared in `core/api/pyproject.toml` and pinned in `core/api/u
 With the database container up:
 
 ```bash
-python scripts/dev.py check     # ruff check, ruff format --check, lint-imports, pytest (260 tests, ~2 min)
+python scripts/dev.py check     # ruff check, ruff format --check, lint-imports, pytest (384 tests, ~2 min)
 python scripts/dev.py check -k lifecycle    # extra arguments go to pytest
 ```
 
@@ -232,7 +232,7 @@ core/api/
 ├── README.md                 the short entry page
 ├── app/                      the Django project: settings, URL root, the docs pages
 ├── kernel/                   what every module shares; depends on no module
-├── modules/                  one Django app per bounded context, ten of them
+├── modules/                  one Django app per bounded context, twelve of them
 ├── worker/                   a Django app holding only the run_worker command
 └── tests/                    everything CI runs, cross-module, over HTTP, on real PostgreSQL
 ```
@@ -274,7 +274,7 @@ Shared by every module; imports Django, DRF and the standard library only.
 | `tenant_context.py` | The tenant of the current request or job in a `ContextVar`: `activate_tenant()` runs `SET LOCAL app.tenant_id`, `activate_user()` sets `app.user_id`, `tenant_scope()` is the context manager the worker uses per job, `fresh_tenant_context()` resets the variable per request (middleware). |
 | `auth.py` | `AuthAdapter.verify()` checks signature, `exp`, `iss`, `aud` (JWKS or HS256). `JWTAuthentication` is DRF's authentication class: it maps `sub` to a core user through `modules.users.service.user_from_claims` (resolved by import path, so the kernel still imports no module) and returns a `Principal`. |
 | `access.py` | The base views. `PublicAPIView` / `ThrottledPublicAPIView`: no token (the second is rate-limited, for sign-in). `TenantScopedAPIView`: reads `X-Tenant-Id` and activates the tenant. `TenantAPIView`: the base class of every tenant endpoint; on top of that it loads the caller's active membership and permission grants into `request.access` (an `Access` object), or raises 403. `require_perm()`, `require_somewhere()`, `require_any()` are what views call. |
-| `permissions.py` | The 27 permission codes (`booking.create`, `payment.refund`, …) and their descriptions, served by `GET /permissions`. |
+| `permissions.py` | The 30 permission codes (`booking.create`, `payment.refund`, …) and their descriptions, served by `GET /permissions`. |
 | `errors.py` | `ApplicationError` and its subclasses, one per contract error code: `ValidationFailed` (per-field errors), `BookingDenied` (reasons from the rule trace), `SlotTaken`, `InvalidTransition`, `StaleVersion`, `Unauthenticated`, `Forbidden`, `NotFound`. `problem_handler()` turns any exception, DRF's included, into RFC 9457 `application/problem+json` with a stable `code`. |
 | `history.py` | `record_status()` and `history_of()`: `transition_log` rows for objects other than bookings (resources, payments, memberships), so every status change in the system is audited the same way. |
 | `pagination.py` | Cursor pagination: `parse_limit()`, `paginate()` returning `{data, nextCursor}` with an opaque encoded cursor. |
@@ -290,7 +290,7 @@ Shared by every module; imports Django, DRF and the standard library only.
 
 ### `modules/`
 
-Ten Django apps. Every one has `apps.py`, `models.py`, `service.py`, `migrations/`; those with
+Twelve Django apps. Every one has `apps.py`, `models.py`, `service.py`, `migrations/`; those with
 endpoints add `views.py` and `urls.py`, plus `serializers.py` (request shape) and `presenters.py`
 (response shape). Each file does one job, and `tests/test_module_layout.py` fails if `views.py`,
 `serializers.py` or `presenters.py` holds anything else. Engine code gets its own file named
@@ -304,7 +304,9 @@ after what it does.
 | `resources` | `locations`, `resource_types`, `resources` | `/sites` (and `close`, `reopen`), `/resource-types`, `/resources` and their actions | — (policy and field logic is delegated to `config`) |
 | `config` | `policy_versions`, `field_definitions`, `object_schema_versions` | none (reached through `resources`) | `policy.py` (flowConfig ↔ body), `fields.py` (definitions → JSON Schema → value checks) |
 | `availability` | `availability_rules`, `availability_exceptions` | `/availability`, `/sites/{id}/hours`, `/resources/{id}/hours`, `/availability-exceptions` | `search.py` (free-slot search; outside `service.py` to avoid an import cycle with booking) |
-| `booking` | `bookings`, `booking_allocations` | `/bookings`, `/bookings/preview`, `/bookings/{id}/approve|reject|check-in|check-out|complete|no-show|cancel` | `lifecycle.py` (`transition()`), `jobs.py` (the four timers) |
+| `booking` | `bookings`, `booking_allocations` | `/bookings`, `/bookings/preview`, `/bookings/series`, `/bookings/upcoming-summary`, `/check-in`, `/bookings/{id}/approve|reject|check-in|check-in-token|check-out|complete|no-show|cancel` | `lifecycle.py` (`transition()`), `jobs.py` (the four timers) |
+| `credits` | `credit_balances`, `credit_entries` | `/credits/balance`, `/credits/entries`, `/credits/grants` | none (the ledger is in `service.py`) |
+| `notifications` | `notification_templates`, `notification_deliveries` | `/notification-templates`, `/notification-deliveries` | `catalogue.py` (events, channels, placeholders; pure), `channels.py` (e-mail through Django, SMS and Zalo ZNS through a sender named in settings), `consumers.py` (the worker's subscriber) |
 | `payments` | `payments`, `payment_events`, `refunds` | `/payments/{id}`, `/payments/{id}/mark-paid`, `/refunds/{id}/mark-succeeded`, `/payments/reconciliation`, `/webhooks/payments/{gateway}/tenants/{tenantId}` | the mock gateway signature in `service.py` |
 | `rules` | `rule_set_versions` | `/rules`, `/rules/{id}`, `/rules/impact`, `/rules/versions`, `/rules/versions/{v}` | `engine.py` (evaluation, pure), `jsonlogic.py` (the evaluator), `references.py` (checks a rule's scope against sites and types) |
 | `events` | `outbox`, `processed_events` | `/events` | `consumers.py` (built-in subscribers), `relay_batch()` in `service.py` |
@@ -368,7 +370,7 @@ two-way mapping with the contract's `flowConfig`, units in seconds), `config/fie
 | `infra/compose.yaml`, `infra/postgres/init.sql` | The local stack (also started by CI); the database role without `BYPASSRLS` |
 | `infra/compose.dev.yaml` | Local-only override added by `dev.py`: mounts `core/api` into the containers and turns on reload |
 | `scripts/dev.py` | The one entry point for local work |
-| `contracts/openapi.yaml` | The contract this code implements (69 operations); the frontend owns its shape |
+| `contracts/openapi.yaml` | The contract this code implements (90 operations); the frontend owns its shape |
 | `.gitlab-ci.yml` | `lint_api`, `test_api`, `build_images`, `deploy_demo` |
 
 ## One request, end to end
@@ -498,7 +500,7 @@ through `transition()`, everything else through `kernel/history.py: record_statu
 
 > Reads and writes per endpoint: [api-table-map.md](../core/docs/api-table-map.md). Choices about tables that the shared docs do not record yet: [open-decisions.md](../core/docs/open-decisions.md).
 
-Twenty-eight tables in one PostgreSQL database, each owned by exactly one Django app. The
+Thirty-two tables in one PostgreSQL database, each owned by exactly one Django app. The
 design is the 24-table MVP of the team's database document (`../../../docs/database/`, with
 `booking_core_mvp.dbml`), plus four tables added while building: `rule_set_versions` and the
 three sign-in tables. Measured reads and writes per endpoint: [api-table-map.md](../core/docs/api-table-map.md).
@@ -524,6 +526,10 @@ three sign-in tables. Measured reads and writes per endpoint: [api-table-map.md]
 | availability | `availability_exceptions` | A blocked or extra-open range on a site or resource, with reason | yes |
 | booking | `bookings` | The claim: resource, booker, `start_at`/`end_at`, status (nine contract values), `attributes`, `policy_version`, rule set version, channel, public code | yes |
 | booking | `booking_allocations` | The time range a booking holds on a resource: effect HOLD/LOCK, `during` (generated range), `closed_at` | yes |
+| credits | `credit_balances` | What one member can still spend, in credits; never below zero | yes |
+| credits | `credit_entries` | The ledger: every purchase, gift, correction, spend and refund, with the balance after it (insert only) | yes |
+| notifications | `notification_templates` | What a tenant sends for one event on one channel (email, sms, zalo_zns), unique per event and channel | yes |
+| notifications | `notification_deliveries` | One message per event and channel with the text sent and its status (sent, failed, skipped); unique per event and channel | yes |
 | payments | `payments` | One payment per booking: amount minor units, status, gateway session, refunded amount | yes |
 | payments | `payment_events` | Every gateway message received, stored before it is checked: gateway, event id, outcome (applied, duplicate, ignored, needs reconciliation) | yes |
 | payments | `refunds` | A refund request: amount, applied rule, status | yes |
@@ -652,7 +658,7 @@ guarantee; when you add a feature, decide which engine it belongs to before writ
 | **People and access** | `modules/users/` | Roles are sets of permission codes, optionally per site; the five system roles follow the code and cannot be edited; invitations are claimed only by the invited e-mail (link, or a verified external token); disabling a member cuts access at once | `test_people.py` |
 | **Config versions** | `modules/config/service.py`, `modules/resources/service.py` | Policies are immutable versions; an edit on a stale `baseVersion` is `STALE_VERSION`; a booking keeps the version it was made under; restore republishes an old body as the newest version; a no-op edit publishes nothing; every publish emits `config.published` | `test_resource_types.py`, `test_config_flex.py` |
 | **Custom fields** | `modules/config/fields.py` | Field definitions compile to JSON Schema that the browser (Ajv) and the server check identically (patterns, not formats); fields can be added or archived later without rewriting records; keys are permanent; values are checked against the form version the record points to | `test_resource_types.py`, `test_config_flex.py` |
-| **Availability** | `modules/availability/` | Hours in the site's local time compared in UTC, daylight-saving safe; a resource may override its site's hours; blocked and extra-open ranges; buffers before and after; the free-slot search combines hours, exceptions, open allocations and resource status | `test_availability.py`, `test_sites_and_resources.py` |
+| **Availability** | `modules/availability/` | Hours in the site's local time compared in UTC, daylight-saving safe; a resource may override its site's hours; blocked and extra-open ranges; buffers before and after; the free-slot search combines hours, exceptions (site, a type at a site, or one resource: D-005), open allocations and resource status; a `mustBeAvailable` reference field (a provider) must be open and free too and is held with the booking (D-010) | `test_availability.py`, `test_sites_and_resources.py` |
 | **Pipeline** | `modules/booking/service.py: evaluate, create_booking, preview_booking` | The seven steps run in a fixed order; steps 1–6 decide only (so preview is free of side effects); every denial names the setting or rule in `reasons[]` | `test_bookings.py`, `test_rules_api.py` |
 | **Rules** | `modules/rules/` | Rule sets are immutable versions checked at publish; conditions are a JSONLogic subset over a fixed context; deny beats allow; the more specific scope wins; quotas count real usage; every decision carries a trace; a booking records the rule set version that judged it | `test_rules_engine.py`, `test_rules_api.py` |
 | **No double booking** | `modules/booking/migrations/0003_db_rules.py`, `kernel/db.py` | PostgreSQL's exclusion constraint on open allocations makes a race impossible; the loser gets `409 SLOT_TAKEN`, including when the two transactions deadlock | `test_concurrency.py` |
@@ -660,6 +666,10 @@ guarantee; when you add a feature, decide which engine it belongs to before writ
 | **Payments** | `modules/payments/service.py`, the payment side of `modules/booking/service.py` | An up-front policy holds the slot until paid; the desk (`mark-paid`) or a signed gateway webhook pays exactly once (duplicates and forged signatures are recorded and ignored); an unpaid hold expires; refunds follow the policy's rules; late or unmatched money goes to a reconciliation queue | `test_payments.py` |
 | **Outbox and worker** | `modules/events/service.py`, `worker/` | An event is saved in the same transaction as the change; the worker delivers it at least once and each subscriber processes it at most once; failures retry with growing delays, then park | `test_worker.py` |
 | **Timers** | `kernel/jobs.py`, `modules/booking/jobs.py` | No-show, auto-complete, approval timeout and hold expiry are scheduled inside the transaction that needs them and cancelled when the booking moves on; every timer acts through `transition()` as `SYSTEM` | `test_worker.py`, `test_payments.py`, `test_flow_end.py` |
+| **Credits** (D-007) | `modules/credits/`, `payments.pay_with_credits`, the booking pipeline | The `credits` payment mode spends a prepaid balance at submit; not enough is `BOOKING_DENIED` `credits.balance` (also in preview); the balance row is locked and cannot go below zero (CHECK); every change is one ledger row and one event; a cancellation or rejection gives credits back by the refund rules; a retried purchase credits once | `test_payment_modes_and_credits.py` |
+| **Recurring bookings** (D-009) | `modules/booking/recurrence.py`, `service.create_series`, `cancel_series` | Occurrences repeat on the site's wall clock (daylight-saving safe), each runs the whole pipeline on its own date and shares a `seriesId`; a refused occurrence is skipped and reported, the rest are kept; cancelling one never touches the others | `test_series_checkin_summary.py` |
+| **Check-in tokens** (D-011) | `modules/booking/checkin_token.py`, `service.issue_check_in_token`, `check_in_with_token` | A signed code for a confirmed booking, valid minutes and never past the check-in window, own audience; a device checks in with it without a JWT through the same `transition()`, as actor `CHECK_IN_TOKEN` | `test_series_checkin_summary.py` |
+| **Notifications** (D-012) | `modules/notifications/` | A channel is on for an event when its template exists and is enabled; the worker sends it once per event and channel (unique key), skips members with no address and records failures; if every send fails the event is retried | `test_notifications.py` |
 
 ### How they connect
 
@@ -689,10 +699,12 @@ and the booking stores it, so a later edit never changes an existing booking's r
 
 ### What is deliberately not an engine (yet)
 
-- **Pricing** beyond a flat amount per booking or per hour: `payments.service.quote()` reads
-  the policy; price plans, credits and discounts are a later engine (`docs/product.md`, axis 5).
-- **Notifications**: the worker has an `audit_log` subscriber and the invitation mailer. A
-  template-per-event-and-channel engine is listed in `docs/architecture.md` and not built.
+- **Price plans and discounts** beyond what a `set_price` rule and the credits mode give:
+  `payments.service.quote()` reads the policy and the matching rule. A pricing catalogue is a
+  later engine (`docs/product.md`, axis 5).
+- **Real SMS and Zalo ZNS providers**: the notifications engine, templates and delivery log are
+  built; the default SMS and Zalo senders only log the message. A server points
+  `NOTIFICATIONS_SMS_SENDER` and `NOTIFICATIONS_ZALO_SENDER` at a provider's adapter.
 - **Outbound webhooks** to products, with signatures and retries: planned before the first
   product (`docs/architecture.md`, "Before the first product starts").
 - **Service tokens** with scopes for product backends: same.
