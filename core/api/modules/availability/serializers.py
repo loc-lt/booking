@@ -34,16 +34,20 @@ class SetOpeningHoursRequest(serializers.Serializer):
 
 class CreateExceptionRequest(serializers.Serializer):
     siteId = serializers.UUIDField(required=False)
+    resourceTypeId = serializers.UUIDField(required=False)
     resourceId = serializers.UUIDField(required=False)
     kind = serializers.ChoiceField(choices=["block", "open"])
     start = AwareDateTimeField()
     end = AwareDateTimeField()
-    reasonCode = serializers.ChoiceField(
-        choices=["holiday", "maintenance", "private_event", "other"], required=False
-    )
+    reasonCode = serializers.CharField(max_length=64, required=False)
     note = serializers.CharField(max_length=1000, required=False, allow_blank=True)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """Valid scopes: siteId; siteId + resourceTypeId; resourceId alone (D-005)."""
         if ("siteId" in attrs) == ("resourceId" in attrs):
-            raise serializers.ValidationError({"siteId": "Give exactly one of siteId, resourceId."})
+            raise serializers.ValidationError({"siteId": "Give siteId or resourceId, not both."})
+        if "resourceTypeId" in attrs and "siteId" not in attrs:
+            raise serializers.ValidationError(
+                {"resourceTypeId": "A resource type is scoped within a site: add siteId."}
+            )
         return attrs

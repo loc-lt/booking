@@ -54,6 +54,8 @@ INSTALLED_APPS = [
     "modules.availability",
     "modules.booking",
     "modules.payments",
+    "modules.credits",
+    "modules.notifications",
     "modules.events",
     "modules.rules",
     "worker",
@@ -104,6 +106,17 @@ JWT = {
     "SECRET": env("JWT_SECRET", ""),
     "LEEWAY_SECONDS": int(env("JWT_LEEWAY_SECONDS", "30")),
 }
+
+# SMS and Zalo ZNS senders: dotted paths to a function like
+# modules.notifications.channels.console_sender. Point them at a provider's adapter on a server.
+NOTIFICATIONS = {
+    "SMS_SENDER": env("NOTIFICATIONS_SMS_SENDER", "modules.notifications.channels.console_sender"),
+    "ZALO_SENDER": env(
+        "NOTIFICATIONS_ZALO_SENDER", "modules.notifications.channels.console_sender"
+    ),
+}
+
+CHECK_IN_TOKEN_TTL_SECONDS = int(env("CHECK_IN_TOKEN_TTL_SECONDS", "600"))
 
 WORKER = {
     "POLL_SECONDS": float(env("WORKER_POLL_SECONDS", "1")),

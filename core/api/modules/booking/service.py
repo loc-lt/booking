@@ -11,14 +11,15 @@ step 7 writes.
 
 import json
 import secrets
-from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from dataclasses import dataclass, field, replace
+from datetime import date, datetime, timedelta
 from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from django.conf import settings
 from django.db import IntegrityError, OperationalError, transaction
-from django.db.models import Q, QuerySet
+from django.db.models import Count, Min, Q, QuerySet
 from django.utils import timezone
 
 from kernel import permissions as perms
@@ -34,7 +35,9 @@ from kernel.errors import (
 )
 from kernel.models import ActorKind, TransitionLog
 from kernel.tenant_context import activate_tenant
+from kernel.uuid7 import uuid7
 from modules.availability import service as availability
+from modules.booking import checkin_token, recurrence
 from modules.booking import lifecycle as lc
 from modules.booking.lifecycle import Actor, Applied, transition
 from modules.booking.models import (
@@ -46,6 +49,7 @@ from modules.booking.models import (
 )
 from modules.booking.models import BookingStatus as S
 from modules.config import service as config
+from modules.credits import service as credits
 from modules.payments import service as payments
 from modules.resources import service as resources
 from modules.rules import service as rules
@@ -194,6 +198,37 @@ def _check_slot_alignment(req: BookingRequest, slot_minutes: int | None, tz: Zon
         raise ValidationFailed.one("end", f"Length must be a multiple of {slot_minutes} minutes.")
 
 
+def _referenced_resources(resource: Any, values: dict[str, Any]) -> list[Any]:
+    """The `mustBeAvailable` references of a booking, other than the booked resource itself."""
+    ids = config.must_be_available_ids(resource_type_id=resource.resource_type_id, values=values)
+    return [resources.get_resource(rid) for rid in ids if rid != resource.id]
+
+
+def _unavailable_references(referenced: list[Any], req: BookingRequest) -> list[dict[str, str]]:
+    """Step 2 for each referenced resource: active, its site open, inside its own hours and
+    not blocked by an exception, the same way the primary resource is checked."""
+    reasons = []
+    for ref in referenced:
+        open_now = resources.is_active(ref) and resources.is_open_for_bookings(ref.location)
+        if open_now:
+            open_now = availability.is_open(
+                resource=availability.ResourceRef(
+                    id=ref.id, location_id=ref.location_id, resource_type_id=ref.resource_type_id
+                ),
+                timezone_name=ref.location.timezone,
+                start=req.start,
+                end=req.end,
+            )
+        if not open_now:
+            reasons.append(
+                {
+                    "ruleId": "availability.reference",
+                    "message": f"{ref.name} is not available at this time.",
+                }
+            )
+    return reasons
+
+
 @dataclass(slots=True)
 class Evaluation:
     """Everything steps 1-6 decided. `denied` set means the pipeline stopped there."""
@@ -206,11 +241,15 @@ class Evaluation:
     rule_set_version: int
     needs_approval: bool = False
     rule_requires_payment: bool = False
+    rule_price: dict[str, Any] | None = None
     amount_minor: int = 0
     price_breakdown: dict[str, Any] = field(default_factory=dict)
     currency: str = "VND"
     denied: list[dict[str, str]] | None = None
     trace: list[dict[str, Any]] = field(default_factory=list)
+    # Resources a `mustBeAvailable` reference field points at (a provider, a trainer): they
+    # are checked in step 2 and held with the booking (D-010).
+    referenced: list[Any] = field(default_factory=list)
 
     @property
     def applied(self) -> Applied:
@@ -231,8 +270,25 @@ class Evaluation:
         )
 
     @property
+    def uses_credits(self) -> bool:
+        return payments.pays_with_credits(
+            policy_body=self.policy.body, amount_minor=self.amount_minor
+        )
+
+    @property
+    def timing(self) -> str | None:
+        """When money is taken: upfront, confirm, complete, or None (free, or credits)."""
+        if not self.requires_payment:
+            return None
+        return payments.payment_timing(
+            policy_body=self.policy.body, rule_requires=self.rule_requires_payment
+        )
+
+    @property
     def first_status(self) -> str:
-        if self.requires_payment:
+        """upfront holds the slot for payment first; confirm asks the approver first and only
+        then starts the hold; complete and credits never wait for money at submit."""
+        if self.timing == "upfront" or (self.timing == "confirm" and not self.needs_approval):
             return S.AWAITING_PAYMENT
         return S.PENDING_APPROVAL if self.needs_approval else S.CONFIRMED
 
@@ -258,9 +314,10 @@ def evaluate(*, access: Access, req: BookingRequest, now: datetime) -> Evaluatio
     if req.end <= req.start:
         raise ValidationFailed.one("end", "Must be after start.")
     _check_slot_alignment(req, resource_type.slot_minutes, tz)
-    schema_id, _ = config.validate_values(
+    schema_id, references = config.validate_values(
         resource_type_id=resource_type.id, scope="booking", values=req.custom_field_values
     )
+    resources.check_references(references, req.custom_field_values)
     policy = config.get_policy(resource_type.current_policy_version_id)
     body = policy.body
     rule_list, rule_set_version = rules.published_rules(
@@ -280,11 +337,18 @@ def evaluate(*, access: Access, req: BookingRequest, now: datetime) -> Evaluatio
     if not (resources.is_active(resource) and resources.is_open_for_bookings(location)):
         ev.denied = [{"ruleId": "resource.status", "message": "Not bookable right now."}]
         return ev
-    ref = availability.ResourceRef(id=resource.id, location_id=location.id)
+    ref = availability.ResourceRef(
+        id=resource.id, location_id=location.id, resource_type_id=resource_type.id
+    )
     if not availability.is_open(
         resource=ref, timezone_name=location.timezone, start=req.start, end=req.end
     ):
         ev.denied = [{"ruleId": "availability.hours", "message": "Closed at this time."}]
+        return ev
+    ev.referenced = _referenced_resources(resource, req.custom_field_values)
+    unavailable = _unavailable_references(ev.referenced, req)
+    if unavailable:
+        ev.denied = unavailable
         return ev
 
     # 3-5. Rules, one pass, plus the resource type's own limits.
@@ -305,18 +369,33 @@ def evaluate(*, access: Access, req: BookingRequest, now: datetime) -> Evaluatio
         return ev
     ev.needs_approval = bool(body["requires_approval"] or decision.require_approval)
     ev.rule_requires_payment = decision.require_payment
+    if decision.price_rule is not None:
+        ev.rule_price = {**(decision.price_rule.price or {}), "ruleId": decision.price_rule.id}
 
-    # 6. Price.
+    # 6. Price (a matching set_price rule wins over the type's own price), and, in credits
+    # mode, whether the member's balance can pay it.
     minutes = int((req.end - req.start).total_seconds() // 60)
     ev.amount_minor, ev.price_breakdown = payments.quote(
-        policy_body=body, minutes=minutes, rule_requires=ev.rule_requires_payment
+        policy_body=body,
+        minutes=minutes,
+        rule_requires=ev.rule_requires_payment,
+        rule_price=ev.rule_price,
     )
+    if ev.uses_credits:
+        ev.currency = payments.CREDITS_CURRENCY
+        has = credits.balance_of(membership_id=member_id)
+        if has < ev.amount_minor:
+            ev.denied = [credits.short_reason(ev.amount_minor, has)]
     return ev
 
 
 @transaction.atomic
 def create_booking(
-    *, access: Access, req: BookingRequest, channel: str = BookingChannel.WEB
+    *,
+    access: Access,
+    req: BookingRequest,
+    channel: str = BookingChannel.WEB,
+    series_id: UUID | None = None,
 ) -> Booking:
     now = timezone.now()
     ev = evaluate(access=access, req=req, now=now)
@@ -338,6 +417,7 @@ def create_booking(
         created_by_membership_id=access.membership_id if on_behalf else None,
         channel=BookingChannel.OPERATOR if on_behalf else channel,
         status=None,
+        series_id=series_id,
         start_at=req.start,
         end_at=req.end,
         local_date=req.start.astimezone(ev.tz).date(),
@@ -351,14 +431,15 @@ def create_booking(
     before, after = _buffers(ev.policy.body)
     try:
         with transaction.atomic():
-            BookingAllocation.objects.create(
-                tenant_id=access.tenant_id,
-                booking_id=booking.id,
-                resource_id=resource.id,
-                booking_mode=resource_type.booking_mode,
-                during=(req.start - before, req.end + after),
-                effect=AllocationEffect.HOLD,
-            )
+            for held in [resource, *ev.referenced]:
+                BookingAllocation.objects.create(
+                    tenant_id=access.tenant_id,
+                    booking_id=booking.id,
+                    resource_id=held.id,
+                    booking_mode=held.resource_type.booking_mode,
+                    during=(req.start - before, req.end + after),
+                    effect=AllocationEffect.HOLD,
+                )
     except (IntegrityError, OperationalError) as exc:
         # Two racing inserts can each wait on the other's row while checking the exclusion
         # constraint; PostgreSQL then aborts one with a deadlock. Both mean "slot taken".
@@ -377,16 +458,27 @@ def create_booking(
         S.CONFIRMED: "confirm",
     }[ev.first_status]
     transition(booking, move, actor=actor, applied=applied)
-    payments.start_payment(
-        tenant_id=access.tenant_id,
-        booking_id=booking.id,
-        amount_minor=ev.amount_minor,
-        currency=ev.currency,
-        required=ev.requires_payment,
-        expires_at=now + timedelta(seconds=ev.policy.body["hold_ttl_seconds"])
-        if ev.requires_payment
-        else None,
-    )
+    if ev.uses_credits:
+        payments.pay_with_credits(
+            tenant_id=access.tenant_id,
+            booking_id=booking.id,
+            member_id=ev.member_id,
+            credits_needed=ev.amount_minor,
+            by_membership_id=access.membership_id,
+        )
+    else:
+        holding = ev.first_status == S.AWAITING_PAYMENT
+        payments.start_payment(
+            tenant_id=access.tenant_id,
+            booking_id=booking.id,
+            amount_minor=ev.amount_minor,
+            currency=ev.currency,
+            required=ev.requires_payment,
+            expires_at=now + timedelta(seconds=ev.policy.body["hold_ttl_seconds"])
+            if holding
+            else None,
+            deferred=ev.timing == "confirm" and ev.first_status == S.PENDING_APPROVAL,
+        )
     return booking
 
 
@@ -396,9 +488,12 @@ def preview_booking(*, access: Access, req: BookingRequest) -> dict[str, Any]:
     now = timezone.now()
     ev = evaluate(access=access, req=req, now=now)
     before, after = _buffers(ev.policy.body)
-    busy = busy_intervals(
-        resource_ids=[ev.resource.id], start=req.start - before, end=req.end + after
-    )[ev.resource.id]
+    held = busy_intervals(
+        resource_ids=[ev.resource.id, *(r.id for r in ev.referenced)],
+        start=req.start - before,
+        end=req.end + after,
+    )
+    busy = [span for spans in held.values() for span in spans]
     flow = config.flow_config_from_body(ev.policy.body)
     return {
         "allowed": ev.denied is None and not busy,
@@ -443,6 +538,7 @@ def list_bookings(*, access: Access, filters: dict[str, Any]) -> QuerySet[Bookin
         ("site_id", "location_id"),
         ("member_id", "booker_membership_id"),
         ("status", "status"),
+        ("series_id", "series_id"),
     ):
         if filters.get(key):
             qs = qs.filter(**{column: filters[key]})
@@ -609,15 +705,19 @@ def add_availability_exception(
     access: Access,
     site_id: UUID | None,
     resource_id: UUID | None,
+    resource_type_id: UUID | None = None,
     kind: str,
     start: datetime,
     end: datetime,
     reason_code: str | None,
     note: str | None,
 ) -> tuple[Any, list[dict[str, Any]]]:
-    """Block or open time for a site or one resource. Returns the exception and, for a block,
-    the open bookings inside it: they are not cancelled, an admin decides."""
-    site, covered = resources.exception_scope(site_id=site_id, resource_id=resource_id)
+    """Block or open time for a site, one resource type at a site, or one resource. Returns the
+    exception and, for a block, the open bookings inside it: they are not cancelled, an admin
+    decides."""
+    site, covered = resources.exception_scope(
+        site_id=site_id, resource_id=resource_id, resource_type_id=resource_type_id
+    )
     require_perm(access, perms.AVAILABILITY_MANAGE, site)
     row = availability.add_exception(
         tenant_id=access.tenant_id,
@@ -626,6 +726,7 @@ def add_availability_exception(
         end=end,
         location_id=site_id,
         resource_id=resource_id,
+        resource_type_id=resource_type_id,
         reason_code=reason_code,
         note=note,
         membership_id=access.membership_id,
@@ -637,7 +738,11 @@ def add_availability_exception(
 @transaction.atomic
 def delete_availability_exception(*, access: Access, exception_id: UUID) -> None:
     row = availability.get_exception(exception_id)
-    site, _ = resources.exception_scope(site_id=row.location_id, resource_id=row.resource_id)
+    site, _ = resources.exception_scope(
+        site_id=row.location_id,
+        resource_id=row.resource_id,
+        resource_type_id=row.resource_type_id,
+    )
     require_perm(access, perms.AVAILABILITY_MANAGE, site)
     availability.delete_exception(exception_id)
 
@@ -688,9 +793,17 @@ def _is_own(access: Access, booking: Booking) -> bool:
 def approve(*, access: Access, booking_id: UUID) -> Booking:
     booking = get_booking(access=access, booking_id=booking_id, for_update=True)
     require_perm(access, perms.BOOKING_APPROVE, booking.location_id)
-    return transition(
-        booking, "approve", actor=_user_actor(access, privileged=True), applied=_applied(booking)
+    applied, actor = _applied(booking), _user_actor(access, privileged=True)
+    if not payments.is_deferred(booking.id):
+        return transition(booking, "approve", to=S.CONFIRMED, actor=actor, applied=applied)
+    # confirm mode: approved, now the member has the hold's time to pay.
+    transition(booking, "approve", to=S.AWAITING_PAYMENT, actor=actor, applied=applied)
+    payments.open_session(
+        booking_id=booking.id,
+        expires_at=timezone.now() + timedelta(seconds=applied.body["hold_ttl_seconds"]),
+        membership_id=access.membership_id,
     )
+    return booking
 
 
 @transaction.atomic
@@ -705,7 +818,8 @@ def reject(*, access: Access, booking_id: UUID, reason: str) -> Booking:
         reason_code="rejected_by_approver",
         note=reason,
     )
-    # Paid upfront and then rejected: the member gets everything back.
+    # Paid already and then rejected: the member gets everything back.
+    payments.expire_pending(booking_id=booking.id, reason="rejected")
     payments.refund_for(
         booking_id=booking.id,
         percent=100,
@@ -815,9 +929,11 @@ def cancel(*, access: Access, booking_id: UUID) -> Booking:
 
 
 def _after_paid(booking: Booking, actor: Actor) -> Booking:
-    """awaiting_payment -> pending_approval (if the rules wanted approval) or confirmed."""
+    """awaiting_payment -> pending_approval (if the rules wanted approval) or confirmed. In
+    confirm mode the approval came first, so paying confirms."""
     applied = _applied(booking)
-    to = S.PENDING_APPROVAL if applied.needs_approval else S.CONFIRMED
+    review_first = config.payment_mode(applied.body) == "confirm"
+    to = S.PENDING_APPROVAL if applied.needs_approval and not review_first else S.CONFIRMED
     return transition(booking, "paid", to=to, actor=actor, applied=applied)
 
 
@@ -826,6 +942,14 @@ def mark_paid(*, access: Access, payment_id: UUID, method: str, note: str | None
     payment = payments.get_payment(payment_id)
     booking = get_booking(access=access, booking_id=payment.booking_id, for_update=True)
     require_perm(access, perms.PAYMENT_MARK_PAID, booking.location_id)
+    if config.payment_mode(_applied(booking).body) == "complete":
+        # Paid during or after use: the booking keeps its status; completing is a separate move.
+        if booking.status not in OPEN_STATUSES:
+            raise InvalidTransition(f"The booking is {booking.status}.")
+        payments.mark_paid(
+            payment_id=payment.id, membership_id=access.membership_id, method=method, note=note
+        )
+        return booking
     if booking.status != S.AWAITING_PAYMENT:
         raise InvalidTransition(f"The booking is {booking.status}, not awaiting payment.")
     payments.mark_paid(
@@ -922,10 +1046,217 @@ def run_timer(*, booking_id: UUID, job_type: str) -> None:
         and applied.body.get("checkin_required")
     ):
         return  # check-in was required and never happened: MARK_NO_SHOW handles it
+    if (
+        move == "complete"
+        and config.payment_mode(applied.body) == "complete"
+        and not payments.is_paid(booking.id)
+    ):
+        return  # unpaid: the booking stays open until the desk records the payment
     transition(booking, move, actor=Actor.system(), applied=applied, reason_code=reason)
     if job_type == lc.EXPIRE_HOLD:
         payments.expire_pending(booking_id=booking.id, reason="hold_expired")
     if job_type == lc.APPROVAL_TIMEOUT:
+        payments.expire_pending(booking_id=booking.id, reason="approval_timeout")
         payments.refund_for(
             booking_id=booking.id, percent=100, reason="approval_timeout", membership_id=None
         )
+
+
+# ---------- recurring bookings (D-009) ----------
+
+
+@dataclass(frozen=True, slots=True)
+class SeriesRequest:
+    """One booking request plus how it repeats: the first occurrence is the request itself."""
+
+    first: BookingRequest
+    frequency: str
+    interval: int = 1
+    count: int | None = None
+    until: date | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class SeriesResult:
+    series_id: UUID
+    created: list[Booking]
+    skipped: list[dict[str, Any]]
+
+
+_SKIPPED_SLOT = [{"ruleId": "slot.taken", "message": "Someone else holds this slot."}]
+
+
+@transaction.atomic
+def create_series(
+    *, access: Access, req: SeriesRequest, channel: str = BookingChannel.WEB
+) -> SeriesResult:
+    """Run every occurrence through the whole pipeline on its own date. An occurrence a rule,
+    a blackout or another booking refuses is skipped and reported; the others are kept. If
+    none can be booked, the first refusal is the answer."""
+    resource = resources.get_resource(req.first.resource_id)
+    try:
+        slots = recurrence.occurrences(
+            start=req.first.start,
+            end=req.first.end,
+            tz=ZoneInfo(resource.location.timezone),
+            frequency=req.frequency,
+            interval=req.interval,
+            count=req.count,
+            until=req.until,
+        )
+    except recurrence.RecurrenceError as exc:
+        raise ValidationFailed.one("recurrence", str(exc)) from None
+    series_id = uuid7()
+    created: list[Booking] = []
+    skipped: list[dict[str, Any]] = []
+    failures: list[Exception] = []
+    for start, end in slots:
+        one = replace(req.first, start=start, end=end)
+        try:
+            with transaction.atomic():  # a refused occurrence leaves nothing behind
+                created.append(
+                    create_booking(access=access, req=one, channel=channel, series_id=series_id)
+                )
+        except (BookingDenied, SlotTaken) as exc:
+            failures.append(exc)
+            skipped.append(
+                {
+                    "start": start.isoformat(),
+                    "end": end.isoformat(),
+                    "code": exc.code,
+                    "reasons": exc.extra.get("reasons", _SKIPPED_SLOT),
+                }
+            )
+    if not created:
+        raise failures[0]
+    return SeriesResult(series_id=series_id, created=created, skipped=skipped)
+
+
+@dataclass(frozen=True, slots=True)
+class SeriesCancelResult:
+    series_id: UUID
+    cancelled: list[Booking]
+    skipped: list[dict[str, str]]
+
+
+_CANCELLABLE = (S.AWAITING_PAYMENT, S.PENDING_APPROVAL, S.CONFIRMED)
+
+
+@transaction.atomic
+def cancel_series(*, access: Access, series_id: UUID) -> SeriesCancelResult:
+    """Cancel the occurrences of a series that have not started. Each one follows the normal
+    cancel rules (deadline, refund); one that cannot be cancelled is reported and the rest go
+    ahead."""
+    seen = visible_bookings(access).filter(series_id=series_id)
+    if not seen.exists():
+        raise NotFound("No booking series with this id.")
+    upcoming = seen.filter(status__in=_CANCELLABLE, start_at__gt=timezone.now()).order_by(
+        "start_at"
+    )
+    cancelled: list[Booking] = []
+    skipped: list[dict[str, str]] = []
+    for booking in upcoming:
+        try:
+            with transaction.atomic():
+                cancelled.append(cancel(access=access, booking_id=booking.id))
+        except (InvalidTransition, Forbidden) as exc:
+            skipped.append({"bookingId": str(booking.id), "reason": exc.detail or exc.title})
+    return SeriesCancelResult(series_id=series_id, cancelled=cancelled, skipped=skipped)
+
+
+# ---------- check-in tokens (D-011) ----------
+
+
+def _check_in_secret() -> str:
+    return settings.JWT["SECRET"]
+
+
+@transaction.atomic
+def issue_check_in_token(*, access: Access, booking_id: UUID) -> dict[str, Any]:
+    """A signed code for a confirmed booking, valid for a few minutes and never beyond the
+    end of the check-in window. The member who owns the booking (or staff who can check
+    anyone in) may ask for it."""
+    booking = get_booking(access=access, booking_id=booking_id)
+    _check_in_perm(access, booking)
+    if booking.status != S.CONFIRMED:
+        raise InvalidTransition(
+            f"Only a confirmed booking can be checked in; this one is {booking.status}."
+        )
+    now = timezone.now()
+    closes = lc.check_in_window(booking, _applied(booking).body)[1]
+    if now >= closes:
+        raise InvalidTransition("The check-in window has closed.")
+    expires = min(now + timedelta(seconds=settings.CHECK_IN_TOKEN_TTL_SECONDS), closes)
+    token = checkin_token.issue(
+        secret=_check_in_secret(),
+        tenant_id=booking.tenant_id,
+        booking_id=booking.id,
+        now=now,
+        expires=expires,
+    )
+    return {"token": token, "expiresAt": expires, "bookingId": booking.id}
+
+
+@transaction.atomic
+def check_in_with_token(*, token: str) -> Booking:
+    """A device presents a token: the tenant comes from the token (no JWT, no header), the
+    move is the same `check_in` a member or admin makes, with the token as the actor. The
+    check-in window still applies, and a booking that is no longer confirmed refuses."""
+    tenant_id, booking_id = checkin_token.verify(secret=_check_in_secret(), token=token)
+    activate_tenant(tenant_id)
+    booking = Booking.objects.select_for_update().filter(id=booking_id).first()
+    if booking is None:
+        raise NotFound("No booking with this id.")
+    return transition(
+        booking,
+        "check_in",
+        actor=Actor(kind=ActorKind.CHECK_IN_TOKEN),
+        applied=_applied(booking),
+    )
+
+
+# ---------- the console's "what is coming up" ----------
+
+
+def upcoming_summary(*, access: Access) -> list[dict[str, Any]]:
+    """Per resource, how many open bookings the caller can see start from now on, and the
+    soonest start in the site's own timezone. Soonest first."""
+    rows = list(
+        visible_bookings(access)
+        .filter(status__in=OPEN_STATUSES, start_at__gt=timezone.now())
+        .values("resource_id", "location_id")
+        .annotate(count=Count("id"), next_start=Min("start_at"))
+        .order_by("next_start")
+    )
+    zones = {
+        location_id: ZoneInfo(resources.get_location(location_id).timezone)
+        for location_id in {r["location_id"] for r in rows}
+    }
+    return [
+        {
+            "resourceId": r["resource_id"],
+            "upcomingBookingCount": r["count"],
+            "nextBookingStart": r["next_start"].astimezone(zones[r["location_id"]]),
+        }
+        for r in rows
+    ]
+
+
+# ---------- what notifications need ----------
+
+
+def notification_context(*, booking_id: UUID) -> dict[str, Any] | None:
+    """The facts of a booking for a message (notifications module), in the site's own time."""
+    b = Booking.objects.filter(id=booking_id).select_related("resource", "location").first()
+    if b is None:
+        return None
+    tz = ZoneInfo(b.location.timezone)
+    return {
+        "memberId": b.booker_membership_id,
+        "bookingId": str(b.id),
+        "bookingCode": b.public_code,
+        "resourceName": b.resource.name,
+        "siteName": b.location.name,
+        "start": b.start_at.astimezone(tz).strftime("%Y-%m-%d %H:%M"),
+        "end": b.end_at.astimezone(tz).strftime("%Y-%m-%d %H:%M"),
+    }

@@ -103,6 +103,10 @@ def check_definitions(fields: list[dict[str, Any]]) -> None:
             err(i, "options", f"Not allowed for type {ftype}.")
         if ftype == "reference" and "targetResourceTypeId" not in validation:
             err(i, "validation.targetResourceTypeId", "Required for reference fields.")
+        if "mustBeAvailable" in field and (
+            ftype != "reference" or field.get("scope", "resource") != "booking"
+        ):
+            err(i, "mustBeAvailable", "Only for reference fields in the booking form (D-010).")
     if errors:
         raise ValidationFailed(errors)
 
@@ -193,6 +197,13 @@ def check_values(
                 {"field": f"{prefix}.{path}" if path else prefix, "message": error.message}
             )
     return errors
+
+
+def available_reference_keys(ui_schema: list[dict[str, Any]]) -> list[str]:
+    """Keys of the reference fields flagged `mustBeAvailable` (D-010)."""
+    return [
+        f["key"] for f in ui_schema if f.get("type") == "reference" and f.get("mustBeAvailable")
+    ]
 
 
 def reference_fields(

@@ -28,7 +28,12 @@ def search(
     before = timedelta(seconds=body.get("buffer_before_seconds", 0))
     after = timedelta(seconds=body.get("buffer_after_seconds", 0))
     day_start, day_end = availability.day_bounds(day, location.timezone)
-    refs = [availability.ResourceRef(id=r.id, location_id=r.location_id) for r in rows]
+    refs = [
+        availability.ResourceRef(
+            id=r.id, location_id=r.location_id, resource_type_id=r.resource_type_id
+        )
+        for r in rows
+    ]
     busy = booking.busy_intervals(
         resource_ids=[r.id for r in rows], start=day_start - before, end=day_end + after
     )
@@ -60,6 +65,7 @@ def search(
         reason = availability.closure_reason(
             location_id=location.id,
             resource_ids=[r.id for r in rows],
+            resource_type_id=resource_type.id,
             start=day_start,
             end=day_end,
         )

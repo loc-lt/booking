@@ -40,6 +40,7 @@ class ActorKind(models.TextChoices):
     SYSTEM = "SYSTEM"
     GATEWAY = "GATEWAY"
     API_CLIENT = "API_CLIENT"
+    CHECK_IN_TOKEN = "CHECK_IN_TOKEN"  # noqa: S105 - a kiosk, scanner or door with a verified token (D-011)
 
 
 class TransitionLog(models.Model):

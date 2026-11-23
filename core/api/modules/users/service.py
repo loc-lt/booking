@@ -552,3 +552,32 @@ def member_label(membership_id: UUID) -> str:
     if m is None:
         return ""
     return m.display_name or m.user.full_name or m.user.email or ""
+
+
+@dataclass(frozen=True, slots=True)
+class Contact:
+    name: str
+    email: str | None
+    phone: str | None
+
+
+def contact_of(*, membership_id: UUID) -> Contact:
+    """How to reach a member: used by notifications."""
+    membership = get_member(membership_id)
+    user = membership.user
+    return Contact(
+        name=membership.display_name or user.full_name or "",
+        email=user.email,
+        phone=user.phone,
+    )
+
+
+PHONE = re.compile(r"^\+[1-9][0-9]{7,14}$")
+
+
+@transaction.atomic
+def set_own_phone(*, access: Access, phone: str | None) -> None:
+    """A person's phone number, in E.164 (+84901234567), or null to remove it."""
+    if phone is not None and not PHONE.match(phone):
+        raise ValidationFailed.one("phone", "Use international format, for example +84901234567.")
+    User.objects.filter(id=access.user_id).update(phone=phone)

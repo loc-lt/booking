@@ -6,8 +6,10 @@ A rule is scope + condition (`when`, JSONLogic) + consequence + priority, with a
 2. The context has fixed keys: booking, resource, user, user.roles, time, usage.
 3. Every rule's condition is evaluated in one pass, highest priority first.
 4. Consequences: any matching deny blocks (deny beats allow); require_approval and
-   require_payment are ORed. For max_duration and max_advance limits the more specific scope
-   wins, so a room can allow longer than the tenant-wide limit.
+   require_payment are ORed; only the first matching set_price (highest priority, then the more
+   specific scope) sets the price, prices never stack (D-008). For max_duration and
+   max_advance limits the more specific scope wins, so a room can allow longer than the
+   tenant-wide limit.
 5. The result carries a trace naming every rule that ran and what it did.
 """
 
@@ -16,7 +18,8 @@ from typing import Any
 
 from modules.rules.jsonlogic import JsonLogicError, evaluate, truthy
 
-CONSEQUENCES = ("deny", "require_approval", "require_payment")
+CONSEQUENCES = ("deny", "require_approval", "require_payment", "set_price")
+PRICE_PER = ("booking", "hour")
 LIMITS = ("max_duration", "max_advance", "quota")
 SCOPE_ORDER = {"tenant": 0, "site": 1, "resource_type": 2, "resource": 3}
 MAX_RULES = 200  # same as PublishRulesRequest.rules maxItems in the contract
@@ -32,6 +35,7 @@ class Rule:
     priority: int = 0
     message: str | None = None
     version: int = 1
+    price: dict[str, Any] | None = None  # set_price only: {amountMinor, per}
 
 
 @dataclass(slots=True)
@@ -39,6 +43,7 @@ class Decision:
     denied: list[dict[str, str]] = field(default_factory=list)  # [{ruleId, message}]
     require_approval: bool = False
     require_payment: bool = False
+    price_rule: Rule | None = None
     trace: list[dict[str, Any]] = field(default_factory=list)
 
     @property
@@ -65,6 +70,11 @@ def _apply(rule: Rule, ctx: dict[str, Any], decision: Decision, limits: dict[str
     if rule.consequence == "require_payment":
         decision.require_payment = True
         return "payment required"
+    if rule.consequence == "set_price":
+        if decision.price_rule is None:
+            decision.price_rule = rule
+            return "price set"
+        return f"price not used: rule {decision.price_rule.id} already set it"
     if rule.consequence != "deny":
         raise ValueError(f"Unknown consequence {rule.consequence!r} in rule {rule.id}")
     kind = (rule.limit or {}).get("type")

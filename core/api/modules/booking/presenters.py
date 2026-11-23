@@ -63,6 +63,7 @@ def booking_json(view: BookingView) -> dict[str, Any]:
         },
         "history": [history_entry_json(log) for log in view.history],
         "publicCode": b.public_code,
+        "seriesId": str(b.series_id) if b.series_id else None,
         "channel": b.channel,
         "payment": payment_summary_json(view.payment),
         "createdAt": b.created_at.isoformat(),
@@ -76,3 +77,43 @@ def present_booking(booking: Any) -> dict[str, Any]:
 
 def present_bookings(rows: list[Any]) -> list[dict[str, Any]]:
     return [booking_json(view) for view in service.describe(rows)]
+
+
+def series_json(result: service.SeriesResult) -> dict[str, Any]:
+    """POST /bookings/series: the occurrences that were booked and the ones that were refused."""
+    return {
+        "seriesId": str(result.series_id),
+        "createdCount": len(result.created),
+        "skippedCount": len(result.skipped),
+        "bookings": present_bookings(result.created),
+        "skipped": result.skipped,
+    }
+
+
+def series_cancel_json(result: service.SeriesCancelResult) -> dict[str, Any]:
+    return {
+        "seriesId": str(result.series_id),
+        "cancelled": present_bookings(result.cancelled),
+        "skipped": result.skipped,
+    }
+
+
+def check_in_token_json(issued: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "token": issued["token"],
+        "expiresAt": issued["expiresAt"].isoformat(),
+        "bookingId": str(issued["bookingId"]),
+    }
+
+
+def upcoming_summary_json(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    return {
+        "resources": [
+            {
+                "resourceId": str(r["resourceId"]),
+                "upcomingBookingCount": r["upcomingBookingCount"],
+                "nextBookingStart": r["nextBookingStart"].isoformat(),
+            }
+            for r in rows
+        ]
+    }

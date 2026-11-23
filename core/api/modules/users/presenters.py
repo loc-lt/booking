@@ -27,6 +27,7 @@ def members_json(rows: list[Membership]) -> list[dict[str, Any]]:
             "id": str(m.id),
             "userId": str(m.user_id),
             "email": m.user.email,
+            "phone": m.user.phone,
             "displayName": m.display_name or m.user.full_name or None,
             "status": m.status.lower(),
             "roles": grants[m.id],

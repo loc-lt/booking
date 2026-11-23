@@ -26,6 +26,9 @@ BOOKING_APPROVE = "booking.approve"
 PAYMENT_READ = "payment.read"
 PAYMENT_MARK_PAID = "payment.mark_paid"
 PAYMENT_REFUND = "payment.refund"
+CREDIT_READ = "credit.read"  # see other members' balances (own balance needs nothing)
+CREDIT_MANAGE = "credit.manage"
+NOTIFICATION_MANAGE = "notification.manage"
 POLICY_PUBLISH = "policy.publish"
 RULE_READ = "rule.read"
 RULE_PUBLISH = "rule.publish"
@@ -55,6 +58,9 @@ DESCRIPTIONS: dict[str, str] = {
     PAYMENT_READ: "See payments and refunds",
     PAYMENT_MARK_PAID: "Record a payment taken at the desk",
     PAYMENT_REFUND: "Record a refund paid out",
+    CREDIT_READ: "See any member's credit balance and ledger",
+    CREDIT_MANAGE: "Add credits (a purchase or a gift) or correct a balance",
+    NOTIFICATION_MANAGE: "Choose which e-mail, SMS and Zalo messages are sent, and read the log",
     POLICY_PUBLISH: "Publish or restore policy versions",
     RULE_READ: "See booking rules",
     RULE_PUBLISH: "Publish booking rules",

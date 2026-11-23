@@ -67,6 +67,10 @@ class AvailabilityException(models.Model):
     resource = models.ForeignKey(
         "resources.Resource", on_delete=models.CASCADE, null=True, blank=True, related_name="+"
     )
+    # With `location`: every resource of this type at that site (D-005). Never set alone.
+    resource_type = models.ForeignKey(
+        "resources.ResourceType", on_delete=models.CASCADE, null=True, blank=True, related_name="+"
+    )
     kind = models.TextField(choices=ExceptionKind.choices)
     during = DateTimeRangeField()
     reason_code = models.TextField(null=True, blank=True)

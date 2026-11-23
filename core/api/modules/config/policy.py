@@ -16,7 +16,10 @@ Mapping (docs/database/API_KICH_BAN.md 8.2), units in the body are seconds:
   limits.leadTimeMinutes                    <-> lead_time_min_seconds / 60
   limits.bookingWindowDays                  <-> booking_window_days
   buffers.beforeMinutes / afterMinutes      <-> buffer_before_seconds / buffer_after_seconds
-  payment.mode: none|upfront                <-> requires_payment
+  payment.mode: none|upfront|confirm|complete|credits <-> payment_mode (optional key;
+                                               absent = upfront when requires_payment, else none)
+                                            requires_payment is true for upfront, confirm, complete
+                                            (money is taken); credits spends a prepaid balance
   payment.amountMinor, payment.per          <-> price {amount_minor, per}
   payment.holdMinutes                       <-> hold_ttl_seconds / 60
   payment.refundRules[{minutesBefore, percent}] <-> refund_rules[{before_seconds, percent}]
@@ -29,6 +32,11 @@ from jsonschema import Draft202012Validator
 from kernel.errors import ValidationFailed
 
 _NON_NEGATIVE_INT = {"type": "integer", "minimum": 0}
+
+# When the money moves (docs/domain/booking.md, "Payment is a policy"). `credits` spends a
+# prepaid balance instead of money (D-007); its price is then a number of credits.
+PAYMENT_MODES = ("none", "upfront", "confirm", "complete", "credits")
+MONEY_MODES = ("upfront", "confirm", "complete")
 
 BODY_SCHEMA: dict[str, Any] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -52,6 +60,7 @@ BODY_SCHEMA: dict[str, Any] = {
     "properties": {
         "requires_approval": {"type": "boolean"},
         "requires_payment": {"type": "boolean"},
+        "payment_mode": {"enum": list(PAYMENT_MODES)},
         "price": {
             "type": "object",
             "additionalProperties": False,
@@ -110,6 +119,11 @@ DEFAULT_BODY: dict[str, Any] = {
 }
 
 
+def payment_mode(body: dict[str, Any]) -> str:
+    """The payment timing of a policy body, also for bodies saved before `payment_mode`."""
+    return body.get("payment_mode") or ("upfront" if body.get("requires_payment") else "none")
+
+
 def validate_body(body: dict[str, Any]) -> None:
     """JSON Schema first, then cross-key checks (docs/domain/configuration.md, "Validate")."""
     errors = [{"field": "flowConfig", "message": e.message} for e in _validator.iter_errors(body)]
@@ -119,10 +133,13 @@ def validate_body(body: dict[str, Any]) -> None:
         raise ValidationFailed.one(
             "flowConfig.limits.minDurationMinutes", "Minimum duration is longer than the maximum."
         )
-    if body["requires_payment"] and body["price"]["amount_minor"] <= 0:
+    mode = payment_mode(body)
+    if mode != "none" and body["price"]["amount_minor"] <= 0:
         raise ValidationFailed.one(
-            "flowConfig.payment.amountMinor", "An upfront payment needs a price above 0."
+            "flowConfig.payment.amountMinor", f"Payment mode {mode} needs a price above 0."
         )
+    if (mode in MONEY_MODES) != bool(body["requires_payment"]):
+        raise ValidationFailed.one("flowConfig.payment.mode", "Payment mode and body disagree.")
 
 
 def body_from_flow_config(
@@ -158,7 +175,8 @@ def body_from_flow_config(
             body["buffer_after_seconds"] = int(buffers["afterMinutes"]) * 60
     payment = flow.get("payment")
     if payment:
-        body["requires_payment"] = payment["mode"] == "upfront"
+        body["requires_payment"] = payment["mode"] in MONEY_MODES
+        body["payment_mode"] = payment["mode"]
         price = dict(body.get("price") or DEFAULT_BODY["price"])
         if "amountMinor" in payment:
             price["amount_minor"] = int(payment["amountMinor"])
@@ -203,7 +221,7 @@ def flow_config_from_body(body: dict[str, Any]) -> dict[str, Any]:
             "afterMinutes": body["buffer_after_seconds"] // 60,
         },
         "payment": {
-            "mode": "upfront" if body["requires_payment"] else "none",
+            "mode": payment_mode(body),
             "amountMinor": price["amount_minor"],
             "per": price["per"],
             "holdMinutes": body["hold_ttl_seconds"] // 60,

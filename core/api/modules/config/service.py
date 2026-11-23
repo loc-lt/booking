@@ -22,6 +22,8 @@ from modules.config.models import (
 
 flow_config_from_body = policy.flow_config_from_body
 refund_percent = policy.refund_percent
+payment_mode = policy.payment_mode
+PAYMENT_MODES = policy.PAYMENT_MODES
 body_from_flow_config = policy.body_from_flow_config
 FIELD_TYPES = field_engine.FIELD_TYPES
 
@@ -181,6 +183,8 @@ def _insert_fields(
         config: dict[str, Any] = {}
         if field.get("options"):
             config["options"] = field["options"]
+        if field.get("mustBeAvailable"):
+            config["mustBeAvailable"] = True
         if field.get("validation"):
             config["validation"] = {
                 k: (str(v) if k == "targetResourceTypeId" else v)
@@ -309,6 +313,8 @@ def _to_contract(row: FieldDefinition) -> dict[str, Any]:
         field["options"] = row.config["options"]
     if row.config.get("validation"):
         field["validation"] = row.config["validation"]
+    if row.config.get("mustBeAvailable"):
+        field["mustBeAvailable"] = True
     return field
 
 
@@ -363,3 +369,13 @@ def validate_values(
         return None, {}
     references = field_engine.reference_fields(form.json_schema, form.ui_schema)
     return form.id, {k: v for k, v in references.items() if k in values}
+
+
+def must_be_available_ids(*, resource_type_id: UUID, values: dict[str, Any]) -> list[UUID]:
+    """The resources a booking's values point at through `mustBeAvailable` reference fields
+    (D-010): their own schedule must allow the booking too."""
+    form = _current_form(resource_type_id, CustomObject.BOOKING)
+    if form is None:
+        return []
+    keys = field_engine.available_reference_keys(form.ui_schema)
+    return list(dict.fromkeys(UUID(str(values[k])) for k in keys if values.get(k)))

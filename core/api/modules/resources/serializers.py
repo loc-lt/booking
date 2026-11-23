@@ -5,7 +5,7 @@ from typing import Any
 
 from rest_framework import serializers
 
-from modules.config.service import FIELD_TYPES
+from modules.config.service import FIELD_TYPES, PAYMENT_MODES
 
 KEY_REGEX = r"^[a-z][a-z0-9_]*$"
 
@@ -44,6 +44,7 @@ class FieldDefinitionSerializer(serializers.Serializer):
     help = serializers.CharField(required=False, allow_blank=True, max_length=500)
     options = FieldOptionSerializer(many=True, required=False)
     validation = FieldValidationSerializer(required=False)
+    mustBeAvailable = serializers.BooleanField(required=False)
 
 
 class CheckInPolicySerializer(serializers.Serializer):
@@ -75,7 +76,7 @@ class RefundRuleSerializer(serializers.Serializer):
 
 
 class PaymentPolicySerializer(serializers.Serializer):
-    mode = serializers.ChoiceField(choices=["none", "upfront"])
+    mode = serializers.ChoiceField(choices=list(PAYMENT_MODES))
     amountMinor = serializers.IntegerField(required=False, min_value=0)
     per = serializers.ChoiceField(choices=["booking", "hour"], required=False)
     holdMinutes = serializers.IntegerField(required=False, min_value=1, max_value=1440)

@@ -5,6 +5,10 @@ from rest_framework import serializers
 from modules.users.models import MembershipStatus
 
 
+class UpdateMeRequest(serializers.Serializer):
+    phone = serializers.CharField(allow_null=True, max_length=20)
+
+
 class GrantSerializer(serializers.Serializer):
     role = serializers.CharField(max_length=64, help_text="Role code (e.g. staff) or role id")
     siteId = serializers.UUIDField(required=False, allow_null=True, default=None)

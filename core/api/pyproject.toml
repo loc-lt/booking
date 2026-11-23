@@ -70,6 +70,8 @@ modules = [
     "modules.config",
     "modules.booking",
     "modules.payments",
+    "modules.credits",
+    "modules.notifications",
     "modules.events",
     "modules.rules",
 ]

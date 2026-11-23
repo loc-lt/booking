@@ -6,15 +6,24 @@ from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from kernel.access import TenantAPIView
+from kernel.access import TenantAPIView, ThrottledPublicAPIView
 from kernel.idempotency import HEADER, run_idempotent
 from kernel.pagination import paginate
 from kernel.serializers import build_input, parse_input
 from modules.booking import service
-from modules.booking.presenters import present_booking, present_bookings
+from modules.booking.presenters import (
+    check_in_token_json,
+    present_booking,
+    present_bookings,
+    series_cancel_json,
+    series_json,
+    upcoming_summary_json,
+)
 from modules.booking.serializers import (
     BookingListQuery,
+    CheckInTokenRequest,
     CreateBookingRequest,
+    CreateBookingSeriesRequest,
     PreviewBookingRequest,
     RejectBookingRequest,
 )
@@ -98,3 +107,49 @@ class BookingRejectView(TenantAPIView):
             access=request.access, booking_id=booking_id, reason=data["reason"]
         )
         return Response(present_booking(booking))
+
+
+class BookingSeriesView(TenantAPIView):
+    """POST /bookings/series: one request that repeats. Idempotent like POST /bookings."""
+
+    def post(self, request: Request) -> Response:
+        def handle() -> Response:
+            result = service.create_series(
+                access=request.access, req=build_input(CreateBookingSeriesRequest, request.data)
+            )
+            return Response(series_json(result), status=status.HTTP_201_CREATED)
+
+        return run_idempotent(
+            tenant_id=request.access.tenant_id,
+            membership_id=request.access.membership_id,
+            key=request.headers.get(HEADER),
+            endpoint="POST /bookings/series",
+            body=request.data,
+            handler=handle,
+        )
+
+
+class BookingSeriesCancelView(TenantAPIView):
+    def post(self, request: Request, series_id: UUID) -> Response:
+        result = service.cancel_series(access=request.access, series_id=series_id)
+        return Response(series_cancel_json(result))
+
+
+class BookingCheckInTokenView(TenantAPIView):
+    def post(self, request: Request, booking_id: UUID) -> Response:
+        issued = service.issue_check_in_token(access=request.access, booking_id=booking_id)
+        return Response(check_in_token_json(issued))
+
+
+class CheckInView(ThrottledPublicAPIView):
+    """POST /check-in: a kiosk, scanner or door presents a check-in token. No JWT and no
+    X-Tenant-Id: the signed token names the tenant and the booking."""
+
+    def post(self, request: Request) -> Response:
+        data = parse_input(CheckInTokenRequest, request.data)
+        return Response(present_booking(service.check_in_with_token(token=data["token"])))
+
+
+class BookingUpcomingSummaryView(TenantAPIView):
+    def get(self, request: Request) -> Response:
+        return Response(upcoming_summary_json(service.upcoming_summary(access=request.access)))

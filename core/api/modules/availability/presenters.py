@@ -20,6 +20,7 @@ def exception_json(e: AvailabilityException) -> dict[str, Any]:
     return {
         "id": str(e.id),
         "siteId": str(e.location_id) if e.location_id else None,
+        "resourceTypeId": str(e.resource_type_id) if e.resource_type_id else None,
         "resourceId": str(e.resource_id) if e.resource_id else None,
         "kind": e.kind.lower(),
         "start": e.during.lower.isoformat(),

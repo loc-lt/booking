@@ -23,7 +23,9 @@ from kernel.models import ActorKind, TransitionLog
 from kernel.request_context import current_request_id
 from modules.booking.models import AllocationEffect, Booking, BookingAllocation
 from modules.booking.models import BookingStatus as S
+from modules.config import service as config
 from modules.events import service as events
+from modules.payments import service as payments
 
 SUBMITTED = "submitted"  # entry point, never stored
 
@@ -33,7 +35,8 @@ MOVES: dict[tuple[str, str], frozenset[str]] = {
     (SUBMITTED, "require_approval"): frozenset({S.PENDING_APPROVAL}),
     (SUBMITTED, "confirm"): frozenset({S.CONFIRMED}),
     (S.AWAITING_PAYMENT, "paid"): frozenset({S.PENDING_APPROVAL, S.CONFIRMED}),
-    (S.PENDING_APPROVAL, "approve"): frozenset({S.CONFIRMED}),
+    # confirm mode (docs/domain/booking.md): approval starts the unpaid hold instead.
+    (S.PENDING_APPROVAL, "approve"): frozenset({S.CONFIRMED, S.AWAITING_PAYMENT}),
     (S.AWAITING_PAYMENT, "payment_failed"): frozenset({S.EXPIRED}),
     (S.AWAITING_PAYMENT, "expire"): frozenset({S.EXPIRED}),
     (S.PENDING_APPROVAL, "reject"): frozenset({S.REJECTED}),
@@ -83,6 +86,8 @@ class Actor:
     def as_event_actor(self) -> dict[str, str]:
         if self.kind == ActorKind.USER and self.membership_id:
             return events.user_actor(self.membership_id)
+        if self.kind == ActorKind.CHECK_IN_TOKEN:
+            return {"type": "check_in_token"}
         return events.SYSTEM
 
 
@@ -135,6 +140,12 @@ def _guard(booking: Booking, move: str, actor: Actor, applied: Applied, now: dat
             )
     if (
         move == "complete"
+        and config.payment_mode(applied.body) == "complete"
+        and not payments.is_paid(booking.id)
+    ):
+        raise InvalidTransition("The payment is not paid yet, so the booking cannot complete.")
+    if (
+        move == "complete"
         and booking.status == S.CONFIRMED
         and (applied.body.get("checkin_required") or actor.kind != ActorKind.SYSTEM)
     ):
@@ -157,6 +168,7 @@ def _effects(booking: Booking, to: str, applied: Applied, now: datetime) -> None
     if to == S.AWAITING_PAYMENT:
         expires = now + _seconds(body, "hold_ttl_seconds")
         _open_allocations(booking).update(effect=AllocationEffect.HOLD, hold_expires_at=expires)
+        cancel_jobs(job_types=[APPROVAL_TIMEOUT], **record)  # approved, now waiting for payment
         schedule_job(tenant_id=booking.tenant_id, job_type=EXPIRE_HOLD, run_at=expires, **record)
     elif to == S.PENDING_APPROVAL:
         _open_allocations(booking).update(effect=AllocationEffect.HOLD)

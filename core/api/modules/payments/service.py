@@ -28,6 +28,8 @@ from kernel.errors import InvalidTransition, NotFound, ValidationFailed
 from kernel.history import record_status
 from kernel.models import ActorKind
 from kernel.uuid7 import uuid7
+from modules.config import service as config
+from modules.credits import service as credits
 from modules.events import service as events
 from modules.payments.models import (
     Payment,
@@ -39,31 +41,61 @@ from modules.payments.models import (
 )
 
 MANUAL = "manual"
+CREDITS = "credits"  # gateway and method of a booking paid from a prepaid balance (D-007)
+CREDITS_CURRENCY = "CRD"  # amounts of a credits payment are credits, not money
+MONEY_MODES = ("upfront", "confirm", "complete")
 
 
 # ---------- price (pipeline step 6) ----------
 
 
 def quote(
-    *, policy_body: dict[str, Any], minutes: int, rule_requires: bool = False
+    *,
+    policy_body: dict[str, Any],
+    minutes: int,
+    rule_requires: bool = False,
+    rule_price: dict[str, Any] | None = None,
 ) -> tuple[int, dict[str, Any]]:
-    """(amount in minor units, breakdown stored on the booking). Free unless the type is
-    paid (`payment.mode: upfront`) or a require_payment rule matched; either way the price is
-    the resource type's own (`flowConfig.payment.amountMinor`)."""
-    if not (policy_body.get("requires_payment") or rule_requires):
+    """(amount in minor units, breakdown stored on the booking). Priced when the type takes
+    payment in any mode (money or credits), a require_payment rule matched, or a set_price
+    rule matched (D-008). The price is the matching set_price rule's, else the resource type's
+    own (`flowConfig.payment.amountMinor`). With mode `credits` the amount is a number of
+    credits. A free type with no rule costs 0."""
+    if config.payment_mode(policy_body) == "none" and not (rule_requires or rule_price):
         return 0, {}
-    price = policy_body.get("price") or {"amount_minor": 0, "per": "booking"}
-    unit = int(price["amount_minor"])
-    if price["per"] == "hour":
+    extra: dict[str, Any] = {}
+    if rule_price is not None:
+        unit, per = int(rule_price["amountMinor"]), rule_price["per"]
+        extra["ruleId"] = rule_price["ruleId"]
+    else:
+        price = policy_body.get("price") or {"amount_minor": 0, "per": "booking"}
+        unit, per = int(price["amount_minor"]), price["per"]
+    if per == "hour":
         amount = (unit * minutes + 59) // 60  # round up to a whole minor unit
-        return amount, {"per": "hour", "unitAmountMinor": unit, "minutes": minutes}
-    return unit, {"per": "booking", "unitAmountMinor": unit}
+        return amount, {"per": "hour", "unitAmountMinor": unit, "minutes": minutes, **extra}
+    return unit, {"per": "booking", "unitAmountMinor": unit, **extra}
 
 
 def payment_required(
     *, policy_body: dict[str, Any], amount_minor: int, rule_requires: bool = False
 ) -> bool:
-    return bool(policy_body.get("requires_payment") or rule_requires) and amount_minor > 0
+    """Does this booking take money? Credits are not money: see pays_with_credits()."""
+    mode = config.payment_mode(policy_body)
+    taken = mode in MONEY_MODES or (rule_requires and mode != CREDITS)
+    return taken and amount_minor > 0
+
+
+def pays_with_credits(*, policy_body: dict[str, Any], amount_minor: int) -> bool:
+    return config.payment_mode(policy_body) == CREDITS and amount_minor > 0
+
+
+def payment_timing(*, policy_body: dict[str, Any], rule_requires: bool) -> str | None:
+    """When money is taken: upfront, confirm, complete, or None. A require_payment rule on a
+    free type works like upfront."""
+    mode = config.payment_mode(policy_body)
+    if mode in MONEY_MODES:
+        return mode
+    return "upfront" if rule_requires and mode == "none" else None
 
 
 # ---------- status moves ----------
@@ -124,8 +156,11 @@ def start_payment(
     currency: str,
     required: bool = False,
     expires_at: datetime | None = None,
+    deferred: bool = False,
 ) -> Payment:
-    """Every booking has one payment row: WAIVED when free, PENDING when it pays upfront."""
+    """Every booking has one payment row: WAIVED when free; PENDING when money is due now (it
+    expires with the hold, or never for mode `complete`); REQUIRES_PAYMENT while a `confirm`
+    booking waits for approval, until open_session() starts the hold."""
     if not required:
         return Payment.objects.create(
             tenant_id=tenant_id,
@@ -143,11 +178,67 @@ def start_payment(
         amount_minor=amount_minor,
         currency=currency,
         gateway=settings.PAYMENTS["GATEWAY"],
-        gateway_session_id=f"sess_{uuid7().hex}",
+        gateway_session_id=None if deferred else f"sess_{uuid7().hex}",
         expires_at=expires_at,
     )
+    if deferred:
+        return _move(payment, PaymentStatus.REQUIRES_PAYMENT, action="defer", membership_id=None)
     # The gateway session itself is opened by a subscriber of payment.session_created.
     return _move(payment, PaymentStatus.PENDING, action="start", membership_id=None)
+
+
+def open_session(*, booking_id: UUID, expires_at: datetime, membership_id: UUID | None) -> Payment:
+    """The approver said yes to a `confirm` booking: the unpaid hold starts now."""
+    payment = Payment.objects.select_for_update().filter(booking_id=booking_id).first()
+    if payment is None or payment.status != PaymentStatus.REQUIRES_PAYMENT:
+        raise InvalidTransition("There is no payment waiting for approval.")
+    payment.gateway_session_id = f"sess_{uuid7().hex}"
+    payment.expires_at = expires_at
+    return _move(payment, PaymentStatus.PENDING, action="start", membership_id=membership_id)
+
+
+def pay_with_credits(
+    *,
+    tenant_id: UUID,
+    booking_id: UUID,
+    member_id: UUID,
+    credits_needed: int,
+    by_membership_id: UUID,
+) -> Payment:
+    """Spend the member's credits on a booking: one PAID payment, `credits` as the amount.
+    Not enough credits raises BOOKING_DENIED (from the credits module)."""
+    credits.debit(
+        tenant_id=tenant_id,
+        membership_id=member_id,
+        credits=credits_needed,
+        booking_id=booking_id,
+        by_membership_id=by_membership_id,
+    )
+    payment = Payment(
+        tenant_id=tenant_id,
+        booking_id=booking_id,
+        status="",
+        amount_minor=credits_needed,
+        currency=CREDITS_CURRENCY,
+        gateway=CREDITS,
+        method=CREDITS,
+        paid_at=timezone.now(),
+        attributes={"membershipId": str(member_id)},
+    )
+    return _move(
+        payment, PaymentStatus.PAID, action="paid_with_credits", membership_id=by_membership_id
+    )
+
+
+def is_deferred(booking_id: UUID) -> bool:
+    """Is a `confirm` booking's payment waiting for the approver's yes?"""
+    payment = payment_of(booking_id)
+    return payment is not None and payment.status == PaymentStatus.REQUIRES_PAYMENT
+
+
+def is_paid(booking_id: UUID) -> bool:
+    payment = payment_of(booking_id)
+    return payment is not None and payment.status == PaymentStatus.PAID
 
 
 def payment_of(booking_id: UUID) -> Payment | None:
@@ -218,7 +309,10 @@ def mark_paid(*, payment_id: UUID, membership_id: UUID, method: str, note: str |
 def expire_pending(*, booking_id: UUID, reason: str) -> Payment | None:
     """The hold ran out, or the booking ended before it was paid."""
     payment = Payment.objects.select_for_update().filter(booking_id=booking_id).first()
-    if payment is None or payment.status != PaymentStatus.PENDING:
+    if payment is None or payment.status not in (
+        PaymentStatus.PENDING,
+        PaymentStatus.REQUIRES_PAYMENT,
+    ):
         return payment
     payment.failure_code = reason
     return _move(payment, PaymentStatus.EXPIRED, action="expire", membership_id=None, reason=reason)
@@ -239,6 +333,10 @@ def refund_for(
     amount = payment.amount_minor * percent // 100
     if amount <= 0:
         return None
+    if payment.gateway == CREDITS:
+        return _refund_credits(
+            payment, amount, reason=reason, membership_id=membership_id, rule=rule, percent=percent
+        )
     refund = Refund.objects.create(
         tenant_id=payment.tenant_id,
         payment=payment,
@@ -251,6 +349,50 @@ def refund_for(
         payment,
         PaymentStatus.REFUND_PENDING,
         action="refund",
+        membership_id=membership_id,
+        reason=reason,
+        data={"refundId": str(refund.id), "amountMinor": amount},
+    )
+    return refund
+
+
+def _refund_credits(
+    payment: Payment,
+    amount: int,
+    *,
+    reason: str,
+    membership_id: UUID | None,
+    rule: dict[str, Any] | None,
+    percent: int,
+) -> Refund:
+    """Credits go back to the balance at once: there is no gateway to wait for."""
+    credits.refund(
+        tenant_id=payment.tenant_id,
+        membership_id=UUID(payment.attributes["membershipId"]),
+        credits=amount,
+        booking_id=payment.booking_id,
+        by_membership_id=membership_id,
+    )
+    refund = Refund.objects.create(
+        tenant_id=payment.tenant_id,
+        payment=payment,
+        amount_minor=amount,
+        status=RefundStatus.SUCCEEDED,
+        reason_code=reason,
+        applied_rule={"percent": percent, **(rule or {})},
+        requested_by_membership_id=membership_id,
+        completed_at=timezone.now(),
+    )
+    payment.refunded_minor += amount
+    to = (
+        PaymentStatus.REFUNDED
+        if payment.refunded_minor >= payment.amount_minor
+        else PaymentStatus.PARTIALLY_REFUNDED
+    )
+    _move(
+        payment,
+        to,
+        action="refund_succeeded",
         membership_id=membership_id,
         reason=reason,
         data={"refundId": str(refund.id), "amountMinor": amount},

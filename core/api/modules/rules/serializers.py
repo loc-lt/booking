@@ -5,7 +5,12 @@ from typing import Any
 from rest_framework import serializers
 
 from kernel.serializers import AwareDateTimeField
-from modules.rules.engine import CONSEQUENCES
+from modules.rules.engine import CONSEQUENCES, PRICE_PER
+
+
+class RulePriceSerializer(serializers.Serializer):
+    amountMinor = serializers.IntegerField(min_value=0)
+    per = serializers.ChoiceField(choices=PRICE_PER)
 
 
 class PublishRulesRequest(serializers.Serializer):
@@ -32,11 +37,15 @@ class CreateRuleRequest(serializers.Serializer):
     consequence = serializers.ChoiceField(choices=CONSEQUENCES)
     priority = serializers.IntegerField(default=0)
     when = serializers.DictField(allow_null=True, required=False)
+    price = RulePriceSerializer(required=False)
     enabled = serializers.BooleanField(default=True)
 
     def create(self, validated_data: dict[str, Any]) -> dict[str, Any]:
         """The rule's fields as `service.create_rule()` takes them."""
-        return dict(validated_data)
+        fields = dict(validated_data)
+        if "price" in fields:
+            fields["price"] = dict(fields["price"])
+        return fields
 
 
 class UpdateRuleRequest(serializers.Serializer):
@@ -44,6 +53,7 @@ class UpdateRuleRequest(serializers.Serializer):
     label = serializers.CharField(max_length=200)
     priority = serializers.IntegerField()
     when = serializers.DictField(allow_null=True, required=False)
+    price = RulePriceSerializer(required=False)
     enabled = serializers.BooleanField()
 
 

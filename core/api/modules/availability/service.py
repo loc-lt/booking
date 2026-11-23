@@ -26,6 +26,7 @@ Interval = tuple[datetime, datetime]
 class ResourceRef:
     id: UUID
     location_id: UUID
+    resource_type_id: UUID | None = None
 
 
 @transaction.atomic
@@ -93,20 +94,26 @@ def add_exception(
     end: datetime,
     location_id: UUID | None = None,
     resource_id: UUID | None = None,
+    resource_type_id: UUID | None = None,
     reason_code: str | None = None,
     note: str | None = None,
     membership_id: UUID | None = None,
 ) -> AvailabilityException:
-    """Block (holiday, maintenance) or open extra time, for a site or one resource. Bookings
-    already made are not touched (API_KICH_BAN.md 4.3)."""
+    """Block (holiday, maintenance) or open extra time, for a site, every resource of one type
+    at a site (D-005), or one resource. Bookings already made are not touched."""
     if (location_id is None) == (resource_id is None):
         raise ValidationFailed.one("siteId", "Give exactly one of siteId, resourceId.")
+    if resource_type_id is not None and location_id is None:
+        raise ValidationFailed.one(
+            "resourceTypeId", "Needs siteId: a type is scoped within a site."
+        )
     if end <= start:
         raise ValidationFailed.one("end", "Must be after start.")
     row = AvailabilityException.objects.create(
         tenant_id=tenant_id,
         location_id=location_id,
         resource_id=resource_id,
+        resource_type_id=resource_type_id,
         kind=kind,
         during=(start, end),
         reason_code=reason_code,
@@ -121,6 +128,7 @@ def list_exceptions_qs(
     *,
     location_id: UUID | None = None,
     resource_id: UUID | None = None,
+    resource_type_id: UUID | None = None,
     start: datetime | None = None,
     end: datetime | None = None,
 ) -> QuerySet[AvailabilityException]:
@@ -129,19 +137,31 @@ def list_exceptions_qs(
         qs = qs.filter(location_id=location_id)
     if resource_id:
         qs = qs.filter(resource_id=resource_id)
+    if resource_type_id:
+        qs = qs.filter(resource_type_id=resource_type_id)
     if start or end:
         qs = qs.filter(during__overlap=(start, end))
     return qs
 
 
 def closure_reason(
-    *, location_id: UUID, resource_ids: list[UUID], start: datetime, end: datetime
+    *,
+    location_id: UUID,
+    resource_ids: list[UUID],
+    start: datetime,
+    end: datetime,
+    resource_type_id: UUID | None = None,
 ) -> str | None:
-    """Why this stretch of time is shut by a `block` exception at the site or on one of these
-    resources: its note, else its reason code. None if nothing blocks it."""
+    """Why this stretch of time is shut by a `block` exception at the site, on the resource
+    type there, or on one of these resources: its note, else its reason code. None if nothing
+    blocks it."""
     block = (
         AvailabilityException.objects.filter(kind=ExceptionKind.BLOCK, during__overlap=(start, end))
-        .filter(Q(location_id=location_id) | Q(resource_id__in=resource_ids))
+        .filter(
+            Q(location_id=location_id, resource_type_id__isnull=True)
+            | Q(location_id=location_id, resource_type_id=resource_type_id)
+            | Q(resource_id__in=resource_ids)
+        )
         .order_by("created_at")
         .first()
     )
@@ -198,6 +218,15 @@ def _local(day: date, at: time, tz: ZoneInfo) -> datetime:
     return datetime.combine(day, at, tzinfo=tz).astimezone(UTC)
 
 
+def _covers(exception: AvailabilityException, res: ResourceRef) -> bool:
+    """A resource's own exception, a site-wide one, or one for its type at its site."""
+    if exception.resource_id is not None:
+        return exception.resource_id == res.id
+    if exception.location_id != res.location_id:
+        return False
+    return exception.resource_type_id is None or exception.resource_type_id == res.resource_type_id
+
+
 def open_intervals(
     *, resources: list[ResourceRef], timezone_name: str, start: datetime, end: datetime
 ) -> dict[UUID, list[Interval]]:
@@ -245,9 +274,7 @@ def open_intervals(
                 if rule.valid_to and day > rule.valid_to:
                     continue
                 opened.append((_local(day, rule.start_local, tz), _local(day, rule.end_local, tz)))
-        mine = [
-            e for e in exceptions if e.resource_id == res.id or e.location_id == res.location_id
-        ]
+        mine = [e for e in exceptions if _covers(e, res)]
         opened += [(e.during.lower, e.during.upper) for e in mine if e.kind == ExceptionKind.OPEN]
         blocked = [(e.during.lower, e.during.upper) for e in mine if e.kind == ExceptionKind.BLOCK]
         clipped = [(max(s, start), min(e, end)) for s, e in _merge(opened) if s < end and e > start]

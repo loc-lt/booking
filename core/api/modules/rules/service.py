@@ -13,7 +13,8 @@ is docs/examples/rule.json:
    "limit": {"type": "max_duration", "minutes": 120}, "enabled": true}
 
 scope: {} (whole tenant) | {"siteId"} | {"resourceTypeId"} | {"resourceId"}.
-consequence: deny | require_approval | require_payment. `limit` only on deny rules.
+consequence: deny | require_approval | require_payment | set_price. `limit` only on deny rules,
+`price` ({amountMinor, per: booking|hour}) only on set_price rules.
 """
 
 import re
@@ -28,7 +29,15 @@ from kernel.errors import NotFound, StaleVersion, ValidationFailed
 from kernel.uuid7 import uuid7
 from modules.events import service as events
 from modules.rules import jsonlogic
-from modules.rules.engine import CONSEQUENCES, LIMITS, MAX_RULES, Decision, Rule, evaluate_rules
+from modules.rules.engine import (
+    CONSEQUENCES,
+    LIMITS,
+    MAX_RULES,
+    PRICE_PER,
+    Decision,
+    Rule,
+    evaluate_rules,
+)
 from modules.rules.models import RuleSetVersion
 
 RULE_SET_VERSION_NONE = 0
@@ -111,6 +120,7 @@ def to_engine(raw: dict[str, Any], version: int = 1) -> Rule:
         when=raw.get("when"),
         consequence=raw["consequence"],
         limit=raw.get("limit"),
+        price=raw.get("price"),
         priority=int(raw.get("priority", 0)),
         message=raw.get("message") or raw.get("label"),
         version=version,
@@ -124,6 +134,27 @@ def decide(rules: list[Rule], context: dict[str, Any]) -> Decision:
 # ---------- publishing ----------
 
 
+def _check_price(rule: dict[str, Any], consequence: str, err: Callable[[str, str], None]) -> None:
+    """A set_price rule carries its price; no other rule may."""
+    if consequence != "set_price":
+        if "price" in rule:
+            err("price", "Only set_price rules have a price.")
+        return
+    price = rule.get("price")
+    if not isinstance(price, dict):
+        err("price", "A set_price rule needs a price: {amountMinor, per}.")
+        return
+    amount = price.get("amountMinor")
+    if not isinstance(amount, int) or isinstance(amount, bool) or amount < 0:
+        err("price.amountMinor", "Use a whole number, 0 or more.")
+    if price.get("per") not in PRICE_PER:
+        err("price.per", f"Use one of: {', '.join(PRICE_PER)}.")
+    if set(price) - {"amountMinor", "per"}:
+        err("price", "Only amountMinor and per.")
+    if "limit" in rule:
+        err("limit", "A set_price rule has no limit.")
+
+
 def _check_consequence(i: int, rule: dict[str, Any], errors: list[dict[str, str]]) -> None:
     def err(name: str, message: str) -> None:
         errors.append({"field": f"rules[{i}].{name}", "message": message})
@@ -132,6 +163,7 @@ def _check_consequence(i: int, rule: dict[str, Any], errors: list[dict[str, str]
     if consequence not in CONSEQUENCES:
         err("consequence", f"Use one of: {', '.join(CONSEQUENCES)}.")
         return
+    _check_price(rule, consequence, err)
     if "limit" not in rule:
         return
     limit = rule["limit"]

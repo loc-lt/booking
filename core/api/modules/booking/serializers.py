@@ -6,7 +6,8 @@ from rest_framework import serializers
 
 from kernel.serializers import AwareDateTimeField
 from modules.booking.models import BookingStatus
-from modules.booking.service import BookingRequest
+from modules.booking.recurrence import FREQUENCIES, MAX_INTERVAL, MAX_OCCURRENCES
+from modules.booking.service import BookingRequest, SeriesRequest
 
 
 class CreateBookingRequest(serializers.Serializer):
@@ -30,6 +31,36 @@ class PreviewBookingRequest(CreateBookingRequest):
     pass
 
 
+class RecurrenceSerializer(serializers.Serializer):
+    frequency = serializers.ChoiceField(choices=FREQUENCIES)
+    interval = serializers.IntegerField(default=1, min_value=1, max_value=MAX_INTERVAL)
+    count = serializers.IntegerField(required=False, min_value=2, max_value=MAX_OCCURRENCES)
+    until = serializers.DateField(required=False)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if "count" not in attrs and "until" not in attrs:
+            raise serializers.ValidationError({"count": "Give count or until."})
+        return attrs
+
+
+class CreateBookingSeriesRequest(CreateBookingRequest):
+    recurrence = RecurrenceSerializer()
+
+    def create(self, validated_data: dict[str, Any]) -> SeriesRequest:
+        rule = validated_data["recurrence"]
+        return SeriesRequest(
+            first=super().create(validated_data),
+            frequency=rule["frequency"],
+            interval=rule["interval"],
+            count=rule.get("count"),
+            until=rule.get("until"),
+        )
+
+
+class CheckInTokenRequest(serializers.Serializer):
+    token = serializers.CharField(max_length=2000)
+
+
 class RejectBookingRequest(serializers.Serializer):
     reason = serializers.CharField(min_length=1, max_length=1000)
 
@@ -39,6 +70,7 @@ class BookingListQuery(serializers.Serializer):
     resourceTypeId = serializers.UUIDField(required=False)
     siteId = serializers.UUIDField(required=False)
     memberId = serializers.UUIDField(required=False)
+    seriesId = serializers.UUIDField(required=False)
     status = serializers.ChoiceField(choices=BookingStatus.values, required=False)
     to = AwareDateTimeField(required=False)
 
@@ -49,6 +81,7 @@ class BookingListQuery(serializers.Serializer):
             "resource_type_id": validated_data.get("resourceTypeId"),
             "site_id": validated_data.get("siteId"),
             "member_id": validated_data.get("memberId"),
+            "series_id": validated_data.get("seriesId"),
             "status": validated_data.get("status"),
             "from": validated_data.get("from"),
             "to": validated_data.get("to"),

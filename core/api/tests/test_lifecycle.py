@@ -94,6 +94,7 @@ def test_every_documented_move_is_in_the_table():
         ("submitted", "confirm", "confirmed"),
         ("awaiting_payment", "paid", "confirmed"),
         ("pending_approval", "approve", "confirmed"),
+        ("pending_approval", "approve", "awaiting_payment"),  # confirm mode: pay after approval
         ("awaiting_payment", "payment_failed", "expired"),
         ("awaiting_payment", "expire", "expired"),
         ("pending_approval", "reject", "rejected"),

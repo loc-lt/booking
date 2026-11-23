@@ -406,7 +406,8 @@ def _free_code(tenant_id: UUID, location_id: UUID, label: str) -> str:
     return f"{base}-{n}"
 
 
-def _check_references(references: dict[str, str], values: dict[str, Any]) -> None:
+def check_references(references: dict[str, str], values: dict[str, Any]) -> None:
+    """Every reference value must be a resource of the field's target type."""
     for key, target_type_id in references.items():
         ok = Resource.objects.filter(id=values[key], resource_type_id=target_type_id).exists()
         if not ok:
@@ -432,7 +433,7 @@ def create_resource(
     schema_id, references = config.validate_values(
         resource_type_id=resource_type.id, scope="resource", values=custom_field_values
     )
-    _check_references(references, custom_field_values)
+    check_references(references, custom_field_values)
     resource = Resource.objects.create(
         tenant_id=tenant_id,
         location=location,
@@ -474,7 +475,7 @@ def update_resource(
             scope="resource",
             values=custom_field_values,
         )
-        _check_references(references, custom_field_values)
+        check_references(references, custom_field_values)
         changes["customFieldValues"] = sorted(
             k
             for k in set(resource.attributes) | set(custom_field_values)
@@ -576,13 +577,19 @@ def is_active(resource: Resource) -> bool:
     return resource.status == ResourceStatus.ACTIVE
 
 
-def exception_scope(*, site_id: UUID | None, resource_id: UUID | None) -> tuple[UUID, list[UUID]]:
+def exception_scope(
+    *, site_id: UUID | None, resource_id: UUID | None, resource_type_id: UUID | None = None
+) -> tuple[UUID, list[UUID]]:
     """(the site an availability exception applies at, the resources it covers): one resource,
-    or every resource of the site."""
+    every resource of one type at the site, or every resource of the site."""
     if resource_id:
         resource = get_resource(resource_id)
         return resource.location_id, [resource.id]
     site = get_location(site_id)
+    if resource_type_id:
+        resource_type = get_resource_type(resource_type_id)
+        covered = Resource.objects.filter(location_id=site.id, resource_type_id=resource_type.id)
+        return site.id, list(covered.values_list("id", flat=True))
     return site.id, resource_ids_at(site.id)
 
 

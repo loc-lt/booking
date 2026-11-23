@@ -76,6 +76,9 @@ class Booking(TenantModel):
     amount_minor = models.BigIntegerField(default=0)
     currency = models.CharField(max_length=3)
     price_breakdown = models.JSONField(default=dict)
+    # Bookings made from one recurring request share a series id (D-009). Each one is an
+    # ordinary booking; the id only groups them.
+    series_id = models.UUIDField(null=True, blank=True)
     rescheduled_from = models.ForeignKey(
         "self", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
     )
@@ -102,6 +105,11 @@ class Booking(TenantModel):
                 F("tenant"), F("booker_membership"), F("start_at").desc(), name="bookings_booker"
             ),
             models.Index(fields=["tenant", "location", "start_at"], name="bookings_location_time"),
+            models.Index(
+                fields=["tenant", "series_id", "start_at"],
+                condition=Q(series_id__isnull=False),
+                name="bookings_series",
+            ),
             models.Index(
                 fields=["tenant", "status", "start_at"],
                 condition=Q(status__in=OPEN_STATUSES),

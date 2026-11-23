@@ -19,6 +19,8 @@ api_v1 = [
     path("", include("modules.availability.urls")),
     path("", include("modules.booking.urls")),
     path("", include("modules.payments.urls")),
+    path("", include("modules.credits.urls")),
+    path("", include("modules.notifications.urls")),
     path("", include("modules.rules.urls")),
     path("", include("modules.events.urls")),
 ]

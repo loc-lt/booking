@@ -86,6 +86,7 @@ class ExceptionListView(TenantAPIView):
         exceptions = service.list_exceptions_qs(
             location_id=uuid_param(request.query_params, "siteId"),
             resource_id=uuid_param(request.query_params, "resourceId"),
+            resource_type_id=uuid_param(request.query_params, "resourceTypeId"),
             start=datetime_param(request.query_params, "from"),
             end=datetime_param(request.query_params, "to"),
         )
@@ -97,6 +98,7 @@ class ExceptionListView(TenantAPIView):
             access=request.access,
             site_id=data.get("siteId"),
             resource_id=data.get("resourceId"),
+            resource_type_id=data.get("resourceTypeId"),
             kind=data["kind"],
             start=data["start"],
             end=data["end"],

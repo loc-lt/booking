@@ -22,11 +22,17 @@ from modules.users.serializers import (
     MemberListQuery,
     SetPermissionsRequest,
     SetRolesRequest,
+    UpdateMeRequest,
 )
 
 
 class MeView(TenantAPIView):
     def get(self, request: Request) -> Response:
+        return Response(me_json(request.access))
+
+    def patch(self, request: Request) -> Response:
+        data = parse_input(UpdateMeRequest, request.data)
+        service.set_own_phone(access=request.access, phone=data["phone"])
         return Response(me_json(request.access))
 
 
