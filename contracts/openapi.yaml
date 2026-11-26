@@ -3279,7 +3279,6 @@ components:
           format: date-time
           nullable: true
           description: When an unpaid hold runs out. Null when nothing is held (free, paid with credits, mode `complete`, or a `confirm` booking still waiting for approval).
-          nullable: true
 
     Payment:
       type: object
