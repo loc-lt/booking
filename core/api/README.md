@@ -16,7 +16,7 @@ From the repository root, with Docker Desktop running, Python 3.10+ and
 
 ```bash
 python scripts/dev.py up        # 1. postgres :55433, migrate, API :8000, worker; creates core/api/.env on first run
-python scripts/dev.py seed      # 2. demo tenant: 2 sites, 3 resource types, 7 resources, rules, 5 people + one password
+python scripts/dev.py seed      # 2. tenants demo and demo-b, 8 people, e-mails demo-<who>@demo.test, password Demo@2026!
 python scripts/dev.py docs      # 3. http://localhost:8000/api/docs: sign in, pick the tenant, try every endpoint
 ```
 
