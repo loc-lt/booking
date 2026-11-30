@@ -38,6 +38,13 @@ class Booking(TenantModel):
     """A request for one resource over [start_at, end_at). The double-booking guard is on
     booking_allocations, not here."""
 
+    form_version = models.ForeignKey(
+        "config.BookingFormVersion",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
     public_code = models.TextField()
     location = models.ForeignKey("resources.Location", on_delete=models.PROTECT, related_name="+")
     resource = models.ForeignKey("resources.Resource", on_delete=models.PROTECT, related_name="+")
@@ -73,6 +80,7 @@ class Booking(TenantModel):
         related_name="+",
     )
     attributes = models.JSONField(default=dict)
+    extras = models.JSONField(default=list)
     amount_minor = models.BigIntegerField(default=0)
     currency = models.CharField(max_length=3)
     price_breakdown = models.JSONField(default=dict)

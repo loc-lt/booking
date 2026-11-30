@@ -24,6 +24,12 @@ export interface FieldValidation {
   maxSizeBytes?: number;
   /** For file/multi_file fields, e.g. ["application/pdf", "image/png"]. Empty or absent means any type. */
   allowedMimeTypes?: string[];
+  /**
+   * Required for multi_reference fields. Allowed resource types, fixed when the field is saved. Values are unique resource IDs (up to 100); minItems and maxItems can further constrain selection. Required fields need at least one resource.
+   * @minItems 1
+   * @maxItems 100
+   */
+  targetResourceTypeIds?: Uuid[];
   /** Required for reference fields: the resource type a reference value must belong to (e.g. a meeting room's "primary table" field, scoped to the "table" resource type).
    */
   targetResourceTypeId?: Uuid;

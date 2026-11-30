@@ -48,7 +48,10 @@ export const getListSitesQueryKey = (params?: ListSitesParams) => {
 
 export const getListSitesQueryOptions = <
   TData = Awaited<ReturnType<typeof listSites>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ValidationFailedResponse,
 >(
   params?: ListSitesParams,
   options?: {
@@ -77,7 +80,10 @@ export const getListSitesQueryOptions = <
 export type ListSitesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listSites>>
 >;
-export type ListSitesQueryError = UnauthenticatedResponse | ForbiddenResponse;
+export type ListSitesQueryError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary List sites
@@ -85,7 +91,10 @@ export type ListSitesQueryError = UnauthenticatedResponse | ForbiddenResponse;
 
 export function useListSites<
   TData = Awaited<ReturnType<typeof listSites>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ValidationFailedResponse,
 >(
   params?: ListSitesParams,
   options?: {
@@ -214,7 +223,11 @@ export const getGetSiteQueryKey = (siteId?: string) => {
 
 export const getGetSiteQueryOptions = <
   TData = Awaited<ReturnType<typeof getSite>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
 >(
   siteId: string,
   options?: {
@@ -245,7 +258,8 @@ export type GetSiteQueryResult = NonNullable<
 export type GetSiteQueryError =
   | UnauthenticatedResponse
   | ForbiddenResponse
-  | NotFoundResponse;
+  | NotFoundResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary Get a site
@@ -253,7 +267,11 @@ export type GetSiteQueryError =
 
 export function useGetSite<
   TData = Awaited<ReturnType<typeof getSite>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
 >(
   siteId: string,
   options?: {
@@ -383,7 +401,11 @@ export const getGetSiteHoursQueryKey = (siteId?: string) => {
 
 export const getGetSiteHoursQueryOptions = <
   TData = Awaited<ReturnType<typeof getSiteHours>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
 >(
   siteId: string,
   options?: {
@@ -420,7 +442,8 @@ export type GetSiteHoursQueryResult = NonNullable<
 export type GetSiteHoursQueryError =
   | UnauthenticatedResponse
   | ForbiddenResponse
-  | NotFoundResponse;
+  | NotFoundResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary Get a site's weekly opening hours
@@ -428,7 +451,11 @@ export type GetSiteHoursQueryError =
 
 export function useGetSiteHours<
   TData = Awaited<ReturnType<typeof getSiteHours>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
 >(
   siteId: string,
   options?: {

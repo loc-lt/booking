@@ -8,6 +8,7 @@
  */
 import type { Uuid } from "./uuid";
 import type { RefundStatus } from "./refundStatus";
+import type { RefundAppliedRule } from "./refundAppliedRule";
 
 export interface Refund {
   id: Uuid;
@@ -15,5 +16,10 @@ export interface Refund {
   status: RefundStatus;
   amountMinor: number;
   reasonCode?: string;
+  /** When the refund was requested. */
   createdAt: string;
+  /** @nullable */
+  appliedRule?: RefundAppliedRule;
+  /** @nullable */
+  completedAt?: string | null;
 }

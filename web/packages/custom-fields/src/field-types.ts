@@ -20,6 +20,7 @@ export const FIELD_TYPE_OPTIONS: FieldTypeOption[] = [
 	{ value: 'url', label: 'URL' },
 	{ value: 'phone', label: 'Phone' },
 	{ value: 'reference', label: 'Reference' },
+	{ value: 'multi_reference', label: 'Multiple resource references' },
 	{ value: 'file', label: 'File' },
 	{ value: 'multi_file', label: 'Multiple files' },
 ];
@@ -33,7 +34,14 @@ export function fieldTypeNeedsOptions(type: FieldType): boolean {
 	return type === 'select' || type === 'multi_select';
 }
 
-export type FieldValidationKind = 'text' | 'numeric' | 'array' | 'reference' | 'file' | 'none';
+export type FieldValidationKind =
+	| 'text'
+	| 'numeric'
+	| 'array'
+	| 'reference'
+	| 'multi_reference'
+	| 'file'
+	| 'none';
 
 const TEXT_TYPES: FieldType[] = ['text', 'long_text', 'email', 'url', 'phone'];
 const NUMERIC_TYPES: FieldType[] = ['integer', 'number'];
@@ -45,6 +53,7 @@ export function fieldTypeValidationKind(type: FieldType): FieldValidationKind {
 	if (NUMERIC_TYPES.includes(type)) return 'numeric';
 	if (type === 'multi_select') return 'array';
 	if (type === 'reference') return 'reference';
+	if (type === 'multi_reference') return 'multi_reference';
 	if (FILE_TYPES.includes(type)) return 'file';
 	return 'none';
 }

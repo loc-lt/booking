@@ -92,3 +92,28 @@ A new payment timing is a new `mode` option, never a change to the pipeline or t
 `upfront` enters `awaiting_payment` at submission, then moves to `pending_approval` if review is required or `confirmed` otherwise. `confirm` enters `pending_approval` first when review is required; approval starts the unpaid hold and moves it to `awaiting_payment`. Without review, `confirm` enters `awaiting_payment` immediately. `complete` does not block confirmation or check-in on payment or start an unpaid slot-hold timer at submission. It leaves the booking `checked_in` until the linked payment is `paid`; payment success does not automatically complete the booking. Completion never marks a payment paid, and attempts while unpaid return `409 INVALID_TRANSITION` without changing the booking or payment. Payment timing and price are saved in the booking's `appliedConfig.payment`, so later policy changes cannot change its payment flow.
 
 A `require_payment` rule ([rules.md](rules.md)) sits alongside the policy, not instead of it: it can push a booking that the policy wouldn't otherwise gate into `awaiting_payment`, the same way a `require_approval` rule can add approval on top of a policy that doesn't ask for it. It never skips a payment the policy already takes earlier (e.g. `upfront`'s hold at submit).
+
+## Optional extras (D-014)
+
+Creation and preview accept `extras: [{extraId, quantity}]`. The server verifies each extra
+is active, offered by the primary resource, at the same site, and within its quantity limit.
+Offerings combine type defaults at that site with resource additions, minus exclusions (D-015).
+It adds fixed unit prices to the primary booking's quote. Preview returns the selected extras
+and total without reserving anything. A caller can submit `expectedTotalMinor`; a changed
+quote returns `VALIDATION_FAILED` so the caller reviews the new total before confirming.
+
+The booking snapshots extra names, kinds, resource IDs, quantities, unit prices, totals,
+and currency. Catalog changes never rewrite that snapshot. Equipment extras create additional
+`booking_allocations` in the booking transaction, in stable resource-ID order. All allocations
+succeed together or roll back together; the exclusion constraint prevents equipment from
+being booked directly and as an extra at the same time. The equipment's own buffers apply.
+Cancellation, rejection, expiry, completion, and no-show release all the booking's allocations
+through the existing lifecycle. Approval and payment apply to the combined booking.
+
+Extras use the parent's payment policy, including `none` for payment handled outside the
+booking flow. There is no independent payment, cancellation, or fulfillment lifecycle per
+extra in this version.
+
+Filtering bookings by `resourceId` includes bookings that reserve that resource as equipment,
+so its calendar reflects the allocation. Maintenance and blackout impact lists include these
+bookings too; neither operation silently cancels them.

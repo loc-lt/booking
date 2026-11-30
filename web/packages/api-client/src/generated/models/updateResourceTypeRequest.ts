@@ -6,12 +6,24 @@
 
  * OpenAPI spec version: 1
  */
+import type { FieldDefinition } from "./fieldDefinition";
 import type { FlowConfig } from "./flowConfig";
 import type { AvailabilityConfig } from "./availabilityConfig";
 
 export interface UpdateResourceTypeRequest {
+  /**
+   * Default published booking form; null means no managed default.
+   * @nullable
+   */
+  bookingFormId?: string | null;
+  /** Original updatedAt. Required when editing field definitions; stale edits are rejected. */
+  baseUpdatedAt?: string;
+  /** Complete active field definitions. Omitted existing fields are archived. Saved keys, types, scopes and reference targets are immutable. */
+  fields?: FieldDefinition[];
   /** The resource type's `version` this edit was based on. Stale → `STALE_VERSION`. */
   baseVersion: number;
-  flowConfig: FlowConfig;
-  availabilityConfig: AvailabilityConfig;
+  flowConfig?: FlowConfig;
+  availabilityConfig?: AvailabilityConfig;
+  label?: string;
+  slotMinutes?: number;
 }

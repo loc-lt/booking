@@ -6,6 +6,9 @@ type BadgeVariant = NonNullable<Parameters<typeof badgeVariants>[0]>['variant'];
 
 const STATUS_VARIANTS: Record<PaymentStatus, BadgeVariant> = {
 	pending: 'secondary',
+	expired: 'outline',
+	partially_refunded: 'secondary',
+	waived: 'outline',
 	paid: 'default',
 	failed: 'destructive',
 	refund_pending: 'secondary',

@@ -19,7 +19,9 @@ import type {
 
 import type {
   Booking,
+  BookingConflictResponse,
   BookingList,
+  BookingPreview,
   BookingRequestFailedResponse,
   CreateBookingRequest,
   ForbiddenResponse,
@@ -27,13 +29,205 @@ import type {
   ListBookingsParams,
   NotFoundResponse,
   RejectBookingRequest,
-  SlotTakenResponse,
+  StaleVersionResponse,
   UnauthenticatedResponse,
   ValidationFailedResponse,
 } from "../../models";
 
 import { apiFetch } from "../../../client";
 
+/**
+ * Runs pipeline steps 1-6 (validation, availability, eligibility, limits, approval, price) and looks at the slot, without saving anything: "would this booking be allowed, and what would happen?". Bad input still fails with VALIDATION_FAILED; a rule saying no is returned as `allowed: false` with `reasons`.
+
+ * @summary Dry run of the booking pipeline
+ */
+export const previewBooking = (
+  createBookingRequest: CreateBookingRequest,
+  signal?: AbortSignal,
+) => {
+  return apiFetch<BookingPreview>({
+    url: `/bookings/preview`,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    data: createBookingRequest,
+    signal,
+  });
+};
+
+export const getPreviewBookingMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | StaleVersionResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewBooking>>,
+    TError,
+    { data: CreateBookingRequest },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof previewBooking>>,
+  TError,
+  { data: CreateBookingRequest },
+  TContext
+> => {
+  const mutationKey = ["previewBooking"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof previewBooking>>,
+    { data: CreateBookingRequest }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return previewBooking(data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PreviewBookingMutationResult = NonNullable<
+  Awaited<ReturnType<typeof previewBooking>>
+>;
+export type PreviewBookingMutationBody = CreateBookingRequest;
+export type PreviewBookingMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | StaleVersionResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary Dry run of the booking pipeline
+ */
+export const usePreviewBooking = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | StaleVersionResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewBooking>>,
+    TError,
+    { data: CreateBookingRequest },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof previewBooking>>,
+  TError,
+  { data: CreateBookingRequest },
+  TContext
+> => {
+  const mutationOptions = getPreviewBookingMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * Moves a checked_in booking to completed now; the rest of the slot is freed.
+ * @summary Check out
+ */
+export const checkOutBooking = (bookingId: string, signal?: AbortSignal) => {
+  return apiFetch<Booking>({
+    url: `/bookings/${bookingId}/check-out`,
+    method: "POST",
+    signal,
+  });
+};
+
+export const getCheckOutBookingMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof checkOutBooking>>,
+    TError,
+    { bookingId: string },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof checkOutBooking>>,
+  TError,
+  { bookingId: string },
+  TContext
+> => {
+  const mutationKey = ["checkOutBooking"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof checkOutBooking>>,
+    { bookingId: string }
+  > = (props) => {
+    const { bookingId } = props ?? {};
+
+    return checkOutBooking(bookingId);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CheckOutBookingMutationResult = NonNullable<
+  Awaited<ReturnType<typeof checkOutBooking>>
+>;
+
+export type CheckOutBookingMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | InvalidTransitionResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary Check out
+ */
+export const useCheckOutBooking = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof checkOutBooking>>,
+    TError,
+    { bookingId: string },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof checkOutBooking>>,
+  TError,
+  { bookingId: string },
+  TContext
+> => {
+  const mutationOptions = getCheckOutBookingMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
 /**
  * Lists the tenant's bookings, newest first, optionally filtered.
  * @summary List bookings
@@ -56,7 +250,10 @@ export const getListBookingsQueryKey = (params?: ListBookingsParams) => {
 
 export const getListBookingsQueryOptions = <
   TData = Awaited<ReturnType<typeof listBookings>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ValidationFailedResponse,
 >(
   params?: ListBookingsParams,
   options?: {
@@ -87,7 +284,8 @@ export type ListBookingsQueryResult = NonNullable<
 >;
 export type ListBookingsQueryError =
   | UnauthenticatedResponse
-  | ForbiddenResponse;
+  | ForbiddenResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary List bookings
@@ -95,7 +293,10 @@ export type ListBookingsQueryError =
 
 export function useListBookings<
   TData = Awaited<ReturnType<typeof listBookings>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ValidationFailedResponse,
 >(
   params?: ListBookingsParams,
   options?: {
@@ -140,7 +341,7 @@ export const getCreateBookingMutationOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | SlotTakenResponse
+    | BookingConflictResponse
     | BookingRequestFailedResponse,
   TContext = unknown,
 >(options?: {
@@ -185,7 +386,7 @@ export type CreateBookingMutationError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | NotFoundResponse
-  | SlotTakenResponse
+  | BookingConflictResponse
   | BookingRequestFailedResponse;
 
 /**
@@ -196,7 +397,7 @@ export const useCreateBooking = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | SlotTakenResponse
+    | BookingConflictResponse
     | BookingRequestFailedResponse,
   TContext = unknown,
 >(options?: {
@@ -234,7 +435,11 @@ export const getGetBookingQueryKey = (bookingId?: string) => {
 
 export const getGetBookingQueryOptions = <
   TData = Awaited<ReturnType<typeof getBooking>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
 >(
   bookingId: string,
   options?: {
@@ -271,7 +476,8 @@ export type GetBookingQueryResult = NonNullable<
 export type GetBookingQueryError =
   | UnauthenticatedResponse
   | ForbiddenResponse
-  | NotFoundResponse;
+  | NotFoundResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary Get a booking
@@ -279,7 +485,11 @@ export type GetBookingQueryError =
 
 export function useGetBooking<
   TData = Awaited<ReturnType<typeof getBooking>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
 >(
   bookingId: string,
   options?: {
@@ -318,7 +528,8 @@ export const getCheckInBookingMutationOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | InvalidTransitionResponse,
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -362,7 +573,8 @@ export type CheckInBookingMutationError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | NotFoundResponse
-  | InvalidTransitionResponse;
+  | InvalidTransitionResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary Check in
@@ -372,7 +584,8 @@ export const useCheckInBooking = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | InvalidTransitionResponse,
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -588,7 +801,8 @@ export const getCancelBookingMutationOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | InvalidTransitionResponse,
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -632,7 +846,8 @@ export type CancelBookingMutationError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | NotFoundResponse
-  | InvalidTransitionResponse;
+  | InvalidTransitionResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary Cancel
@@ -642,7 +857,8 @@ export const useCancelBooking = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | InvalidTransitionResponse,
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -678,7 +894,8 @@ export const getApproveBookingMutationOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | InvalidTransitionResponse,
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -722,7 +939,8 @@ export type ApproveBookingMutationError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | NotFoundResponse
-  | InvalidTransitionResponse;
+  | InvalidTransitionResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary Approve
@@ -732,7 +950,8 @@ export const useApproveBooking = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | InvalidTransitionResponse,
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<

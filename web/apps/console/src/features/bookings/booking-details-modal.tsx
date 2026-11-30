@@ -56,7 +56,9 @@ export function BookingDetailsModal({
 		(resource) => resource.id === booking?.resourceId,
 	)?.label;
 	const fields =
-		resourceTypesQuery.data?.data.find((type) => type.id === booking?.resourceTypeId)?.fields ?? [];
+		booking?.formSnapshot?.fields ??
+		resourceTypesQuery.data?.data.find((type) => type.id === booking?.resourceTypeId)?.fields ??
+		[];
 
 	const mutationError =
 		approveBooking.error ?? rejectBooking.error ?? checkInBooking.error ?? cancelBooking.error;

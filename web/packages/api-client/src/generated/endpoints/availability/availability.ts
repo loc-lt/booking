@@ -57,7 +57,11 @@ export const getSearchAvailabilityQueryKey = (
 
 export const getSearchAvailabilityQueryOptions = <
   TData = Awaited<ReturnType<typeof searchAvailability>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
 >(
   params: SearchAvailabilityParams,
   options?: {
@@ -90,7 +94,8 @@ export type SearchAvailabilityQueryResult = NonNullable<
 export type SearchAvailabilityQueryError =
   | UnauthenticatedResponse
   | ForbiddenResponse
-  | NotFoundResponse;
+  | NotFoundResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary Search free slots
@@ -98,7 +103,11 @@ export type SearchAvailabilityQueryError =
 
 export function useSearchAvailability<
   TData = Awaited<ReturnType<typeof searchAvailability>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
 >(
   params: SearchAvailabilityParams,
   options?: {
@@ -144,7 +153,10 @@ export const getListAvailabilityExceptionsQueryKey = (
 
 export const getListAvailabilityExceptionsQueryOptions = <
   TData = Awaited<ReturnType<typeof listAvailabilityExceptions>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ValidationFailedResponse,
 >(
   params?: ListAvailabilityExceptionsParams,
   options?: {
@@ -176,7 +188,8 @@ export type ListAvailabilityExceptionsQueryResult = NonNullable<
 >;
 export type ListAvailabilityExceptionsQueryError =
   | UnauthenticatedResponse
-  | ForbiddenResponse;
+  | ForbiddenResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary List blocks and extra openings
@@ -184,7 +197,10 @@ export type ListAvailabilityExceptionsQueryError =
 
 export function useListAvailabilityExceptions<
   TData = Awaited<ReturnType<typeof listAvailabilityExceptions>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ValidationFailedResponse,
 >(
   params?: ListAvailabilityExceptionsParams,
   options?: {
@@ -319,7 +335,11 @@ export const deleteAvailabilityException = (exceptionId: string) => {
 };
 
 export const getDeleteAvailabilityExceptionMutationOptions = <
-  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -362,13 +382,18 @@ export type DeleteAvailabilityExceptionMutationResult = NonNullable<
 export type DeleteAvailabilityExceptionMutationError =
   | UnauthenticatedResponse
   | ForbiddenResponse
-  | NotFoundResponse;
+  | NotFoundResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary Remove one
  */
 export const useDeleteAvailabilityException = <
-  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<

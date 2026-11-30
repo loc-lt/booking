@@ -11,6 +11,36 @@ from django.utils import timezone
 from kernel.errors import NotFound, ValidationFailed
 from modules.config import fields as field_engine
 from modules.config import policy
+from modules.config.booking_forms import (
+    archive_booking_form as archive_booking_form,
+)
+from modules.config.booking_forms import (
+    booking_form_json as booking_form_json,
+)
+from modules.config.booking_forms import (
+    booking_form_snapshot as booking_form_snapshot,
+)
+from modules.config.booking_forms import (
+    booking_forms_qs as booking_forms_qs,
+)
+from modules.config.booking_forms import (
+    get_booking_form as get_booking_form,
+)
+from modules.config.booking_forms import (
+    publish_booking_form as publish_booking_form,
+)
+from modules.config.booking_forms import (
+    published_booking_form as published_booking_form,
+)
+from modules.config.booking_forms import (
+    resolve_booking_questions as resolve_booking_questions,
+)
+from modules.config.booking_forms import (
+    save_booking_form as save_booking_form,
+)
+from modules.config.booking_forms import (
+    validate_booking_questions as validate_booking_questions,
+)
 from modules.config.models import (
     CustomObject,
     FieldDefinition,
@@ -162,11 +192,30 @@ def publish_fields(
 
 def _check_targets(fields: list[dict[str, Any]], target_type_exists: Any) -> None:
     for i, field in enumerate(fields):
-        target = (field.get("validation") or {}).get("targetResourceTypeId")
-        if target and not target_type_exists(UUID(str(target))):
-            raise ValidationFailed.one(
-                f"fields[{i}].validation.targetResourceTypeId", "No resource type with this id."
-            )
+        validation = field.get("validation") or {}
+        target = validation.get("targetResourceTypeId")
+        targets = validation.get("targetResourceTypeIds", [])
+        for value in ([target] if target else []) + list(targets):
+            if not target_type_exists(UUID(str(value))):
+                name = (
+                    "targetResourceTypeIds"
+                    if field["type"] == "multi_reference"
+                    else "targetResourceTypeId"
+                )
+                raise ValidationFailed.one(
+                    f"fields[{i}].validation.{name}", "No resource type with this id."
+                )
+
+
+def _normalized_validation(validation: dict[str, Any]) -> dict[str, Any]:
+    return {
+        key: str(value)
+        if key == "targetResourceTypeId"
+        else list(map(str, value))
+        if key == "targetResourceTypeIds"
+        else value
+        for key, value in validation.items()
+    }
 
 
 def _insert_fields(
@@ -182,10 +231,7 @@ def _insert_fields(
         if field.get("options"):
             config["options"] = field["options"]
         if field.get("validation"):
-            config["validation"] = {
-                k: (str(v) if k == "targetResourceTypeId" else v)
-                for k, v in field["validation"].items()
-            }
+            config["validation"] = _normalized_validation(field["validation"])
         FieldDefinition.objects.create(
             tenant_id=tenant_id,
             object_code=_scope_to_object(field.get("scope", "resource")),
@@ -350,7 +396,7 @@ def validate_values(
     scope: str,
     values: dict[str, Any],
     prefix: str = "customFieldValues",
-) -> tuple[UUID | None, dict[str, str]]:
+) -> tuple[UUID | None, dict[str, str | list[str]]]:
     """Check values against the current form of the scope. Raises ValidationFailed with
     per-field errors. Returns (schema_id to store, {reference key: target type id})."""
     form = _current_form(resource_type_id, _scope_to_object(scope))
@@ -363,3 +409,72 @@ def validate_values(
         return None, {}
     references = field_engine.reference_fields(form.json_schema, form.ui_schema)
     return form.id, {k: v for k, v in references.items() if k in values}
+
+
+@transaction.atomic
+def replace_fields(
+    *,
+    tenant_id: UUID,
+    resource_type_id: UUID,
+    fields: list[dict[str, Any]],
+    membership_id: UUID | None,
+    target_type_exists: Any,
+) -> dict[str, int]:
+    """Edit definitions and publish fresh schemas; stored values/snapshots are untouched."""
+    field_engine.check_definitions(fields)
+    _check_targets(fields, target_type_exists)
+    rows = {
+        row.key: row for row in FieldDefinition.objects.filter(resource_type_id=resource_type_id)
+    }
+    scopes = set()
+    keys = {field["key"] for field in fields}
+    for index, field in enumerate(fields):
+        old = rows.get(field["key"])
+        if old is None:
+            _insert_fields(tenant_id, resource_type_id, [field], membership_id, index)
+            scopes.add(_scope_to_object(field.get("scope", "resource")))
+            continue
+        if old.status != FieldStatus.PUBLISHED:
+            raise ValidationFailed.one(
+                f"fields[{index}].key", "An archived field key cannot be reused."
+            )
+        prior = _to_contract(old)
+        if (
+            old.data_type != field["type"]
+            or old.object_code != _scope_to_object(field.get("scope", "resource"))
+            or str((prior.get("validation") or {}).get("targetResourceTypeId", ""))
+            != str((field.get("validation") or {}).get("targetResourceTypeId", ""))
+            or set(map(str, (prior.get("validation") or {}).get("targetResourceTypeIds", [])))
+            != set(map(str, (field.get("validation") or {}).get("targetResourceTypeIds", [])))
+        ):
+            raise ValidationFailed.one(
+                f"fields[{index}].type",
+                "Saved field type, scope and reference target cannot change. "
+                "Archive it and add a new field.",
+            )
+        old.label = field["label"]
+        old.help_text = field.get("help") or None
+        old.required = field.get("required", False)
+        old.position = index
+        old.config = {
+            key: value for key, value in field.items() if key in ("options", "validation")
+        }
+        if "validation" in old.config:
+            old.config["validation"] = _normalized_validation(old.config["validation"])
+        old.save()
+        scopes.add(old.object_code)
+    for key, old in rows.items():
+        if key not in keys and old.status == FieldStatus.PUBLISHED:
+            old.status = FieldStatus.ARCHIVED
+            old.archived_at = timezone.now()
+            old.save(update_fields=["status", "archived_at", "updated_at"])
+            scopes.add(old.object_code)
+    return {
+        scope: _publish_form(
+            tenant_id=tenant_id,
+            resource_type_id=resource_type_id,
+            object_code=scope,
+            membership_id=membership_id,
+        ).version
+        for scope in sorted(scopes)
+    }

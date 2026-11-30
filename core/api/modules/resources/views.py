@@ -12,6 +12,8 @@ from modules.booking import service as booking
 from modules.config import service as config
 from modules.resources import service
 from modules.resources.presenters import (
+    extra_json,
+    extras_json,
     policy_version_json,
     present_resource_type,
     present_resource_types,
@@ -22,12 +24,15 @@ from modules.resources.presenters import (
 )
 from modules.resources.serializers import (
     AddFieldsRequest,
+    BulkResourceActionRequest,
     CreateResourceRequest,
     CreateResourceTypeRequest,
     CreateSiteRequest,
+    ExtraInput,
     ResourceListQuery,
     ResourceMoveRequest,
     RestoreVersionRequest,
+    SetResourceTypeServicesRequest,
     UpdateResourceRequest,
     UpdateResourceTypeRequest,
     UpdateSiteRequest,
@@ -102,11 +107,19 @@ class ResourceTypeListView(TenantAPIView):
             flow_config=data["flowConfig"],
             membership_id=request.access.membership_id,
             slot_minutes=data["slotMinutes"],
+            booking_form_id=data.get("bookingFormId"),
         )
         return Response(present_resource_type(row), status=status.HTTP_201_CREATED)
 
 
 class ResourceTypeDetailView(TenantAPIView):
+    def delete(self, request: Request, resource_type_id: UUID) -> Response:
+        require_perm(request.access, perms.RESOURCE_TYPE_MANAGE)
+        service.delete_resource_type(
+            resource_type_id=resource_type_id, membership_id=request.access.membership_id
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
     def get(self, request: Request, resource_type_id: UUID) -> Response:
         require_perm(request.access, perms.RESOURCE_TYPE_READ)
         return Response(present_resource_type(service.get_resource_type(resource_type_id)))
@@ -117,7 +130,10 @@ class ResourceTypeDetailView(TenantAPIView):
         row = service.update_flow_config(
             resource_type_id=resource_type_id,
             base_version=data["baseVersion"],
-            flow_config=data["flowConfig"],
+            flow_config=data.get("flowConfig"),
+            field_definitions=data.get("fields"),
+            booking_form_data={key: data[key] for key in ("bookingFormId",) if key in data},
+            base_updated_at=data.get("baseUpdatedAt"),
             membership_id=request.access.membership_id,
             label=data.get("label"),
             slot_minutes=data.get("slotMinutes"),
@@ -189,13 +205,38 @@ class ResourceListView(TenantAPIView):
             location_id=data["siteId"],
             label=data["label"],
             custom_field_values=data["customFieldValues"],
+            booking_form_data={
+                key: data[key] for key in ("bookingFormId", "bookingFormMode") if key in data
+            },
             membership_id=request.access.membership_id,
             capacity=data["capacity"],
+            extra_ids=data["extraIds"],
+            excluded_extra_ids=data["excludedExtraIds"],
         )
         return Response(resource_json(row), status=status.HTTP_201_CREATED)
 
 
+class BulkResourceActionView(TenantAPIView):
+    def post(self, request: Request) -> Response:
+        require_somewhere(request.access, perms.RESOURCE_MANAGE)
+        data = parse_input(BulkResourceActionRequest, request.data)
+        return Response(
+            service.bulk_resource_action(
+                access=request.access,
+                action=data["action"],
+                resource_ids=data["resourceIds"],
+                booking_form_data={
+                    key: data[key] for key in ("bookingFormId", "bookingFormMode") if key in data
+                },
+            )
+        )
+
+
 class ResourceDetailView(TenantAPIView):
+    def delete(self, request: Request, resource_id: UUID) -> Response:
+        service.delete_resource(resource_id=resource_id, access=request.access)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
     def get(self, request: Request, resource_id: UUID) -> Response:
         require_perm(request.access, perms.RESOURCE_READ)
         return Response(resource_json(service.get_resource(resource_id)))
@@ -206,8 +247,17 @@ class ResourceDetailView(TenantAPIView):
         data = parse_input(UpdateResourceRequest, request.data)
         row = service.update_resource(
             resource_id=resource_id,
+            location_id=data.get("siteId"),
+            capacity=data.get("capacity"),
+            base_updated_at=data.get("baseUpdatedAt"),
+            access=request.access,
             label=data.get("label"),
             custom_field_values=data.get("customFieldValues"),
+            booking_form_data={
+                key: data[key] for key in ("bookingFormId", "bookingFormMode") if key in data
+            },
+            extra_ids=data.get("extraIds"),
+            excluded_extra_ids=data.get("excludedExtraIds"),
             membership_id=request.access.membership_id,
         )
         return Response(resource_json(row))
@@ -240,3 +290,52 @@ class ResourceActivateView(ResourceMoveView):
 
 class ResourceDeactivateView(ResourceMoveView):
     move = "deactivate"
+
+
+class ExtraListView(TenantAPIView):
+    def get(self, request: Request) -> Response:
+        require_perm(request.access, perms.RESOURCE_READ)
+        return Response(paginate(service.list_extras_qs(), request.query_params, extras_json))
+
+    def post(self, request: Request) -> Response:
+        data = parse_input(ExtraInput, request.data)
+        require_perm(request.access, perms.RESOURCE_MANAGE, data["siteId"])
+        row = service.save_extra(
+            tenant_id=request.access.tenant_id,
+            data=data,
+            membership_id=request.access.membership_id,
+        )
+        return Response(extra_json(row), status=status.HTTP_201_CREATED)
+
+
+class ExtraDetailView(TenantAPIView):
+    def patch(self, request: Request, extra_id: UUID) -> Response:
+        row = service.get_extra(extra_id)
+        require_perm(request.access, perms.RESOURCE_MANAGE, row.location_id)
+        data = parse_input(ExtraInput, request.data)
+        row = service.save_extra(
+            tenant_id=request.access.tenant_id,
+            data=data,
+            membership_id=request.access.membership_id,
+            extra_id=extra_id,
+        )
+        return Response(extra_json(row))
+
+
+class ResourceTypeServicesView(TenantAPIView):
+    def get(self, request: Request, resource_type_id: UUID, site_id: UUID) -> Response:
+        require_perm(request.access, perms.RESOURCE_READ, site_id)
+        return Response(service.get_type_services(resource_type_id, site_id))
+
+    def put(self, request: Request, resource_type_id: UUID, site_id: UUID) -> Response:
+        require_perm(request.access, perms.RESOURCE_MANAGE, site_id)
+        data = parse_input(SetResourceTypeServicesRequest, request.data)
+        return Response(
+            service.set_type_services(
+                resource_type_id=resource_type_id,
+                location_id=site_id,
+                extra_ids=data["extraIds"],
+                base_version=data["baseVersion"],
+                membership_id=request.access.membership_id,
+            )
+        )

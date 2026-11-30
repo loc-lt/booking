@@ -2,6 +2,9 @@ import type { Payment, PaymentStatus } from '@booking-core/api-client';
 
 export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
 	pending: 'Pending',
+	expired: 'Expired',
+	partially_refunded: 'Partially refunded',
+	waived: 'Waived',
 	paid: 'Paid',
 	failed: 'Failed',
 	refund_pending: 'Refund pending',

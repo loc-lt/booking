@@ -9,6 +9,7 @@ import {
 	canCheckInBooking,
 	canRejectBooking,
 } from './booking-actions-available';
+import { BookingExtrasSummary, formatBookingMoney } from './booking-extras';
 import { BookingStatusBadge } from './booking-status-badge';
 import { formatTimeRange } from './format-date-time';
 
@@ -75,6 +76,7 @@ export function BookingDetailsPanel({
 	approveConfirmDescription = 'The member will be notified that their booking is confirmed.',
 	cancelConfirmDescription = 'The member will need to book again if they still need the resource.',
 }: BookingDetailsPanelProps) {
+	fields = booking.formSnapshot?.fields ?? fields;
 	const [isApproveOpen, setIsApproveOpen] = useState(false);
 	const [isRejectOpen, setIsRejectOpen] = useState(false);
 	const [isCancelOpen, setIsCancelOpen] = useState(false);
@@ -139,6 +141,12 @@ export function BookingDetailsPanel({
 				</div>
 			) : null}
 
+			<BookingExtrasSummary extras={booking.extras ?? []} />
+			{booking.totalAmountMinor !== undefined && booking.currency && (
+				<p className='font-medium'>
+					Total: {formatBookingMoney(booking.totalAmountMinor, booking.currency)}
+				</p>
+			)}
 			{error}
 
 			<div className='flex flex-col gap-2'>

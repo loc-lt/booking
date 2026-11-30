@@ -533,6 +533,14 @@ three sign-in tables. Measured reads and writes per endpoint: [api-table-map.md]
 | kernel | `transition_log` | One row per status move of any object: object code, record, action, from, to, actor kind and membership, reason, request id | yes |
 | kernel | `scheduled_jobs` | Timers: job type, record, `run_at`, status, attempts, `locked_until` | no (worker scans all tenants) |
 | kernel | `idempotency_keys` | Key, endpoint, request hash, stored response, expiry | yes |
+| resources | `extras`, `resource_type_services` | `extras` (resources module): a bookable extra, forced RLS and composite same-tenant foreign keys to its site and optional equipment resource. `resource_type_services`: a versioned list of catalog service IDs for a (tenant, resource type, site), also forced RLS with composite same-tenant foreign keys to resource types and locations | yes |
+
+`resources.extra_ids` lists explicitly added catalog IDs, validated for tenant and site by the
+resource service; `excluded_extra_ids` stores exclusions. Effective offerings are resolved
+dynamically, with bulk queries for resource pages, and validated again during booking.
+`bookings.extras` is the immutable JSON snapshot of selected lines; existing
+`booking_allocations` reserve equipment alongside the primary resource. Migrations: resources
+0004–0007, booking 0004.
 
 Two tables are written by no endpoint, by design: `tenants` only by platform commands
 (`create_tenant`, `seed_demo`), `processed_events` only by the worker.
@@ -660,6 +668,11 @@ guarantee; when you add a feature, decide which engine it belongs to before writ
 | **Payments** | `modules/payments/service.py`, the payment side of `modules/booking/service.py` | An up-front policy holds the slot until paid; the desk (`mark-paid`) or a signed gateway webhook pays exactly once (duplicates and forged signatures are recorded and ignored); an unpaid hold expires; refunds follow the policy's rules; late or unmatched money goes to a reconciliation queue | `test_payments.py` |
 | **Outbox and worker** | `modules/events/service.py`, `worker/` | An event is saved in the same transaction as the change; the worker delivers it at least once and each subscriber processes it at most once; failures retry with growing delays, then park | `test_worker.py` |
 | **Timers** | `kernel/jobs.py`, `modules/booking/jobs.py` | No-show, auto-complete, approval timeout and hold expiry are scheduled inside the transaction that needs them and cancelled when the booking moves on; every timer acts through `transition()` as `SYSTEM` | `test_worker.py`, `test_payments.py`, `test_flow_end.py` |
+
+Booking extras extend the pipeline and no-double-booking guarantees: selected equipment uses
+the same exclusion constraint and transaction as the primary resource, with per-resource
+buffers. `tests/test_booking_extras.py` covers snapshots, totals, atomic rollback, concurrent
+shared-equipment claims, cancellation, input validation, permissions, and tenant isolation.
 
 ### How they connect
 

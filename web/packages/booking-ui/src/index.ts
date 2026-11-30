@@ -18,6 +18,7 @@ export type { BookingCreatePanelProps } from './booking-create-panel';
 export { BookingCreatePanel } from './booking-create-panel';
 export type { BookingDetailsPanelProps } from './booking-details-panel';
 export { BookingDetailsPanel } from './booking-details-panel';
+export { BookingExtrasPicker, BookingExtrasSummary, formatBookingMoney } from './booking-extras';
 export type { BookingMonthGridProps } from './booking-month-grid';
 export { BookingMonthGrid } from './booking-month-grid';
 export type { TimeRange } from './booking-occupancy';

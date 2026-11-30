@@ -19,4 +19,5 @@ export const ResourceStatus = {
   active: "active",
   maintenance: "maintenance",
   inactive: "inactive",
+  archived: "archived",
 } as const;

@@ -4,8 +4,9 @@ import {
 	type UseQueryResult,
 	useQueries,
 } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ApiError } from './client';
+import { resolvePageChain } from './page-chain';
 
 export interface Page<T> {
 	data: T[];
@@ -30,15 +31,6 @@ export const PAGE_LIMIT = 100;
  */
 export const MAX_PAGES = 20;
 
-function combinePages<T, TError>(results: UseQueryResult<Page<T>, TError>[]) {
-	return {
-		items: results.flatMap((result) => result.data?.data ?? []),
-		anyPending: results.some((result) => result.isPending),
-		errorCode: errorCodeOf(results.find((result) => result.error)?.error),
-		lastNextCursor: results.at(-1)?.data?.nextCursor ?? null,
-	};
-}
-
 /**
  * Orval's generated query-options factories drive `useQueries` instead of a
  * hand-written `queryFn`, so keys stay generated and
@@ -56,26 +48,36 @@ export function useAllPages<T, TError = unknown>(
 	) => UseQueryOptions<Page<T>, TError, Page<T>> & { queryKey: QueryKey },
 ): Feed<T> {
 	const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
-	// `combine` keeps `items` referentially stable across unrelated re-renders
-	// (structural sharing), so downstream `useMemo`s keyed on it actually hold.
+	const combine = useCallback(
+		(results: UseQueryResult<Page<T>, unknown>[]) =>
+			resolvePageChain(
+				cursors,
+				results.map((result) => ({
+					data: result.data,
+					isPending: result.isPending,
+					errorCode: errorCodeOf(result.error),
+				})),
+				MAX_PAGES,
+			),
+		[cursors],
+	);
 	const combined = useQueries({
 		queries: cursors.map((cursor) => queryOptionsFor(cursor)),
-		combine: combinePages,
+		combine,
 	});
-	const { lastNextCursor } = combined;
-
 	useEffect(() => {
-		if (!lastNextCursor) return;
-		setCursors((prev) =>
-			prev.includes(lastNextCursor) || prev.length >= MAX_PAGES ? prev : [...prev, lastNextCursor],
+		setCursors((previous) =>
+			previous.length === combined.cursors.length &&
+			previous.every((cursor, index) => cursor === combined.cursors[index])
+				? previous
+				: combined.cursors,
 		);
-	}, [lastNextCursor]);
-
+	}, [combined.cursors]);
 	return {
 		items: combined.items,
-		isPending: combined.anyPending || Boolean(lastNextCursor && cursors.length < MAX_PAGES),
+		isPending: combined.isPending,
 		errorCode: combined.errorCode,
-		isComplete: lastNextCursor === null,
+		isComplete: combined.isComplete,
 	};
 }
 

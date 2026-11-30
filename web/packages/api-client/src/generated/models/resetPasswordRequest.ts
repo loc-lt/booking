@@ -7,4 +7,9 @@
  * OpenAPI spec version: 1
  */
 
-export type ReceivePaymentWebhookBody = { [key: string]: unknown };
+export interface ResetPasswordRequest {
+  /** The `token` query parameter of the emailed link. */
+  token: string;
+  /** @minLength 8 */
+  password: string;
+}

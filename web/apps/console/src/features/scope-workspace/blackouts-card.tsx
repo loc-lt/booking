@@ -1,7 +1,15 @@
 import type { AvailabilityException } from '@booking-core/api-client';
 import { formatTimeRange } from '@booking-core/booking-ui';
-import { Badge, Card, CardContent, CardHeader, CardTitle, Skeleton } from '@booking-core/ui';
-import { Link } from '@tanstack/react-router';
+import {
+	Badge,
+	Card,
+	CardAction,
+	CardContent,
+	CardHeader,
+	CardTitle,
+	Skeleton,
+} from '@booking-core/ui';
+import { ManagementLink } from '@/components/management-link';
 import { blackoutScopeLabel } from './blackouts-for-node';
 import type { Feed } from './use-all-pages';
 
@@ -18,8 +26,11 @@ export function BlackoutsCard({
 }) {
 	return (
 		<Card>
-			<CardHeader>
+			<CardHeader className='flex flex-wrap items-center justify-between gap-3'>
 				<CardTitle>Upcoming blackouts</CardTitle>
+				<CardAction>
+					<ManagementLink to='/blackouts' />
+				</CardAction>
 			</CardHeader>
 			<CardContent className='flex flex-col gap-2'>
 				{feed.isPending ? (
@@ -45,9 +56,6 @@ export function BlackoutsCard({
 						</div>
 					))
 				)}
-				<Link className='text-primary text-sm underline-offset-4 hover:underline' to='/blackouts'>
-					Manage blackouts & extra openings
-				</Link>
 			</CardContent>
 		</Card>
 	);

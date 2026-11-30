@@ -13,4 +13,5 @@ export type RefundStatus = (typeof RefundStatus)[keyof typeof RefundStatus];
 export const RefundStatus = {
   pending: "pending",
   succeeded: "succeeded",
+  failed: "failed",
 } as const;

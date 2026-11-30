@@ -23,7 +23,11 @@ export interface PaymentPolicy {
   amountMinor?: number;
   /** What `amountMinor` is charged per. Only whole-booking pricing exists today; per-seat or per-day may be added later. */
   per?: PaymentPolicyPer;
-  /** How long an unpaid hold on the slot is kept before it releases. */
+  /**
+   * How long an unpaid hold on the slot is kept before it releases.
+   * @minimum 1
+   */
   holdMinutes?: number;
+  /** Largest minutesBefore first; the first rule met applies. Empty means 100%. */
   refundRules?: RefundRule[];
 }

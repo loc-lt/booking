@@ -1,6 +1,7 @@
 import type { FieldDefinition } from '@booking-core/api-client';
 import type { ReferenceOption } from './custom-field-value-input';
 import { mockFileName } from './mock-file-id';
+import { referenceChoices } from './reference-options';
 
 /** Formats a custom field's stored value for display, given its definition. */
 export function formatFieldValue(
@@ -30,6 +31,15 @@ export function formatFieldValue(
 		case 'date':
 		case 'datetime':
 			return formatDate(String(value), field.type);
+		case 'multi_reference': {
+			if (!Array.isArray(value)) return String(value);
+			const options = referenceChoices(field, referenceOptions);
+			return value.length
+				? value
+						.map((item) => options.find((option) => option.value === item)?.label ?? String(item))
+						.join(', ')
+				: '—';
+		}
 		case 'reference': {
 			const targetId = field.validation?.targetResourceTypeId;
 			const options = targetId ? referenceOptions?.[targetId] : undefined;

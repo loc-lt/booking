@@ -4,6 +4,7 @@ export type { CustomFieldValuesEditorProps } from './custom-field-values-editor'
 export { CustomFieldValuesEditor } from './custom-field-values-editor';
 export type { FieldDefinitionsEditorProps, ResourceTypeOption } from './field-definitions-editor';
 export { FieldDefinitionsEditor } from './field-definitions-editor';
+export { fieldOptionsAreValid } from './field-options';
 export type { FieldScopeOption } from './field-scopes';
 export {
 	DEFAULT_FIELD_SCOPE,

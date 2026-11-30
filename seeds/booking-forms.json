@@ -1,0 +1,47 @@
+[
+  {
+    "publish": true,
+    "name": "Meeting details",
+    "description": "Help us prepare the room for your meeting.",
+    "fields": [
+      {"key":"meeting_purpose","label":"What is the meeting for?","type":"select","scope":"booking","required":true,"options":[{"value":"team","label":"Team meeting"},{"value":"client","label":"Client meeting"},{"value":"interview","label":"Interview"},{"value":"workshop","label":"Workshop"}]},
+      {"key":"attendees","label":"Number of attendees","type":"integer","scope":"booking","required":true,"validation":{"min":1,"max":50},"help":"Include yourself in the total."},
+      {"key":"external_guests","label":"Will external guests attend?","type":"boolean","scope":"booking","help":"Let reception know whether to expect visitors."},
+      {"key":"additional_notes","label":"Anything else we should know?","type":"long_text","scope":"booking","validation":{"maxLength":1000}}
+    ]
+  },
+  {
+    "publish": true,
+    "name": "Office day pass",
+    "description": "Tell us who is coming so we can prepare your day at the office.",
+    "fields": [
+      {"key":"guest_name","label":"Your full name","type":"text","scope":"booking","required":true,"validation":{"maxLength":100}},
+      {"key":"contact_email","label":"Contact email","type":"email","scope":"booking","required":true},
+      {"key":"company","label":"Company or team","type":"text","scope":"booking","validation":{"maxLength":120}},
+      {"key":"access_needs","label":"Access or arrival requests","type":"long_text","scope":"booking","help":"Optional: let us know if you need help when you arrive.","validation":{"maxLength":1000}}
+    ]
+  },
+  {
+    "publish": true,
+    "name": "Event setup",
+    "description": "Share the event details and your preferred room setup.",
+    "fields": [
+      {"key":"event_name","label":"Event name","type":"text","scope":"booking","required":true,"validation":{"maxLength":150}},
+      {"key":"guest_count","label":"Expected number of guests","type":"integer","scope":"booking","required":true,"validation":{"min":1,"max":200}},
+      {"key":"room_layout","label":"Preferred room layout","type":"select","scope":"booking","required":true,"options":[{"value":"theatre","label":"Theatre"},{"value":"classroom","label":"Classroom"},{"value":"boardroom","label":"Boardroom"},{"value":"standing","label":"Standing reception"}]},
+      {"key":"event_activities","label":"Planned activities","type":"multi_select","scope":"booking","options":[{"value":"presentation","label":"Presentations"},{"value":"discussion","label":"Group discussions"},{"value":"networking","label":"Networking"},{"value":"training","label":"Training"}],"validation":{"maxItems":4}},
+      {"key":"setup_notes","label":"Setup notes","type":"long_text","scope":"booking","validation":{"maxLength":1500}}
+    ]
+  },
+  {
+    "publish": false,
+    "name": "Equipment pickup",
+    "description": "A draft example to customize before publishing for equipment bookings.",
+    "fields": [
+      {"key":"pickup_contact","label":"Who will collect the equipment?","type":"text","scope":"booking","required":true,"validation":{"maxLength":100}},
+      {"key":"intended_use","label":"How will the equipment be used?","type":"long_text","scope":"booking","required":true,"validation":{"maxLength":1000}},
+      {"key":"setup_help","label":"Would you like setup assistance?","type":"boolean","scope":"booking"},
+      {"key":"pickup_notes","label":"Pickup instructions","type":"text","scope":"booking","validation":{"maxLength":300}}
+    ]
+  }
+]

@@ -11,8 +11,91 @@ import { faker } from "@faker-js/faker";
 import { HttpResponse, delay, http } from "msw";
 import type { RequestHandlerOptions } from "msw";
 
-import { ResourceStatus } from "../../models";
-import type { OpeningHours, Resource, ResourceList } from "../../models";
+import { FieldScope, FieldType, ResourceStatus } from "../../models";
+import type {
+  BookingForm,
+  BookingFormList,
+  BulkResourceActionResponse,
+  Extra,
+  ExtraList,
+  OpeningHours,
+  ResolvedBookingForm,
+  Resource,
+  ResourceList,
+} from "../../models";
+
+export const getListExtrasResponseMock = (
+  overrideResponse: Partial<ExtraList> = {},
+): ExtraList => ({
+  data: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    ...{
+      siteId: faker.string.uuid(),
+      name: faker.string.alpha({ length: { min: 1, max: 200 } }),
+      kind: faker.helpers.arrayElement([
+        "service",
+        "item",
+        "resource",
+      ] as const),
+      resourceId: faker.helpers.arrayElement([
+        faker.helpers.arrayElement([faker.string.uuid(), null]),
+        undefined,
+      ]),
+      unitPriceMinor: faker.number.int({ min: 0, max: 1000000000000 }),
+      maxQuantity: faker.number.int({ min: 1, max: 1000 }),
+      active: faker.datatype.boolean(),
+    },
+    ...{
+      id: faker.string.uuid(),
+      currency: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    },
+  })),
+  nextCursor: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    null,
+  ]),
+  ...overrideResponse,
+});
+
+export const getCreateExtraResponseMock = (): Extra => ({
+  ...{
+    siteId: faker.string.uuid(),
+    name: faker.string.alpha({ length: { min: 1, max: 200 } }),
+    kind: faker.helpers.arrayElement(["service", "item", "resource"] as const),
+    resourceId: faker.helpers.arrayElement([
+      faker.helpers.arrayElement([faker.string.uuid(), null]),
+      undefined,
+    ]),
+    unitPriceMinor: faker.number.int({ min: 0, max: 1000000000000 }),
+    maxQuantity: faker.number.int({ min: 1, max: 1000 }),
+    active: faker.datatype.boolean(),
+  },
+  ...{
+    id: faker.string.uuid(),
+    currency: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  },
+});
+
+export const getUpdateExtraResponseMock = (): Extra => ({
+  ...{
+    siteId: faker.string.uuid(),
+    name: faker.string.alpha({ length: { min: 1, max: 200 } }),
+    kind: faker.helpers.arrayElement(["service", "item", "resource"] as const),
+    resourceId: faker.helpers.arrayElement([
+      faker.helpers.arrayElement([faker.string.uuid(), null]),
+      undefined,
+    ]),
+    unitPriceMinor: faker.number.int({ min: 0, max: 1000000000000 }),
+    maxQuantity: faker.number.int({ min: 1, max: 1000 }),
+    active: faker.datatype.boolean(),
+  },
+  ...{
+    id: faker.string.uuid(),
+    currency: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  },
+});
 
 export const getListResourcesResponseMock = (
   overrideResponse: Partial<ResourceList> = {},
@@ -21,6 +104,46 @@ export const getListResourcesResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
+    effectiveBookingFormId: faker.helpers.arrayElement([
+      faker.helpers.arrayElement([faker.string.uuid(), null]),
+      undefined,
+    ]),
+    bookingFormMode: faker.helpers.arrayElement([
+      faker.helpers.arrayElement(["inherit", "form", "none"] as const),
+      undefined,
+    ]),
+    bookingFormId: faker.helpers.arrayElement([
+      faker.helpers.arrayElement([faker.string.uuid(), null]),
+      undefined,
+    ]),
+    excludedExtraIds: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.uuid()),
+      undefined,
+    ]),
+    additionalExtraIds: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.uuid()),
+      undefined,
+    ]),
+    inheritedExtraIds: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.uuid()),
+      undefined,
+    ]),
+    extraIds: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.uuid()),
+      undefined,
+    ]),
     id: faker.string.uuid(),
     resourceTypeId: faker.string.uuid(),
     siteId: faker.string.uuid(),
@@ -29,6 +152,14 @@ export const getListResourcesResponseMock = (
     customFieldValues: {},
     createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
     updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+    code: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    capacity: faker.helpers.arrayElement([
+      faker.number.int({ min: 1, max: undefined }),
+      undefined,
+    ]),
   })),
   nextCursor: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -48,6 +179,1279 @@ export const getCreateResourceResponseMock = (): Resource => ({
   updatedAt: "2026-10-28T09:05:00+07:00",
 });
 
+export const getListBookingFormsResponseMock = (
+  overrideResponse: Partial<BookingFormList> = {},
+): BookingFormList => ({
+  data: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    ...{
+      name: faker.string.alpha({ length: { min: 1, max: 200 } }),
+      description: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 2000 } }),
+        undefined,
+      ]),
+      fields: Array.from(
+        { length: faker.number.int({ min: 1, max: 100 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        key: faker.helpers.fromRegExp("^[a-z][a-z0-9_]*$"),
+        label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        type: faker.helpers.arrayElement(Object.values(FieldType)),
+        scope: faker.helpers.arrayElement([
+          faker.helpers.arrayElement(Object.values(FieldScope)),
+          undefined,
+        ]),
+        required: faker.helpers.arrayElement([
+          faker.datatype.boolean(),
+          undefined,
+        ]),
+        help: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          undefined,
+        ]),
+        options: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 10 }) },
+            (_, i) => i + 1,
+          ).map(() => ({
+            value: faker.string.alpha({ length: { min: 10, max: 20 } }),
+            label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          })),
+          undefined,
+        ]),
+        validation: faker.helpers.arrayElement([
+          {
+            minLength: faker.helpers.arrayElement([
+              faker.number.int({ min: undefined, max: undefined }),
+              undefined,
+            ]),
+            maxLength: faker.helpers.arrayElement([
+              faker.number.int({ min: undefined, max: undefined }),
+              undefined,
+            ]),
+            pattern: faker.helpers.arrayElement([
+              faker.string.alpha({ length: { min: 10, max: 20 } }),
+              undefined,
+            ]),
+            min: faker.helpers.arrayElement([
+              faker.number.float({
+                min: undefined,
+                max: undefined,
+                fractionDigits: 2,
+              }),
+              undefined,
+            ]),
+            max: faker.helpers.arrayElement([
+              faker.number.float({
+                min: undefined,
+                max: undefined,
+                fractionDigits: 2,
+              }),
+              undefined,
+            ]),
+            multipleOf: faker.helpers.arrayElement([
+              faker.number.float({
+                min: undefined,
+                max: undefined,
+                fractionDigits: 2,
+              }),
+              undefined,
+            ]),
+            minItems: faker.helpers.arrayElement([
+              faker.number.int({ min: undefined, max: undefined }),
+              undefined,
+            ]),
+            maxItems: faker.helpers.arrayElement([
+              faker.number.int({ min: undefined, max: undefined }),
+              undefined,
+            ]),
+            maxSizeBytes: faker.helpers.arrayElement([
+              faker.number.int({ min: undefined, max: undefined }),
+              undefined,
+            ]),
+            allowedMimeTypes: faker.helpers.arrayElement([
+              Array.from(
+                { length: faker.number.int({ min: 1, max: 10 }) },
+                (_, i) => i + 1,
+              ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+              undefined,
+            ]),
+            targetResourceTypeIds: faker.helpers.arrayElement([
+              Array.from(
+                { length: faker.number.int({ min: 1, max: 100 }) },
+                (_, i) => i + 1,
+              ).map(() => faker.string.uuid()),
+              undefined,
+            ]),
+            targetResourceTypeId: faker.helpers.arrayElement([
+              faker.string.uuid(),
+              undefined,
+            ]),
+          },
+          undefined,
+        ]),
+      })),
+    },
+    ...{
+      id: faker.string.uuid(),
+      version: faker.number.int({ min: undefined, max: undefined }),
+      publishedVersion: faker.helpers.arrayElement([
+        faker.number.int({ min: undefined, max: undefined }),
+        null,
+      ]),
+      publishedFields: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        key: faker.helpers.fromRegExp("^[a-z][a-z0-9_]*$"),
+        label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        type: faker.helpers.arrayElement(Object.values(FieldType)),
+        scope: faker.helpers.arrayElement([
+          faker.helpers.arrayElement(Object.values(FieldScope)),
+          undefined,
+        ]),
+        required: faker.helpers.arrayElement([
+          faker.datatype.boolean(),
+          undefined,
+        ]),
+        help: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          undefined,
+        ]),
+        options: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 10 }) },
+            (_, i) => i + 1,
+          ).map(() => ({
+            value: faker.string.alpha({ length: { min: 10, max: 20 } }),
+            label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          })),
+          undefined,
+        ]),
+        validation: faker.helpers.arrayElement([
+          {
+            minLength: faker.helpers.arrayElement([
+              faker.number.int({ min: undefined, max: undefined }),
+              undefined,
+            ]),
+            maxLength: faker.helpers.arrayElement([
+              faker.number.int({ min: undefined, max: undefined }),
+              undefined,
+            ]),
+            pattern: faker.helpers.arrayElement([
+              faker.string.alpha({ length: { min: 10, max: 20 } }),
+              undefined,
+            ]),
+            min: faker.helpers.arrayElement([
+              faker.number.float({
+                min: undefined,
+                max: undefined,
+                fractionDigits: 2,
+              }),
+              undefined,
+            ]),
+            max: faker.helpers.arrayElement([
+              faker.number.float({
+                min: undefined,
+                max: undefined,
+                fractionDigits: 2,
+              }),
+              undefined,
+            ]),
+            multipleOf: faker.helpers.arrayElement([
+              faker.number.float({
+                min: undefined,
+                max: undefined,
+                fractionDigits: 2,
+              }),
+              undefined,
+            ]),
+            minItems: faker.helpers.arrayElement([
+              faker.number.int({ min: undefined, max: undefined }),
+              undefined,
+            ]),
+            maxItems: faker.helpers.arrayElement([
+              faker.number.int({ min: undefined, max: undefined }),
+              undefined,
+            ]),
+            maxSizeBytes: faker.helpers.arrayElement([
+              faker.number.int({ min: undefined, max: undefined }),
+              undefined,
+            ]),
+            allowedMimeTypes: faker.helpers.arrayElement([
+              Array.from(
+                { length: faker.number.int({ min: 1, max: 10 }) },
+                (_, i) => i + 1,
+              ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+              undefined,
+            ]),
+            targetResourceTypeIds: faker.helpers.arrayElement([
+              Array.from(
+                { length: faker.number.int({ min: 1, max: 100 }) },
+                (_, i) => i + 1,
+              ).map(() => faker.string.uuid()),
+              undefined,
+            ]),
+            targetResourceTypeId: faker.helpers.arrayElement([
+              faker.string.uuid(),
+              undefined,
+            ]),
+          },
+          undefined,
+        ]),
+      })),
+      hasUnpublishedChanges: faker.datatype.boolean(),
+      assignmentCount: faker.number.int({ min: undefined, max: undefined }),
+      createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+      updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+    },
+  })),
+  nextCursor: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    null,
+  ]),
+  ...overrideResponse,
+});
+
+export const getCreateBookingFormResponseMock = (): BookingForm => ({
+  ...{
+    name: faker.string.alpha({ length: { min: 1, max: 200 } }),
+    description: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 2000 } }),
+      undefined,
+    ]),
+    fields: Array.from(
+      { length: faker.number.int({ min: 1, max: 100 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      key: faker.helpers.fromRegExp("^[a-z][a-z0-9_]*$"),
+      label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      type: faker.helpers.arrayElement(Object.values(FieldType)),
+      scope: faker.helpers.arrayElement([
+        faker.helpers.arrayElement(Object.values(FieldScope)),
+        undefined,
+      ]),
+      required: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      help: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      options: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          value: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        })),
+        undefined,
+      ]),
+      validation: faker.helpers.arrayElement([
+        {
+          minLength: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          maxLength: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          pattern: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          min: faker.helpers.arrayElement([
+            faker.number.float({
+              min: undefined,
+              max: undefined,
+              fractionDigits: 2,
+            }),
+            undefined,
+          ]),
+          max: faker.helpers.arrayElement([
+            faker.number.float({
+              min: undefined,
+              max: undefined,
+              fractionDigits: 2,
+            }),
+            undefined,
+          ]),
+          multipleOf: faker.helpers.arrayElement([
+            faker.number.float({
+              min: undefined,
+              max: undefined,
+              fractionDigits: 2,
+            }),
+            undefined,
+          ]),
+          minItems: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          maxItems: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          maxSizeBytes: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          allowedMimeTypes: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 10 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+            undefined,
+          ]),
+          targetResourceTypeIds: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 100 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.uuid()),
+            undefined,
+          ]),
+          targetResourceTypeId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+    })),
+  },
+  ...{
+    id: faker.string.uuid(),
+    version: faker.number.int({ min: undefined, max: undefined }),
+    publishedVersion: faker.helpers.arrayElement([
+      faker.number.int({ min: undefined, max: undefined }),
+      null,
+    ]),
+    publishedFields: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      key: faker.helpers.fromRegExp("^[a-z][a-z0-9_]*$"),
+      label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      type: faker.helpers.arrayElement(Object.values(FieldType)),
+      scope: faker.helpers.arrayElement([
+        faker.helpers.arrayElement(Object.values(FieldScope)),
+        undefined,
+      ]),
+      required: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      help: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      options: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          value: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        })),
+        undefined,
+      ]),
+      validation: faker.helpers.arrayElement([
+        {
+          minLength: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          maxLength: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          pattern: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          min: faker.helpers.arrayElement([
+            faker.number.float({
+              min: undefined,
+              max: undefined,
+              fractionDigits: 2,
+            }),
+            undefined,
+          ]),
+          max: faker.helpers.arrayElement([
+            faker.number.float({
+              min: undefined,
+              max: undefined,
+              fractionDigits: 2,
+            }),
+            undefined,
+          ]),
+          multipleOf: faker.helpers.arrayElement([
+            faker.number.float({
+              min: undefined,
+              max: undefined,
+              fractionDigits: 2,
+            }),
+            undefined,
+          ]),
+          minItems: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          maxItems: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          maxSizeBytes: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          allowedMimeTypes: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 10 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+            undefined,
+          ]),
+          targetResourceTypeIds: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 100 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.uuid()),
+            undefined,
+          ]),
+          targetResourceTypeId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+    })),
+    hasUnpublishedChanges: faker.datatype.boolean(),
+    assignmentCount: faker.number.int({ min: undefined, max: undefined }),
+    createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+    updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  },
+});
+
+export const getGetBookingFormResponseMock = (): BookingForm => ({
+  ...{
+    name: faker.string.alpha({ length: { min: 1, max: 200 } }),
+    description: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 2000 } }),
+      undefined,
+    ]),
+    fields: Array.from(
+      { length: faker.number.int({ min: 1, max: 100 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      key: faker.helpers.fromRegExp("^[a-z][a-z0-9_]*$"),
+      label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      type: faker.helpers.arrayElement(Object.values(FieldType)),
+      scope: faker.helpers.arrayElement([
+        faker.helpers.arrayElement(Object.values(FieldScope)),
+        undefined,
+      ]),
+      required: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      help: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      options: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          value: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        })),
+        undefined,
+      ]),
+      validation: faker.helpers.arrayElement([
+        {
+          minLength: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          maxLength: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          pattern: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          min: faker.helpers.arrayElement([
+            faker.number.float({
+              min: undefined,
+              max: undefined,
+              fractionDigits: 2,
+            }),
+            undefined,
+          ]),
+          max: faker.helpers.arrayElement([
+            faker.number.float({
+              min: undefined,
+              max: undefined,
+              fractionDigits: 2,
+            }),
+            undefined,
+          ]),
+          multipleOf: faker.helpers.arrayElement([
+            faker.number.float({
+              min: undefined,
+              max: undefined,
+              fractionDigits: 2,
+            }),
+            undefined,
+          ]),
+          minItems: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          maxItems: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          maxSizeBytes: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          allowedMimeTypes: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 10 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+            undefined,
+          ]),
+          targetResourceTypeIds: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 100 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.uuid()),
+            undefined,
+          ]),
+          targetResourceTypeId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+    })),
+  },
+  ...{
+    id: faker.string.uuid(),
+    version: faker.number.int({ min: undefined, max: undefined }),
+    publishedVersion: faker.helpers.arrayElement([
+      faker.number.int({ min: undefined, max: undefined }),
+      null,
+    ]),
+    publishedFields: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      key: faker.helpers.fromRegExp("^[a-z][a-z0-9_]*$"),
+      label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      type: faker.helpers.arrayElement(Object.values(FieldType)),
+      scope: faker.helpers.arrayElement([
+        faker.helpers.arrayElement(Object.values(FieldScope)),
+        undefined,
+      ]),
+      required: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      help: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      options: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          value: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        })),
+        undefined,
+      ]),
+      validation: faker.helpers.arrayElement([
+        {
+          minLength: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          maxLength: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          pattern: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          min: faker.helpers.arrayElement([
+            faker.number.float({
+              min: undefined,
+              max: undefined,
+              fractionDigits: 2,
+            }),
+            undefined,
+          ]),
+          max: faker.helpers.arrayElement([
+            faker.number.float({
+              min: undefined,
+              max: undefined,
+              fractionDigits: 2,
+            }),
+            undefined,
+          ]),
+          multipleOf: faker.helpers.arrayElement([
+            faker.number.float({
+              min: undefined,
+              max: undefined,
+              fractionDigits: 2,
+            }),
+            undefined,
+          ]),
+          minItems: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          maxItems: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          maxSizeBytes: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          allowedMimeTypes: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 10 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+            undefined,
+          ]),
+          targetResourceTypeIds: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 100 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.uuid()),
+            undefined,
+          ]),
+          targetResourceTypeId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+    })),
+    hasUnpublishedChanges: faker.datatype.boolean(),
+    assignmentCount: faker.number.int({ min: undefined, max: undefined }),
+    createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+    updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  },
+});
+
+export const getUpdateBookingFormResponseMock = (): BookingForm => ({
+  ...{
+    name: faker.string.alpha({ length: { min: 1, max: 200 } }),
+    description: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 2000 } }),
+      undefined,
+    ]),
+    fields: Array.from(
+      { length: faker.number.int({ min: 1, max: 100 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      key: faker.helpers.fromRegExp("^[a-z][a-z0-9_]*$"),
+      label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      type: faker.helpers.arrayElement(Object.values(FieldType)),
+      scope: faker.helpers.arrayElement([
+        faker.helpers.arrayElement(Object.values(FieldScope)),
+        undefined,
+      ]),
+      required: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      help: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      options: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          value: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        })),
+        undefined,
+      ]),
+      validation: faker.helpers.arrayElement([
+        {
+          minLength: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          maxLength: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          pattern: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          min: faker.helpers.arrayElement([
+            faker.number.float({
+              min: undefined,
+              max: undefined,
+              fractionDigits: 2,
+            }),
+            undefined,
+          ]),
+          max: faker.helpers.arrayElement([
+            faker.number.float({
+              min: undefined,
+              max: undefined,
+              fractionDigits: 2,
+            }),
+            undefined,
+          ]),
+          multipleOf: faker.helpers.arrayElement([
+            faker.number.float({
+              min: undefined,
+              max: undefined,
+              fractionDigits: 2,
+            }),
+            undefined,
+          ]),
+          minItems: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          maxItems: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          maxSizeBytes: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          allowedMimeTypes: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 10 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+            undefined,
+          ]),
+          targetResourceTypeIds: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 100 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.uuid()),
+            undefined,
+          ]),
+          targetResourceTypeId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+    })),
+  },
+  ...{
+    id: faker.string.uuid(),
+    version: faker.number.int({ min: undefined, max: undefined }),
+    publishedVersion: faker.helpers.arrayElement([
+      faker.number.int({ min: undefined, max: undefined }),
+      null,
+    ]),
+    publishedFields: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      key: faker.helpers.fromRegExp("^[a-z][a-z0-9_]*$"),
+      label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      type: faker.helpers.arrayElement(Object.values(FieldType)),
+      scope: faker.helpers.arrayElement([
+        faker.helpers.arrayElement(Object.values(FieldScope)),
+        undefined,
+      ]),
+      required: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      help: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      options: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          value: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        })),
+        undefined,
+      ]),
+      validation: faker.helpers.arrayElement([
+        {
+          minLength: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          maxLength: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          pattern: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          min: faker.helpers.arrayElement([
+            faker.number.float({
+              min: undefined,
+              max: undefined,
+              fractionDigits: 2,
+            }),
+            undefined,
+          ]),
+          max: faker.helpers.arrayElement([
+            faker.number.float({
+              min: undefined,
+              max: undefined,
+              fractionDigits: 2,
+            }),
+            undefined,
+          ]),
+          multipleOf: faker.helpers.arrayElement([
+            faker.number.float({
+              min: undefined,
+              max: undefined,
+              fractionDigits: 2,
+            }),
+            undefined,
+          ]),
+          minItems: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          maxItems: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          maxSizeBytes: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          allowedMimeTypes: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 10 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+            undefined,
+          ]),
+          targetResourceTypeIds: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 100 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.uuid()),
+            undefined,
+          ]),
+          targetResourceTypeId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+    })),
+    hasUnpublishedChanges: faker.datatype.boolean(),
+    assignmentCount: faker.number.int({ min: undefined, max: undefined }),
+    createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+    updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  },
+});
+
+export const getPublishBookingFormResponseMock = (): BookingForm => ({
+  ...{
+    name: faker.string.alpha({ length: { min: 1, max: 200 } }),
+    description: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 2000 } }),
+      undefined,
+    ]),
+    fields: Array.from(
+      { length: faker.number.int({ min: 1, max: 100 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      key: faker.helpers.fromRegExp("^[a-z][a-z0-9_]*$"),
+      label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      type: faker.helpers.arrayElement(Object.values(FieldType)),
+      scope: faker.helpers.arrayElement([
+        faker.helpers.arrayElement(Object.values(FieldScope)),
+        undefined,
+      ]),
+      required: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      help: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      options: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          value: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        })),
+        undefined,
+      ]),
+      validation: faker.helpers.arrayElement([
+        {
+          minLength: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          maxLength: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          pattern: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          min: faker.helpers.arrayElement([
+            faker.number.float({
+              min: undefined,
+              max: undefined,
+              fractionDigits: 2,
+            }),
+            undefined,
+          ]),
+          max: faker.helpers.arrayElement([
+            faker.number.float({
+              min: undefined,
+              max: undefined,
+              fractionDigits: 2,
+            }),
+            undefined,
+          ]),
+          multipleOf: faker.helpers.arrayElement([
+            faker.number.float({
+              min: undefined,
+              max: undefined,
+              fractionDigits: 2,
+            }),
+            undefined,
+          ]),
+          minItems: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          maxItems: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          maxSizeBytes: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          allowedMimeTypes: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 10 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+            undefined,
+          ]),
+          targetResourceTypeIds: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 100 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.uuid()),
+            undefined,
+          ]),
+          targetResourceTypeId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+    })),
+  },
+  ...{
+    id: faker.string.uuid(),
+    version: faker.number.int({ min: undefined, max: undefined }),
+    publishedVersion: faker.helpers.arrayElement([
+      faker.number.int({ min: undefined, max: undefined }),
+      null,
+    ]),
+    publishedFields: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      key: faker.helpers.fromRegExp("^[a-z][a-z0-9_]*$"),
+      label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      type: faker.helpers.arrayElement(Object.values(FieldType)),
+      scope: faker.helpers.arrayElement([
+        faker.helpers.arrayElement(Object.values(FieldScope)),
+        undefined,
+      ]),
+      required: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      help: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      options: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          value: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        })),
+        undefined,
+      ]),
+      validation: faker.helpers.arrayElement([
+        {
+          minLength: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          maxLength: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          pattern: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          min: faker.helpers.arrayElement([
+            faker.number.float({
+              min: undefined,
+              max: undefined,
+              fractionDigits: 2,
+            }),
+            undefined,
+          ]),
+          max: faker.helpers.arrayElement([
+            faker.number.float({
+              min: undefined,
+              max: undefined,
+              fractionDigits: 2,
+            }),
+            undefined,
+          ]),
+          multipleOf: faker.helpers.arrayElement([
+            faker.number.float({
+              min: undefined,
+              max: undefined,
+              fractionDigits: 2,
+            }),
+            undefined,
+          ]),
+          minItems: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          maxItems: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          maxSizeBytes: faker.helpers.arrayElement([
+            faker.number.int({ min: undefined, max: undefined }),
+            undefined,
+          ]),
+          allowedMimeTypes: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 10 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+            undefined,
+          ]),
+          targetResourceTypeIds: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 100 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.uuid()),
+            undefined,
+          ]),
+          targetResourceTypeId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+    })),
+    hasUnpublishedChanges: faker.datatype.boolean(),
+    assignmentCount: faker.number.int({ min: undefined, max: undefined }),
+    createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+    updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  },
+});
+
+export const getGetResourceBookingFormResponseMock = (
+  overrideResponse: Partial<ResolvedBookingForm> = {},
+): ResolvedBookingForm => ({
+  formId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+  versionId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+  version: faker.number.int({ min: undefined, max: undefined }),
+  name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  description: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  fields: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    key: faker.helpers.fromRegExp("^[a-z][a-z0-9_]*$"),
+    label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    type: faker.helpers.arrayElement(Object.values(FieldType)),
+    scope: faker.helpers.arrayElement([
+      faker.helpers.arrayElement(Object.values(FieldScope)),
+      undefined,
+    ]),
+    required: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+    help: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    options: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        value: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      })),
+      undefined,
+    ]),
+    validation: faker.helpers.arrayElement([
+      {
+        minLength: faker.helpers.arrayElement([
+          faker.number.int({ min: undefined, max: undefined }),
+          undefined,
+        ]),
+        maxLength: faker.helpers.arrayElement([
+          faker.number.int({ min: undefined, max: undefined }),
+          undefined,
+        ]),
+        pattern: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          undefined,
+        ]),
+        min: faker.helpers.arrayElement([
+          faker.number.float({
+            min: undefined,
+            max: undefined,
+            fractionDigits: 2,
+          }),
+          undefined,
+        ]),
+        max: faker.helpers.arrayElement([
+          faker.number.float({
+            min: undefined,
+            max: undefined,
+            fractionDigits: 2,
+          }),
+          undefined,
+        ]),
+        multipleOf: faker.helpers.arrayElement([
+          faker.number.float({
+            min: undefined,
+            max: undefined,
+            fractionDigits: 2,
+          }),
+          undefined,
+        ]),
+        minItems: faker.helpers.arrayElement([
+          faker.number.int({ min: undefined, max: undefined }),
+          undefined,
+        ]),
+        maxItems: faker.helpers.arrayElement([
+          faker.number.int({ min: undefined, max: undefined }),
+          undefined,
+        ]),
+        maxSizeBytes: faker.helpers.arrayElement([
+          faker.number.int({ min: undefined, max: undefined }),
+          undefined,
+        ]),
+        allowedMimeTypes: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 10 }) },
+            (_, i) => i + 1,
+          ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+          undefined,
+        ]),
+        targetResourceTypeIds: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 100 }) },
+            (_, i) => i + 1,
+          ).map(() => faker.string.uuid()),
+          undefined,
+        ]),
+        targetResourceTypeId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          undefined,
+        ]),
+      },
+      undefined,
+    ]),
+  })),
+  origin: faker.helpers.arrayElement([
+    "resource",
+    "type",
+    "none",
+    "legacy",
+    "snapshot",
+  ] as const),
+  ...overrideResponse,
+});
+
+export const getBulkResourceActionResponseMock = (
+  overrideResponse: Partial<BulkResourceActionResponse> = {},
+): BulkResourceActionResponse => ({
+  results: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    resourceId: faker.string.uuid(),
+    outcome: faker.helpers.arrayElement([
+      "updated",
+      "unchanged",
+      "failed",
+    ] as const),
+    code: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    message: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+  })),
+  ...overrideResponse,
+});
+
 export const getGetResourceResponseMock = (): Resource => ({
   id: "0193f4c2-9c5d-7e5a-af4c-3b1d8e7f6a5c",
   resourceTypeId: "0193f4c2-7a3b-7c3e-8e2a-1f9b6c5d4e3a",
@@ -62,6 +1466,46 @@ export const getGetResourceResponseMock = (): Resource => ({
 export const getUpdateResourceResponseMock = (
   overrideResponse: Partial<Resource> = {},
 ): Resource => ({
+  effectiveBookingFormId: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.string.uuid(), null]),
+    undefined,
+  ]),
+  bookingFormMode: faker.helpers.arrayElement([
+    faker.helpers.arrayElement(["inherit", "form", "none"] as const),
+    undefined,
+  ]),
+  bookingFormId: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.string.uuid(), null]),
+    undefined,
+  ]),
+  excludedExtraIds: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.uuid()),
+    undefined,
+  ]),
+  additionalExtraIds: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.uuid()),
+    undefined,
+  ]),
+  inheritedExtraIds: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.uuid()),
+    undefined,
+  ]),
+  extraIds: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.uuid()),
+    undefined,
+  ]),
   id: faker.string.uuid(),
   resourceTypeId: faker.string.uuid(),
   siteId: faker.string.uuid(),
@@ -70,12 +1514,60 @@ export const getUpdateResourceResponseMock = (
   customFieldValues: {},
   createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
   updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  code: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  capacity: faker.helpers.arrayElement([
+    faker.number.int({ min: 1, max: undefined }),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
 export const getSetResourceMaintenanceResponseMock = (
   overrideResponse: Partial<Resource> = {},
 ): Resource => ({
+  effectiveBookingFormId: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.string.uuid(), null]),
+    undefined,
+  ]),
+  bookingFormMode: faker.helpers.arrayElement([
+    faker.helpers.arrayElement(["inherit", "form", "none"] as const),
+    undefined,
+  ]),
+  bookingFormId: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.string.uuid(), null]),
+    undefined,
+  ]),
+  excludedExtraIds: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.uuid()),
+    undefined,
+  ]),
+  additionalExtraIds: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.uuid()),
+    undefined,
+  ]),
+  inheritedExtraIds: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.uuid()),
+    undefined,
+  ]),
+  extraIds: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.uuid()),
+    undefined,
+  ]),
   id: faker.string.uuid(),
   resourceTypeId: faker.string.uuid(),
   siteId: faker.string.uuid(),
@@ -84,12 +1576,60 @@ export const getSetResourceMaintenanceResponseMock = (
   customFieldValues: {},
   createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
   updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  code: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  capacity: faker.helpers.arrayElement([
+    faker.number.int({ min: 1, max: undefined }),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
 export const getActivateResourceResponseMock = (
   overrideResponse: Partial<Resource> = {},
 ): Resource => ({
+  effectiveBookingFormId: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.string.uuid(), null]),
+    undefined,
+  ]),
+  bookingFormMode: faker.helpers.arrayElement([
+    faker.helpers.arrayElement(["inherit", "form", "none"] as const),
+    undefined,
+  ]),
+  bookingFormId: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.string.uuid(), null]),
+    undefined,
+  ]),
+  excludedExtraIds: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.uuid()),
+    undefined,
+  ]),
+  additionalExtraIds: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.uuid()),
+    undefined,
+  ]),
+  inheritedExtraIds: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.uuid()),
+    undefined,
+  ]),
+  extraIds: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.uuid()),
+    undefined,
+  ]),
   id: faker.string.uuid(),
   resourceTypeId: faker.string.uuid(),
   siteId: faker.string.uuid(),
@@ -98,12 +1638,60 @@ export const getActivateResourceResponseMock = (
   customFieldValues: {},
   createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
   updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  code: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  capacity: faker.helpers.arrayElement([
+    faker.number.int({ min: 1, max: undefined }),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
 export const getDeactivateResourceResponseMock = (
   overrideResponse: Partial<Resource> = {},
 ): Resource => ({
+  effectiveBookingFormId: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.string.uuid(), null]),
+    undefined,
+  ]),
+  bookingFormMode: faker.helpers.arrayElement([
+    faker.helpers.arrayElement(["inherit", "form", "none"] as const),
+    undefined,
+  ]),
+  bookingFormId: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.string.uuid(), null]),
+    undefined,
+  ]),
+  excludedExtraIds: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.uuid()),
+    undefined,
+  ]),
+  additionalExtraIds: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.uuid()),
+    undefined,
+  ]),
+  inheritedExtraIds: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.uuid()),
+    undefined,
+  ]),
+  extraIds: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.uuid()),
+    undefined,
+  ]),
   id: faker.string.uuid(),
   resourceTypeId: faker.string.uuid(),
   siteId: faker.string.uuid(),
@@ -112,6 +1700,14 @@ export const getDeactivateResourceResponseMock = (
   customFieldValues: {},
   createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
   updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  code: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  capacity: faker.helpers.arrayElement([
+    faker.number.int({ min: 1, max: undefined }),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -127,6 +1723,12 @@ export const getGetResourceHoursResponseMock = (
     closes: faker.helpers.fromRegExp("^([01]\d|2[0-3]):[0-5]\d$"),
   })),
   inherited: faker.datatype.boolean(),
+  siteId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+  resourceId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+  timezone: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -142,6 +1744,12 @@ export const getSetResourceHoursResponseMock = (
     closes: faker.helpers.fromRegExp("^([01]\d|2[0-3]):[0-5]\d$"),
   })),
   inherited: faker.datatype.boolean(),
+  siteId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+  resourceId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+  timezone: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -157,8 +1765,98 @@ export const getDeleteResourceHoursResponseMock = (
     closes: faker.helpers.fromRegExp("^([01]\d|2[0-3]):[0-5]\d$"),
   })),
   inherited: faker.datatype.boolean(),
+  siteId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+  resourceId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+  timezone: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
   ...overrideResponse,
 });
+
+export const getListExtrasMockHandler = (
+  overrideResponse?:
+    | ExtraList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<ExtraList> | ExtraList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/extras",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getListExtrasResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getCreateExtraMockHandler = (
+  overrideResponse?:
+    | Extra
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<Extra> | Extra),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/extras",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getCreateExtraResponseMock(),
+        ),
+        { status: 201, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getUpdateExtraMockHandler = (
+  overrideResponse?:
+    | Extra
+    | ((
+        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+      ) => Promise<Extra> | Extra),
+  options?: RequestHandlerOptions,
+) => {
+  return http.patch(
+    "*/extras/:extraId",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getUpdateExtraResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
 
 export const getListResourcesMockHandler = (
   overrideResponse?:
@@ -211,6 +1909,244 @@ export const getCreateResourceMockHandler = (
         ),
         { status: 201, headers: { "Content-Type": "application/json" } },
       );
+    },
+    options,
+  );
+};
+
+export const getListBookingFormsMockHandler = (
+  overrideResponse?:
+    | BookingFormList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<BookingFormList> | BookingFormList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/booking-forms",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getListBookingFormsResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getCreateBookingFormMockHandler = (
+  overrideResponse?:
+    | BookingForm
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<BookingForm> | BookingForm),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/booking-forms",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getCreateBookingFormResponseMock(),
+        ),
+        { status: 201, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetBookingFormMockHandler = (
+  overrideResponse?:
+    | BookingForm
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<BookingForm> | BookingForm),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/booking-forms/:formId",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getGetBookingFormResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getUpdateBookingFormMockHandler = (
+  overrideResponse?:
+    | BookingForm
+    | ((
+        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+      ) => Promise<BookingForm> | BookingForm),
+  options?: RequestHandlerOptions,
+) => {
+  return http.patch(
+    "*/booking-forms/:formId",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getUpdateBookingFormResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getDeleteBookingFormMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete(
+    "*/booking-forms/:formId",
+    async (info) => {
+      await delay(1000);
+      if (typeof overrideResponse === "function") {
+        await overrideResponse(info);
+      }
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
+
+export const getPublishBookingFormMockHandler = (
+  overrideResponse?:
+    | BookingForm
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<BookingForm> | BookingForm),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/booking-forms/:formId/publish",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getPublishBookingFormResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetResourceBookingFormMockHandler = (
+  overrideResponse?:
+    | ResolvedBookingForm
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<ResolvedBookingForm> | ResolvedBookingForm),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/resources/:resourceId/booking-form",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getGetResourceBookingFormResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getBulkResourceActionMockHandler = (
+  overrideResponse?:
+    | BulkResourceActionResponse
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<BulkResourceActionResponse> | BulkResourceActionResponse),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/resources/bulk-action",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getBulkResourceActionResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getDeleteResourceMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete(
+    "*/resources/:resourceId",
+    async (info) => {
+      await delay(1000);
+      if (typeof overrideResponse === "function") {
+        await overrideResponse(info);
+      }
+      return new HttpResponse(null, { status: 204 });
     },
     options,
   );
@@ -440,8 +2376,20 @@ export const getDeleteResourceHoursMockHandler = (
   );
 };
 export const getResourcesMock = () => [
+  getListExtrasMockHandler(),
+  getCreateExtraMockHandler(),
+  getUpdateExtraMockHandler(),
   getListResourcesMockHandler(),
   getCreateResourceMockHandler(),
+  getListBookingFormsMockHandler(),
+  getCreateBookingFormMockHandler(),
+  getGetBookingFormMockHandler(),
+  getUpdateBookingFormMockHandler(),
+  getDeleteBookingFormMockHandler(),
+  getPublishBookingFormMockHandler(),
+  getGetResourceBookingFormMockHandler(),
+  getBulkResourceActionMockHandler(),
+  getDeleteResourceMockHandler(),
   getGetResourceMockHandler(),
   getUpdateResourceMockHandler(),
   getSetResourceMaintenanceMockHandler(),

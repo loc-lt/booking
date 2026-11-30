@@ -15,6 +15,8 @@ import { currentOffsetFor, isoStringAtOffset, nowInSiteOffset } from '../timezon
 import type { UpcomingBookingSummary } from '../upcoming-bookings';
 import { uuidv7 } from '../uuid';
 import { exceptionsCovering } from './availabilityExceptionsOperations';
+import { resolveBookingForm, validateBookingFormRequest } from './bookingFormsOperations';
+import { extraError, resolveExtras } from './extrasOperations';
 import { createPaymentForBooking, DEMO_COURT_PAYMENT_ID, findPayment } from './paymentsOperations';
 import {
 	COURT_1_ID,
@@ -34,6 +36,7 @@ import {
 	PHONE_BOOTH_TYPE_ID,
 	paginate,
 	SPORTS_COURT_TYPE_ID,
+	validateMultiReferenceValues,
 } from './resourceTypesOperations';
 import {
 	bookingToEvalContext,
@@ -336,7 +339,7 @@ const ACTIVE_STATUSES = new Set([
 ]);
 
 /** The reason text to surface for a `block` exception closing a resource/site, falling back the same way `AvailabilityResponse.closedReason` does (contracts/openapi.yaml): its `note`, else its `reasonCode`, else a generic string. */
-function closedReasonFor(exception: { note?: string; reasonCode?: string }): string {
+function closedReasonFor(exception: { note?: string | null; reasonCode?: string | null }): string {
 	return exception.note ?? exception.reasonCode ?? 'This resource is closed for this time.';
 }
 
@@ -369,7 +372,8 @@ function isResourceFree(resourceId: string, start: string, end: string): boolean
 	const bufferMinutes = findResourceType(resourceTypeId)?.availabilityConfig?.bufferMinutes ?? 0;
 	return !bookings.some(
 		(booking) =>
-			booking.resourceId === resourceId &&
+			(booking.resourceId === resourceId ||
+				booking.extras?.some((extra) => extra.resourceId === resourceId)) &&
 			ACTIVE_STATUSES.has(booking.status) &&
 			overlapsWithBuffer(start, end, booking.start, booking.end, bufferMinutes),
 	);
@@ -527,7 +531,9 @@ export function listBookingsOp(query: {
 	const toMs = query.to ? new Date(query.to).getTime() : null;
 	const filtered = bookings.filter(
 		(booking) =>
-			(!query.resourceId || booking.resourceId === query.resourceId) &&
+			(!query.resourceId ||
+				booking.resourceId === query.resourceId ||
+				booking.extras?.some((extra) => extra.resourceId === query.resourceId)) &&
 			(!query.resourceTypeId || booking.resourceTypeId === query.resourceTypeId) &&
 			(!query.siteId || booking.siteId === query.siteId) &&
 			(!query.memberId || booking.memberId === query.memberId) &&
@@ -596,6 +602,7 @@ export function ruleImpactOp(body: RuleImpactRequest): OperationResult<RuleImpac
 export function createBookingOp(
 	body: CreateBookingRequest,
 	idempotencyKey?: string | null,
+	preview = false,
 ): OperationResult<unknown> {
 	if (!idempotencyKey) {
 		return validationFailed([
@@ -604,7 +611,7 @@ export function createBookingOp(
 	}
 
 	const bodyHash = JSON.stringify(body);
-	const existing = idempotencyKeys.get(idempotencyKey);
+	const existing = preview ? undefined : idempotencyKeys.get(idempotencyKey);
 	if (existing) {
 		if (existing.bodyHash !== bodyHash) {
 			return validationFailed([
@@ -623,9 +630,27 @@ export function createBookingOp(
 	// The demo's always-seeded meeting room isn't itself in resourceTypesOperations'
 	// seed data, so fall back to its fixed type/site when the resource isn't found
 	// there (e.g. a type created via the console that hasn't added this resource).
+	if (listAllResources().some((row) => row.id === body.resourceId && row.status === 'archived'))
+		return notFound('No resource with that id.');
+	const formError = validateBookingFormRequest(body);
+	if (formError) return formError;
 	const resource = findResource(body.resourceId);
+	const selectedExtras = resolveExtras(resource, body.extras ?? []);
+	if (!selectedExtras)
+		return extraError('An extra is unavailable, duplicated, or exceeds its quantity limit.');
+	for (const extra of selectedExtras) {
+		if (extra.resourceId && !isResourceFree(extra.resourceId, body.start, body.end))
+			return slotTaken(`${extra.name} is unavailable at this time.`);
+	}
+
 	const resourceTypeId = resource?.resourceTypeId ?? MEETING_ROOM_TYPE_ID;
 	const resourceType = findResourceType(resourceTypeId);
+	const referenceErrors = validateMultiReferenceValues(
+		(resourceType?.fields ?? []).filter((field) => field.scope === 'booking'),
+		body.customFieldValues ?? {},
+	);
+	if (referenceErrors.length) return validationFailed(referenceErrors);
+
 	const memberId = body.memberId ?? MEMBER_ID;
 	if (
 		resource &&
@@ -680,7 +705,25 @@ export function createBookingOp(
 				...structuredClone(resourceType.flowConfig),
 			}
 		: SEEDED_APPLIED_CONFIG;
-	const paymentPolicy = appliedConfig.payment;
+	const extraTotal = selectedExtras.reduce((total, extra) => total + extra.amountMinor, 0);
+	const baseUnit =
+		appliedConfig.payment?.mode !== 'none' || decision.requiresPayment
+			? (appliedConfig.payment?.amountMinor ?? 0)
+			: 0;
+	const basePrice =
+		appliedConfig.payment?.per === 'hour'
+			? Math.ceil((baseUnit * (Date.parse(body.end) - Date.parse(body.start))) / 3600000)
+			: baseUnit;
+	const totalAmountMinor = basePrice + extraTotal;
+	if (
+		!preview &&
+		body.expectedTotalMinor !== undefined &&
+		body.expectedTotalMinor !== totalAmountMinor
+	)
+		return extraError('The price changed. Review the booking again.');
+	const paymentPolicy = appliedConfig.payment
+		? { ...appliedConfig.payment, amountMinor: totalAmountMinor }
+		: undefined;
 	const paymentIsRequired =
 		decision.requiresPayment || (paymentPolicy !== undefined && paymentPolicy.mode !== 'none');
 	if (paymentIsRequired && !paymentPolicy?.amountMinor) {
@@ -701,6 +744,24 @@ export function createBookingOp(
 			: needsApproval
 				? 'pending_approval'
 				: 'confirmed';
+	if (preview)
+		return {
+			status: 200,
+			body: {
+				allowed: true,
+				slotFree: true,
+				status,
+				reasons: [],
+				extras: selectedExtras,
+				price: {
+					amountMinor: totalAmountMinor,
+					currency: 'VND',
+					breakdown: { extras: selectedExtras },
+				},
+				appliedConfig,
+				trace: [],
+			},
+		};
 	const now = nowInSiteOffset(DEMO_SITE_TIMEZONE_OFFSET);
 	const bookingId = uuidv7();
 	const paymentId =
@@ -720,6 +781,10 @@ export function createBookingOp(
 		end: body.end,
 		status,
 		customFieldValues: body.customFieldValues ?? {},
+		formSnapshot: { ...resolveBookingForm(resource), origin: 'snapshot' },
+		extras: selectedExtras,
+		totalAmountMinor,
+		currency: 'VND',
 		appliedConfig,
 		paymentId,
 		history: [
@@ -881,4 +946,8 @@ export function rejectOp(bookingId: string, body: RejectBookingRequest): Operati
 		status: 200,
 		body: transition(found, 'rejected', { type: 'user', id: DEMO_OPERATOR_ID }, body.reason),
 	};
+}
+
+export function previewBookingOp(body: CreateBookingRequest): OperationResult<unknown> {
+	return createBookingOp(body, 'preview-only', true);
 }

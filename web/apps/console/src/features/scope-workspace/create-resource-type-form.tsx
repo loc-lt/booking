@@ -6,7 +6,11 @@ import {
 	useListResourceTypes,
 } from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
-import { FieldDefinitionsEditor, nameToKey } from '@booking-core/custom-fields';
+import {
+	FieldDefinitionsEditor,
+	fieldOptionsAreValid,
+	nameToKey,
+} from '@booking-core/custom-fields';
 import { Button, ClearableInput, Icon, Label } from '@booking-core/ui';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
@@ -43,6 +47,12 @@ const formSchema = schemas.createResourceTypeBody
 	.superRefine((values, context) => {
 		const keys = new Set<string>();
 		values.fields.forEach((field, index) => {
+			if (!fieldOptionsAreValid(field))
+				context.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ['fields', index, 'label'],
+					message: 'Give each option a name with letters and a distinct generated value.',
+				});
 			if (keys.has(field.key)) {
 				context.addIssue({
 					code: z.ZodIssueCode.custom,
@@ -162,6 +172,7 @@ export function CreateResourceTypeForm({
 					name='fields'
 					render={({ field }) => (
 						<FieldDefinitionsEditor
+							fixedScope='resource'
 							errors={Object.fromEntries(
 								(field.value ?? []).flatMap((_, index) => {
 									const message =

@@ -8,7 +8,10 @@
  */
 
 export interface RefundRule {
-  /** Cancelling at least this many minutes before the booking's start refunds `percent`. Rules are checked in the order given; the first one the cancellation qualifies for applies. */
+  /**
+   * Cancelling at least this many minutes before the booking's start refunds `percent`. Rules are checked in the order given; the first one the cancellation qualifies for applies.
+   * @minimum 0
+   */
   minutesBefore: number;
   /**
    * @minimum 0

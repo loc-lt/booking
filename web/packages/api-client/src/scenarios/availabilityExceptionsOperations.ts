@@ -128,7 +128,8 @@ function computeAffectedBookings(
 	return allBookings.filter((booking) => {
 		if (!ACTIVE_BOOKING_STATUSES.has(booking.status)) return false;
 		const scopeMatches = exception.resourceId
-			? booking.resourceId === exception.resourceId
+			? booking.resourceId === exception.resourceId ||
+				booking.extras?.some((extra) => extra.resourceId === exception.resourceId)
 			: booking.siteId === exception.siteId &&
 				(!exception.resourceTypeId || booking.resourceTypeId === exception.resourceTypeId);
 		return scopeMatches && overlaps(exception.start, exception.end, booking.start, booking.end);

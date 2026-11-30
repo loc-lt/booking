@@ -1,5 +1,10 @@
 import { ApiError, useGetBooking, useListResources } from '@booking-core/api-client';
-import { BOOKING_STATUS_LABELS, BookingCard } from '@booking-core/booking-ui';
+import {
+	BOOKING_STATUS_LABELS,
+	BookingCard,
+	BookingExtrasSummary,
+	formatBookingMoney,
+} from '@booking-core/booking-ui';
 import { Skeleton } from '@booking-core/ui';
 import { Link } from '@tanstack/react-router';
 
@@ -38,6 +43,12 @@ export function BookingConfirmationPage({ bookingId }: { bookingId: string }) {
 					: `Booking ${BOOKING_STATUS_LABELS[booking.status].toLowerCase()}`}
 			</h1>
 			<BookingCard booking={booking} resourceLabel={resourceLabel} />
+			<BookingExtrasSummary extras={booking.extras ?? []} />
+			{booking.totalAmountMinor !== undefined && booking.currency && (
+				<p className='font-medium'>
+					Total: {formatBookingMoney(booking.totalAmountMinor, booking.currency)}
+				</p>
+			)}
 			{booking.status === 'awaiting_payment' && (
 				<p className='text-muted-foreground text-sm'>
 					Payment is required before this booking can proceed. Contact the operator to arrange

@@ -1,6 +1,10 @@
 import { createServer } from 'node:http';
 import {
+	listBookingFormsOp,getBookingFormOp,saveBookingFormOp,publishBookingFormOp,deleteBookingFormOp,getResourceBookingFormOp,
 	activateResourceOp,
+	bulkResourceActionOp,
+ getResourceTypeServicesOp, setResourceTypeServicesOp,
+ listExtrasOp, saveExtraOp, previewBookingOp,
 	approveOp,
 	cancelOp,
 	checkInOp,
@@ -15,6 +19,8 @@ import {
 	deactivateResourceOp,
 	deleteAvailabilityExceptionOp,
 	deleteResourceHoursOp,
+	deleteResourceOp,
+	deleteResourceTypeOp,
 	deleteRuleOp,
 	getBookingOp,
 	getPaymentOp,
@@ -68,6 +74,20 @@ const PORT = Number(process.env.PORT ?? 4000);
 const API_BASE = '/api/v1';
 
 const ROUTES = [
+ {method:'GET',pattern:/^\/booking-forms$/,handler:ctx=>listBookingFormsOp({limit:ctx.query.get('limit'),cursor:ctx.query.get('cursor')})},
+ {method:'POST',pattern:/^\/booking-forms$/,handler:ctx=>saveBookingFormOp(ctx.body)},
+ {method:'GET',pattern:/^\/booking-forms\/([^/]+)$/,handler:(_ctx,[id])=>getBookingFormOp(id)},
+ {method:'PATCH',pattern:/^\/booking-forms\/([^/]+)$/,handler:(ctx,[id])=>saveBookingFormOp(ctx.body,id)},
+ {method:'DELETE',pattern:/^\/booking-forms\/([^/]+)$/,handler:(_ctx,[id])=>deleteBookingFormOp(id)},
+ {method:'POST',pattern:/^\/booking-forms\/([^/]+)\/publish$/,handler:(ctx,[id])=>publishBookingFormOp(id,ctx.body)},
+ {method:'GET',pattern:/^\/resources\/([^/]+)\/booking-form$/,handler:(_ctx,[id])=>getResourceBookingFormOp(id)},
+ {method: 'GET', pattern: /^\/resource-types\/([^/]+)\/sites\/([^/]+)\/services$/, handler: (_ctx, [typeId, siteId]) => getResourceTypeServicesOp(typeId, siteId)},
+ {method: 'PUT', pattern: /^\/resource-types\/([^/]+)\/sites\/([^/]+)\/services$/, handler: (ctx, [typeId, siteId]) => setResourceTypeServicesOp(typeId, siteId, ctx.body)},
+
+ {method: 'GET', pattern: /^\/extras$/, handler: (ctx) => listExtrasOp({limit: ctx.query.get('limit'), cursor: ctx.query.get('cursor')})},
+ {method: 'POST', pattern: /^\/extras$/, handler: (ctx) => saveExtraOp(ctx.body)},
+ {method: 'PATCH', pattern: /^\/extras\/([^/]+)$/, handler: (ctx, [id]) => saveExtraOp(ctx.body, id)},
+ {method: 'POST', pattern: /^\/bookings\/preview$/, handler: (ctx) => previewBookingOp(ctx.body)},
 	{
 		method: 'GET',
 		pattern: /^\/resource-types$/,
@@ -97,11 +117,14 @@ const ROUTES = [
 			}),
 	},
 	{ method: 'POST', pattern: /^\/resources$/, handler: (ctx) => createResourceOp(ctx.body) },
+	{ method: 'POST', pattern: /^\/resources\/bulk-action$/, handler: (ctx) => bulkResourceActionOp(ctx.body, listAllBookings()) },
+	{ method: 'DELETE', pattern: /^\/resources\/([^/]+)$/, handler: (_ctx, [id]) => deleteResourceOp(id, listAllBookings()) },
+	{ method: 'DELETE', pattern: /^\/resource-types\/([^/]+)$/, handler: (_ctx, [id]) => deleteResourceTypeOp(id) },
 	{ method: 'GET', pattern: /^\/resources\/([^/]+)$/, handler: (_ctx, [id]) => getResourceOp(id) },
 	{
 		method: 'PATCH',
 		pattern: /^\/resources\/([^/]+)$/,
-		handler: (ctx, [id]) => updateResourceOp(id, ctx.body),
+		handler: (ctx, [id]) => updateResourceOp(id, ctx.body, listAllBookings()),
 	},
 	{
 		method: 'POST',

@@ -7,7 +7,10 @@
  * OpenAPI spec version: 1
  */
 import type { Uuid } from "./uuid";
+import type { AvailabilityExceptionSiteId } from "./availabilityExceptionSiteId";
+import type { AvailabilityExceptionResourceId } from "./availabilityExceptionResourceId";
 import type { AvailabilityExceptionKind } from "./availabilityExceptionKind";
+import type { AvailabilityExceptionCreatedBy } from "./availabilityExceptionCreatedBy";
 
 /**
  * A one-off block or extra opening over a clock-time range, scoped to a site (every resource there), a resource type within one site, or a single resource. A resource type is never scoped across every site, because one absolute timestamp range cannot express the same local wall-clock period in multiple site timezones. Replaces the old resource-type-level `blackoutDates` with clock-time precision, reversible records, and affected-booking reporting.
@@ -15,18 +18,32 @@ import type { AvailabilityExceptionKind } from "./availabilityExceptionKind";
  */
 export interface AvailabilityException {
   id: Uuid;
-  /** Set for a site-wide or site-plus-resource-type exception. */
-  siteId?: Uuid;
+  /**
+   * Set for a site-wide or site-plus-resource-type exception.
+   * @nullable
+   */
+  siteId?: AvailabilityExceptionSiteId;
   /** Set together with `siteId` to target every resource of this type at that site. Never set by itself. */
   resourceTypeId?: Uuid;
-  /** Set by itself for a single-resource exception. */
-  resourceId?: Uuid;
+  /**
+   * Set by itself for a single-resource exception.
+   * @nullable
+   */
+  resourceId?: AvailabilityExceptionResourceId;
   kind: AvailabilityExceptionKind;
   start: string;
   end: string;
-  /** A short machine-readable reason, e.g. "public_holiday", "maintenance". Free-form; no fixed catalogue yet. */
-  reasonCode?: string;
-  /** Free-text detail shown to an admin, e.g. "HVAC replacement". */
-  note?: string;
+  /**
+   * A short machine-readable reason, e.g. "public_holiday", "maintenance". Free-form; no fixed catalogue yet.
+   * @nullable
+   */
+  reasonCode?: string | null;
+  /**
+   * Free-text detail shown to an admin, e.g. "HVAC replacement".
+   * @nullable
+   */
+  note?: string | null;
   createdAt: string;
+  /** @nullable */
+  createdBy?: AvailabilityExceptionCreatedBy;
 }

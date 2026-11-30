@@ -18,23 +18,307 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  BookingForm,
+  BookingFormInput,
+  BookingFormList,
+  BulkResourceActionRequest,
+  BulkResourceActionResponse,
   CreateResourceRequest,
+  Extra,
+  ExtraInput,
+  ExtraList,
   ForbiddenResponse,
   InvalidTransitionResponse,
+  ListBookingFormsParams,
+  ListExtrasParams,
   ListResourcesParams,
   NotFoundResponse,
   OpeningHours,
+  PublishBookingFormRequest,
+  ResolvedBookingForm,
   Resource,
   ResourceList,
+  ResourceMoveRequest,
   SetOpeningHoursRequest,
   SetResourceMaintenanceRequest,
+  StaleVersionResponse,
   UnauthenticatedResponse,
+  UpdateBookingFormRequest,
   UpdateResourceRequest,
+  Uuid,
   ValidationFailedResponse,
 } from "../../models";
 
 import { apiFetch } from "../../../client";
 
+/**
+ * Lists the tenant catalog, including inactive extras for administration.
+ * @summary List booking extras
+ */
+export const listExtras = (params?: ListExtrasParams, signal?: AbortSignal) => {
+  return apiFetch<ExtraList>({ url: `/extras`, method: "GET", params, signal });
+};
+
+export const getListExtrasQueryKey = (params?: ListExtrasParams) => {
+  return [`/extras`, ...(params ? [params] : [])] as const;
+};
+
+export const getListExtrasQueryOptions = <
+  TData = Awaited<ReturnType<typeof listExtras>>,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
+>(
+  params?: ListExtrasParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listExtras>>,
+      TError,
+      TData
+    >;
+  },
+) => {
+  const { query: queryOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListExtrasQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listExtras>>> = ({
+    signal,
+  }) => listExtras(params, signal);
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listExtras>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListExtrasQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listExtras>>
+>;
+export type ListExtrasQueryError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary List booking extras
+ */
+
+export function useListExtras<
+  TData = Awaited<ReturnType<typeof listExtras>>,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
+>(
+  params?: ListExtrasParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listExtras>>,
+      TError,
+      TData
+    >;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListExtrasQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  query.queryKey = queryOptions.queryKey;
+
+  return query;
+}
+
+/**
+ * Creates a fixed-price service, item, or equipment extra at a site.
+ * @summary Create a booking extra
+ */
+export const createExtra = (extraInput: ExtraInput, signal?: AbortSignal) => {
+  return apiFetch<Extra>({
+    url: `/extras`,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    data: extraInput,
+    signal,
+  });
+};
+
+export const getCreateExtraMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createExtra>>,
+    TError,
+    { data: ExtraInput },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createExtra>>,
+  TError,
+  { data: ExtraInput },
+  TContext
+> => {
+  const mutationKey = ["createExtra"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createExtra>>,
+    { data: ExtraInput }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createExtra(data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateExtraMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createExtra>>
+>;
+export type CreateExtraMutationBody = ExtraInput;
+export type CreateExtraMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary Create a booking extra
+ */
+export const useCreateExtra = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createExtra>>,
+    TError,
+    { data: ExtraInput },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createExtra>>,
+  TError,
+  { data: ExtraInput },
+  TContext
+> => {
+  const mutationOptions = getCreateExtraMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * Replaces catalog settings for future bookings. Existing booking snapshots are unchanged; siteId cannot change.
+ * @summary Update a booking extra
+ */
+export const updateExtra = (extraId: Uuid, extraInput: ExtraInput) => {
+  return apiFetch<Extra>({
+    url: `/extras/${extraId}`,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    data: extraInput,
+  });
+};
+
+export const getUpdateExtraMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateExtra>>,
+    TError,
+    { extraId: Uuid; data: ExtraInput },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateExtra>>,
+  TError,
+  { extraId: Uuid; data: ExtraInput },
+  TContext
+> => {
+  const mutationKey = ["updateExtra"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateExtra>>,
+    { extraId: Uuid; data: ExtraInput }
+  > = (props) => {
+    const { extraId, data } = props ?? {};
+
+    return updateExtra(extraId, data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateExtraMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateExtra>>
+>;
+export type UpdateExtraMutationBody = ExtraInput;
+export type UpdateExtraMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary Update a booking extra
+ */
+export const useUpdateExtra = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateExtra>>,
+    TError,
+    { extraId: Uuid; data: ExtraInput },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateExtra>>,
+  TError,
+  { extraId: Uuid; data: ExtraInput },
+  TContext
+> => {
+  const mutationOptions = getUpdateExtraMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
 /**
  * Lists the tenant's resources, optionally filtered by type or site.
  * @summary List resources
@@ -57,7 +341,10 @@ export const getListResourcesQueryKey = (params?: ListResourcesParams) => {
 
 export const getListResourcesQueryOptions = <
   TData = Awaited<ReturnType<typeof listResources>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ValidationFailedResponse,
 >(
   params?: ListResourcesParams,
   options?: {
@@ -88,7 +375,8 @@ export type ListResourcesQueryResult = NonNullable<
 >;
 export type ListResourcesQueryError =
   | UnauthenticatedResponse
-  | ForbiddenResponse;
+  | ForbiddenResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary List resources
@@ -96,7 +384,10 @@ export type ListResourcesQueryError =
 
 export function useListResources<
   TData = Awaited<ReturnType<typeof listResources>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ValidationFailedResponse,
 >(
   params?: ListResourcesParams,
   options?: {
@@ -214,6 +505,867 @@ export const useCreateResource = <
   return useMutation(mutationOptions);
 };
 /**
+ * List reusable booking forms.
+ * @summary List reusable booking forms.
+ */
+export const listBookingForms = (
+  params?: ListBookingFormsParams,
+  signal?: AbortSignal,
+) => {
+  return apiFetch<BookingFormList>({
+    url: `/booking-forms`,
+    method: "GET",
+    params,
+    signal,
+  });
+};
+
+export const getListBookingFormsQueryKey = (
+  params?: ListBookingFormsParams,
+) => {
+  return [`/booking-forms`, ...(params ? [params] : [])] as const;
+};
+
+export const getListBookingFormsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listBookingForms>>,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | StaleVersionResponse
+    | ValidationFailedResponse,
+>(
+  params?: ListBookingFormsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listBookingForms>>,
+      TError,
+      TData
+    >;
+  },
+) => {
+  const { query: queryOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListBookingFormsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listBookingForms>>
+  > = ({ signal }) => listBookingForms(params, signal);
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listBookingForms>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListBookingFormsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listBookingForms>>
+>;
+export type ListBookingFormsQueryError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | StaleVersionResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary List reusable booking forms.
+ */
+
+export function useListBookingForms<
+  TData = Awaited<ReturnType<typeof listBookingForms>>,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | StaleVersionResponse
+    | ValidationFailedResponse,
+>(
+  params?: ListBookingFormsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listBookingForms>>,
+      TError,
+      TData
+    >;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListBookingFormsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  query.queryKey = queryOptions.queryKey;
+
+  return query;
+}
+
+/**
+ * Create a booking form draft.
+ * @summary Create a booking form draft.
+ */
+export const createBookingForm = (
+  bookingFormInput: BookingFormInput,
+  signal?: AbortSignal,
+) => {
+  return apiFetch<BookingForm>({
+    url: `/booking-forms`,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    data: bookingFormInput,
+    signal,
+  });
+};
+
+export const getCreateBookingFormMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | StaleVersionResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createBookingForm>>,
+    TError,
+    { data: BookingFormInput },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createBookingForm>>,
+  TError,
+  { data: BookingFormInput },
+  TContext
+> => {
+  const mutationKey = ["createBookingForm"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createBookingForm>>,
+    { data: BookingFormInput }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createBookingForm(data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateBookingFormMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createBookingForm>>
+>;
+export type CreateBookingFormMutationBody = BookingFormInput;
+export type CreateBookingFormMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | StaleVersionResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary Create a booking form draft.
+ */
+export const useCreateBookingForm = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | StaleVersionResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createBookingForm>>,
+    TError,
+    { data: BookingFormInput },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createBookingForm>>,
+  TError,
+  { data: BookingFormInput },
+  TContext
+> => {
+  const mutationOptions = getCreateBookingFormMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * Get a form and its current draft.
+ * @summary Get a form and its current draft.
+ */
+export const getBookingForm = (formId: string, signal?: AbortSignal) => {
+  return apiFetch<BookingForm>({
+    url: `/booking-forms/${formId}`,
+    method: "GET",
+    signal,
+  });
+};
+
+export const getGetBookingFormQueryKey = (formId?: string) => {
+  return [`/booking-forms/${formId}`] as const;
+};
+
+export const getGetBookingFormQueryOptions = <
+  TData = Awaited<ReturnType<typeof getBookingForm>>,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | StaleVersionResponse
+    | ValidationFailedResponse,
+>(
+  formId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getBookingForm>>,
+      TError,
+      TData
+    >;
+  },
+) => {
+  const { query: queryOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetBookingFormQueryKey(formId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getBookingForm>>> = ({
+    signal,
+  }) => getBookingForm(formId, signal);
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!formId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getBookingForm>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetBookingFormQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getBookingForm>>
+>;
+export type GetBookingFormQueryError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | StaleVersionResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary Get a form and its current draft.
+ */
+
+export function useGetBookingForm<
+  TData = Awaited<ReturnType<typeof getBookingForm>>,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | StaleVersionResponse
+    | ValidationFailedResponse,
+>(
+  formId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getBookingForm>>,
+      TError,
+      TData
+    >;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetBookingFormQueryOptions(formId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  query.queryKey = queryOptions.queryKey;
+
+  return query;
+}
+
+/**
+ * Save a form draft without changing published questions.
+ * @summary Save a form draft without changing published questions.
+ */
+export const updateBookingForm = (
+  formId: string,
+  updateBookingFormRequest: UpdateBookingFormRequest,
+) => {
+  return apiFetch<BookingForm>({
+    url: `/booking-forms/${formId}`,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    data: updateBookingFormRequest,
+  });
+};
+
+export const getUpdateBookingFormMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | StaleVersionResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateBookingForm>>,
+    TError,
+    { formId: string; data: UpdateBookingFormRequest },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateBookingForm>>,
+  TError,
+  { formId: string; data: UpdateBookingFormRequest },
+  TContext
+> => {
+  const mutationKey = ["updateBookingForm"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateBookingForm>>,
+    { formId: string; data: UpdateBookingFormRequest }
+  > = (props) => {
+    const { formId, data } = props ?? {};
+
+    return updateBookingForm(formId, data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateBookingFormMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateBookingForm>>
+>;
+export type UpdateBookingFormMutationBody = UpdateBookingFormRequest;
+export type UpdateBookingFormMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | StaleVersionResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary Save a form draft without changing published questions.
+ */
+export const useUpdateBookingForm = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | StaleVersionResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateBookingForm>>,
+    TError,
+    { formId: string; data: UpdateBookingFormRequest },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateBookingForm>>,
+  TError,
+  { formId: string; data: UpdateBookingFormRequest },
+  TContext
+> => {
+  const mutationOptions = getUpdateBookingFormMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * Archive an unassigned form while preserving historical answers.
+ * @summary Archive an unassigned form while preserving historical answers.
+ */
+export const deleteBookingForm = (formId: string) => {
+  return apiFetch<void>({ url: `/booking-forms/${formId}`, method: "DELETE" });
+};
+
+export const getDeleteBookingFormMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | StaleVersionResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteBookingForm>>,
+    TError,
+    { formId: string },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteBookingForm>>,
+  TError,
+  { formId: string },
+  TContext
+> => {
+  const mutationKey = ["deleteBookingForm"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteBookingForm>>,
+    { formId: string }
+  > = (props) => {
+    const { formId } = props ?? {};
+
+    return deleteBookingForm(formId);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteBookingFormMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteBookingForm>>
+>;
+
+export type DeleteBookingFormMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | StaleVersionResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary Archive an unassigned form while preserving historical answers.
+ */
+export const useDeleteBookingForm = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | StaleVersionResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteBookingForm>>,
+    TError,
+    { formId: string },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteBookingForm>>,
+  TError,
+  { formId: string },
+  TContext
+> => {
+  const mutationOptions = getDeleteBookingFormMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * Publish an immutable form version for future bookings.
+ * @summary Publish an immutable form version for future bookings.
+ */
+export const publishBookingForm = (
+  formId: string,
+  publishBookingFormRequest: PublishBookingFormRequest,
+  signal?: AbortSignal,
+) => {
+  return apiFetch<BookingForm>({
+    url: `/booking-forms/${formId}/publish`,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    data: publishBookingFormRequest,
+    signal,
+  });
+};
+
+export const getPublishBookingFormMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | StaleVersionResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof publishBookingForm>>,
+    TError,
+    { formId: string; data: PublishBookingFormRequest },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof publishBookingForm>>,
+  TError,
+  { formId: string; data: PublishBookingFormRequest },
+  TContext
+> => {
+  const mutationKey = ["publishBookingForm"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof publishBookingForm>>,
+    { formId: string; data: PublishBookingFormRequest }
+  > = (props) => {
+    const { formId, data } = props ?? {};
+
+    return publishBookingForm(formId, data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PublishBookingFormMutationResult = NonNullable<
+  Awaited<ReturnType<typeof publishBookingForm>>
+>;
+export type PublishBookingFormMutationBody = PublishBookingFormRequest;
+export type PublishBookingFormMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | StaleVersionResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary Publish an immutable form version for future bookings.
+ */
+export const usePublishBookingForm = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | StaleVersionResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof publishBookingForm>>,
+    TError,
+    { formId: string; data: PublishBookingFormRequest },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof publishBookingForm>>,
+  TError,
+  { formId: string; data: PublishBookingFormRequest },
+  TContext
+> => {
+  const mutationOptions = getPublishBookingFormMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * Resolve published booking questions from a resource override or type default.
+ * @summary Resolve published booking questions from a resource override or type default.
+ */
+export const getResourceBookingForm = (
+  resourceId: string,
+  signal?: AbortSignal,
+) => {
+  return apiFetch<ResolvedBookingForm>({
+    url: `/resources/${resourceId}/booking-form`,
+    method: "GET",
+    signal,
+  });
+};
+
+export const getGetResourceBookingFormQueryKey = (resourceId?: string) => {
+  return [`/resources/${resourceId}/booking-form`] as const;
+};
+
+export const getGetResourceBookingFormQueryOptions = <
+  TData = Awaited<ReturnType<typeof getResourceBookingForm>>,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | StaleVersionResponse
+    | ValidationFailedResponse,
+>(
+  resourceId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getResourceBookingForm>>,
+      TError,
+      TData
+    >;
+  },
+) => {
+  const { query: queryOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetResourceBookingFormQueryKey(resourceId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getResourceBookingForm>>
+  > = ({ signal }) => getResourceBookingForm(resourceId, signal);
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!resourceId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getResourceBookingForm>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetResourceBookingFormQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getResourceBookingForm>>
+>;
+export type GetResourceBookingFormQueryError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | StaleVersionResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary Resolve published booking questions from a resource override or type default.
+ */
+
+export function useGetResourceBookingForm<
+  TData = Awaited<ReturnType<typeof getResourceBookingForm>>,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | StaleVersionResponse
+    | ValidationFailedResponse,
+>(
+  resourceId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getResourceBookingForm>>,
+      TError,
+      TData
+    >;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetResourceBookingFormQueryOptions(
+    resourceId,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  query.queryKey = queryOptions.queryKey;
+
+  return query;
+}
+
+/**
+ * Applies an action to 1–100 distinct resources. Each resource is checked for management permission at its site and processed independently. Blocked resources do not roll back successful ones. Already-active/inactive targets return unchanged. Deletion uses the same booking and equipment-service checks as individual deletion. Results preserve request order.
+ * @summary Activate, deactivate or delete selected resources
+ */
+export const bulkResourceAction = (
+  bulkResourceActionRequest: BulkResourceActionRequest,
+  signal?: AbortSignal,
+) => {
+  return apiFetch<BulkResourceActionResponse>({
+    url: `/resources/bulk-action`,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    data: bulkResourceActionRequest,
+    signal,
+  });
+};
+
+export const getBulkResourceActionMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof bulkResourceAction>>,
+    TError,
+    { data: BulkResourceActionRequest },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof bulkResourceAction>>,
+  TError,
+  { data: BulkResourceActionRequest },
+  TContext
+> => {
+  const mutationKey = ["bulkResourceAction"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof bulkResourceAction>>,
+    { data: BulkResourceActionRequest }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return bulkResourceAction(data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type BulkResourceActionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof bulkResourceAction>>
+>;
+export type BulkResourceActionMutationBody = BulkResourceActionRequest;
+export type BulkResourceActionMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary Activate, deactivate or delete selected resources
+ */
+export const useBulkResourceAction = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof bulkResourceAction>>,
+    TError,
+    { data: BulkResourceActionRequest },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof bulkResourceAction>>,
+  TError,
+  { data: BulkResourceActionRequest },
+  TContext
+> => {
+  const mutationOptions = getBulkResourceActionMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * Removes a resource from management and availability by archiving it. Booking history and descriptive references are preserved. Refuses deletion while upcoming or running bookings or equipment-service links exist. Archived resources cannot be edited, reactivated, or booked.
+ * @summary Delete a resource
+ */
+export const deleteResource = (resourceId: string) => {
+  return apiFetch<void>({ url: `/resources/${resourceId}`, method: "DELETE" });
+};
+
+export const getDeleteResourceMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | InvalidTransitionResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteResource>>,
+    TError,
+    { resourceId: string },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteResource>>,
+  TError,
+  { resourceId: string },
+  TContext
+> => {
+  const mutationKey = ["deleteResource"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteResource>>,
+    { resourceId: string }
+  > = (props) => {
+    const { resourceId } = props ?? {};
+
+    return deleteResource(resourceId);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteResourceMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteResource>>
+>;
+
+export type DeleteResourceMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | InvalidTransitionResponse;
+
+/**
+ * @summary Delete a resource
+ */
+export const useDeleteResource = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | InvalidTransitionResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteResource>>,
+    TError,
+    { resourceId: string },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteResource>>,
+  TError,
+  { resourceId: string },
+  TContext
+> => {
+  const mutationOptions = getDeleteResourceMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
  * Returns one resource by id.
  * @summary Get a resource
  */
@@ -231,7 +1383,11 @@ export const getGetResourceQueryKey = (resourceId?: string) => {
 
 export const getGetResourceQueryOptions = <
   TData = Awaited<ReturnType<typeof getResource>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
 >(
   resourceId: string,
   options?: {
@@ -268,7 +1424,8 @@ export type GetResourceQueryResult = NonNullable<
 export type GetResourceQueryError =
   | UnauthenticatedResponse
   | ForbiddenResponse
-  | NotFoundResponse;
+  | NotFoundResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary Get a resource
@@ -276,7 +1433,11 @@ export type GetResourceQueryError =
 
 export function useGetResource<
   TData = Awaited<ReturnType<typeof getResource>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
 >(
   resourceId: string,
   options?: {
@@ -299,7 +1460,7 @@ export function useGetResource<
 }
 
 /**
- * Updates a resource's label and/or custom field values. Status changes go through the action endpoints below.
+ * Updates a resource's name, capacity, site, custom values or service overrides. A site move requires management permission at both sites and no upcoming/running bookings or equipment catalog links. Service overrides reset to destination defaults. Optional baseUpdatedAt detects stale edits. Status changes use the action endpoints below.
  * @summary Edit a resource
  */
 export const updateResource = (
@@ -319,6 +1480,7 @@ export const getUpdateResourceMutationOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
+    | StaleVersionResponse
     | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
@@ -363,6 +1525,7 @@ export type UpdateResourceMutationError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | NotFoundResponse
+  | StaleVersionResponse
   | ValidationFailedResponse;
 
 /**
@@ -373,6 +1536,7 @@ export const useUpdateResource = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
+    | StaleVersionResponse
     | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
@@ -415,7 +1579,8 @@ export const getSetResourceMaintenanceMutationOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | InvalidTransitionResponse,
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -459,7 +1624,8 @@ export type SetResourceMaintenanceMutationError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | NotFoundResponse
-  | InvalidTransitionResponse;
+  | InvalidTransitionResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary Put a resource in maintenance
@@ -469,7 +1635,8 @@ export const useSetResourceMaintenance = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | InvalidTransitionResponse,
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -492,10 +1659,16 @@ export const useSetResourceMaintenance = <
  * Moves a resource back to active, from maintenance or inactive.
  * @summary Make bookable again
  */
-export const activateResource = (resourceId: string, signal?: AbortSignal) => {
+export const activateResource = (
+  resourceId: string,
+  resourceMoveRequest?: ResourceMoveRequest,
+  signal?: AbortSignal,
+) => {
   return apiFetch<Resource>({
     url: `/resources/${resourceId}/activate`,
     method: "POST",
+    headers: { "Content-Type": "application/json" },
+    data: resourceMoveRequest,
     signal,
   });
 };
@@ -505,19 +1678,20 @@ export const getActivateResourceMutationOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | InvalidTransitionResponse,
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof activateResource>>,
     TError,
-    { resourceId: string },
+    { resourceId: string; data: ResourceMoveRequest },
     TContext
   >;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof activateResource>>,
   TError,
-  { resourceId: string },
+  { resourceId: string; data: ResourceMoveRequest },
   TContext
 > => {
   const mutationKey = ["activateResource"];
@@ -531,11 +1705,11 @@ export const getActivateResourceMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof activateResource>>,
-    { resourceId: string }
+    { resourceId: string; data: ResourceMoveRequest }
   > = (props) => {
-    const { resourceId } = props ?? {};
+    const { resourceId, data } = props ?? {};
 
-    return activateResource(resourceId);
+    return activateResource(resourceId, data);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -544,12 +1718,13 @@ export const getActivateResourceMutationOptions = <
 export type ActivateResourceMutationResult = NonNullable<
   Awaited<ReturnType<typeof activateResource>>
 >;
-
+export type ActivateResourceMutationBody = ResourceMoveRequest;
 export type ActivateResourceMutationError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | NotFoundResponse
-  | InvalidTransitionResponse;
+  | InvalidTransitionResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary Make bookable again
@@ -559,19 +1734,20 @@ export const useActivateResource = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | InvalidTransitionResponse,
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof activateResource>>,
     TError,
-    { resourceId: string },
+    { resourceId: string; data: ResourceMoveRequest },
     TContext
   >;
 }): UseMutationResult<
   Awaited<ReturnType<typeof activateResource>>,
   TError,
-  { resourceId: string },
+  { resourceId: string; data: ResourceMoveRequest },
   TContext
 > => {
   const mutationOptions = getActivateResourceMutationOptions(options);
@@ -584,11 +1760,14 @@ export const useActivateResource = <
  */
 export const deactivateResource = (
   resourceId: string,
+  resourceMoveRequest?: ResourceMoveRequest,
   signal?: AbortSignal,
 ) => {
   return apiFetch<Resource>({
     url: `/resources/${resourceId}/deactivate`,
     method: "POST",
+    headers: { "Content-Type": "application/json" },
+    data: resourceMoveRequest,
     signal,
   });
 };
@@ -598,19 +1777,20 @@ export const getDeactivateResourceMutationOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | InvalidTransitionResponse,
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof deactivateResource>>,
     TError,
-    { resourceId: string },
+    { resourceId: string; data: ResourceMoveRequest },
     TContext
   >;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof deactivateResource>>,
   TError,
-  { resourceId: string },
+  { resourceId: string; data: ResourceMoveRequest },
   TContext
 > => {
   const mutationKey = ["deactivateResource"];
@@ -624,11 +1804,11 @@ export const getDeactivateResourceMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof deactivateResource>>,
-    { resourceId: string }
+    { resourceId: string; data: ResourceMoveRequest }
   > = (props) => {
-    const { resourceId } = props ?? {};
+    const { resourceId, data } = props ?? {};
 
-    return deactivateResource(resourceId);
+    return deactivateResource(resourceId, data);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -637,12 +1817,13 @@ export const getDeactivateResourceMutationOptions = <
 export type DeactivateResourceMutationResult = NonNullable<
   Awaited<ReturnType<typeof deactivateResource>>
 >;
-
+export type DeactivateResourceMutationBody = ResourceMoveRequest;
 export type DeactivateResourceMutationError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | NotFoundResponse
-  | InvalidTransitionResponse;
+  | InvalidTransitionResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary Take out of service
@@ -652,19 +1833,20 @@ export const useDeactivateResource = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | InvalidTransitionResponse,
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof deactivateResource>>,
     TError,
-    { resourceId: string },
+    { resourceId: string; data: ResourceMoveRequest },
     TContext
   >;
 }): UseMutationResult<
   Awaited<ReturnType<typeof deactivateResource>>,
   TError,
-  { resourceId: string },
+  { resourceId: string; data: ResourceMoveRequest },
   TContext
 > => {
   const mutationOptions = getDeactivateResourceMutationOptions(options);
@@ -689,7 +1871,11 @@ export const getGetResourceHoursQueryKey = (resourceId?: string) => {
 
 export const getGetResourceHoursQueryOptions = <
   TData = Awaited<ReturnType<typeof getResourceHours>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
 >(
   resourceId: string,
   options?: {
@@ -727,7 +1913,8 @@ export type GetResourceHoursQueryResult = NonNullable<
 export type GetResourceHoursQueryError =
   | UnauthenticatedResponse
   | ForbiddenResponse
-  | NotFoundResponse;
+  | NotFoundResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary Get effective weekly opening hours for a resource
@@ -735,7 +1922,11 @@ export type GetResourceHoursQueryError =
 
 export function useGetResourceHours<
   TData = Awaited<ReturnType<typeof getResourceHours>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
 >(
   resourceId: string,
   options?: {
@@ -863,7 +2054,11 @@ export const deleteResourceHours = (resourceId: string) => {
 };
 
 export const getDeleteResourceHoursMutationOptions = <
-  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -906,13 +2101,18 @@ export type DeleteResourceHoursMutationResult = NonNullable<
 export type DeleteResourceHoursMutationError =
   | UnauthenticatedResponse
   | ForbiddenResponse
-  | NotFoundResponse;
+  | NotFoundResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary Restore inheritance from site hours
  */
 export const useDeleteResourceHours = <
-  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<

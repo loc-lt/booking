@@ -9,7 +9,15 @@ from modules.booking.models import BookingStatus
 from modules.booking.service import BookingRequest
 
 
+class ExtraSelection(serializers.Serializer):
+    extraId = serializers.UUIDField()
+    quantity = serializers.IntegerField(min_value=1, max_value=1000)
+
+
 class CreateBookingRequest(serializers.Serializer):
+    expectedFormVersionId = serializers.UUIDField(required=False, allow_null=True)
+    expectedTotalMinor = serializers.IntegerField(min_value=0, required=False)
+    extras = ExtraSelection(many=True, default=list, max_length=100)
     resourceId = serializers.UUIDField()
     memberId = serializers.UUIDField(required=False)
     start = AwareDateTimeField()
@@ -19,10 +27,14 @@ class CreateBookingRequest(serializers.Serializer):
     def create(self, validated_data: dict[str, Any]) -> BookingRequest:
         return BookingRequest(
             resource_id=validated_data["resourceId"],
+            expected_form_version_id=validated_data.get("expectedFormVersionId"),
+            check_form_version="expectedFormVersionId" in validated_data,
             member_id=validated_data.get("memberId"),
             start=validated_data["start"],
             end=validated_data["end"],
             custom_field_values=validated_data["customFieldValues"],
+            extras=validated_data["extras"],
+            expected_total_minor=validated_data.get("expectedTotalMinor"),
         )
 
 

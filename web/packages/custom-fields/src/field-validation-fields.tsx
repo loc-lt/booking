@@ -85,7 +85,7 @@ export function FieldValidationFields({
 		);
 	}
 
-	if (kind === 'array') {
+	if (kind === 'array' || kind === 'multi_reference') {
 		return (
 			<div className='grid grid-cols-2 gap-2'>
 				{numberInput(`${idPrefix}-min-items`, 'Min items', 'minItems', value, onChange)}

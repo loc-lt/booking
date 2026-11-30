@@ -25,6 +25,9 @@ class FieldValidationSerializer(serializers.Serializer):
     minItems = serializers.IntegerField(required=False, min_value=0)
     maxItems = serializers.IntegerField(required=False, min_value=1)
     targetResourceTypeId = serializers.UUIDField(required=False)
+    targetResourceTypeIds = serializers.ListField(
+        child=serializers.UUIDField(), min_length=1, max_length=100, required=False
+    )
 
     def to_internal_value(self, data: Any) -> dict[str, Any]:
         value = super().to_internal_value(data)
@@ -108,7 +111,7 @@ class AvailabilityConfigMixin(serializers.Serializer):
         config = attrs.pop("availabilityConfig", None)
         if config:
             attrs["slotMinutes"] = config["slotMinutes"]
-            attrs["flowConfig"]["buffers"] = {
+            attrs.setdefault("flowConfig", {})["buffers"] = {
                 "beforeMinutes": 0,
                 "afterMinutes": config["bufferMinutes"],
             }
@@ -116,6 +119,7 @@ class AvailabilityConfigMixin(serializers.Serializer):
 
 
 class CreateResourceTypeRequest(AvailabilityConfigMixin):
+    bookingFormId = serializers.UUIDField(required=False, allow_null=True)
     key = serializers.RegexField(KEY_REGEX, max_length=63)
     label = serializers.CharField(max_length=200)
     slotMinutes = serializers.IntegerField(required=False, default=30)
@@ -124,10 +128,13 @@ class CreateResourceTypeRequest(AvailabilityConfigMixin):
 
 
 class UpdateResourceTypeRequest(AvailabilityConfigMixin):
+    bookingFormId = serializers.UUIDField(required=False, allow_null=True)
+    baseUpdatedAt = serializers.DateTimeField(required=False)
+    fields = FieldDefinitionSerializer(many=True, required=False)
     baseVersion = serializers.IntegerField(min_value=1)
     label = serializers.CharField(max_length=200, required=False)
     slotMinutes = serializers.IntegerField(required=False)
-    flowConfig = FlowConfigSerializer()
+    flowConfig = FlowConfigSerializer(required=False)
 
 
 class AddFieldsRequest(serializers.Serializer):
@@ -139,6 +146,12 @@ class RestoreVersionRequest(serializers.Serializer):
 
 
 class CreateResourceRequest(serializers.Serializer):
+    bookingFormId = serializers.UUIDField(required=False, allow_null=True)
+    bookingFormMode = serializers.ChoiceField(choices=["inherit", "form", "none"], required=False)
+    excludedExtraIds = serializers.ListField(
+        child=serializers.UUIDField(), max_length=100, default=list
+    )
+    extraIds = serializers.ListField(child=serializers.UUIDField(), max_length=100, default=list)
     resourceTypeId = serializers.UUIDField()
     siteId = serializers.UUIDField()
     label = serializers.CharField(max_length=200)
@@ -147,12 +160,33 @@ class CreateResourceRequest(serializers.Serializer):
 
 
 class UpdateResourceRequest(serializers.Serializer):
+    bookingFormId = serializers.UUIDField(required=False, allow_null=True)
+    bookingFormMode = serializers.ChoiceField(choices=["inherit", "form", "none"], required=False)
+    baseUpdatedAt = serializers.DateTimeField(required=False)
+    siteId = serializers.UUIDField(required=False)
+    capacity = serializers.IntegerField(required=False, min_value=1, max_value=10000)
+    excludedExtraIds = serializers.ListField(
+        child=serializers.UUIDField(), max_length=100, required=False
+    )
+    extraIds = serializers.ListField(child=serializers.UUIDField(), max_length=100, required=False)
     label = serializers.CharField(max_length=200, required=False)
     customFieldValues = serializers.DictField(required=False)
 
 
 class ResourceMoveRequest(serializers.Serializer):
     reason = serializers.CharField(max_length=500, required=False, allow_blank=True)
+
+
+class BulkResourceActionRequest(serializers.Serializer):
+    bookingFormId = serializers.UUIDField(required=False, allow_null=True)
+    bookingFormMode = serializers.ChoiceField(choices=["inherit", "form", "none"], required=False)
+    action = serializers.ChoiceField(choices=["activate", "deactivate", "delete", "assign_form"])
+    resourceIds = serializers.ListField(child=serializers.UUIDField(), min_length=1, max_length=100)
+
+    def validate_resourceIds(self, value):
+        if len(value) != len(set(value)):
+            raise serializers.ValidationError("Choose distinct resources.")
+        return value
 
 
 class CreateSiteRequest(serializers.Serializer):
@@ -171,3 +205,38 @@ class ResourceListQuery(serializers.Serializer):
     resourceTypeId = serializers.UUIDField(required=False)
     siteId = serializers.UUIDField(required=False)
     status = serializers.ChoiceField(choices=["active", "maintenance", "inactive"], required=False)
+
+
+class ExtraInput(serializers.Serializer):
+    siteId = serializers.UUIDField()
+    name = serializers.CharField(max_length=200)
+    kind = serializers.ChoiceField(choices=["service", "item", "resource"])
+    resourceId = serializers.UUIDField(required=False, allow_null=True)
+    unitPriceMinor = serializers.IntegerField(min_value=0, max_value=1000000000000)
+    maxQuantity = serializers.IntegerField(min_value=1, max_value=1000)
+    active = serializers.BooleanField()
+
+
+class SetResourceTypeServicesRequest(serializers.Serializer):
+    extraIds = serializers.ListField(child=serializers.UUIDField(), max_length=100)
+    baseVersion = serializers.IntegerField(min_value=0)
+
+
+class BookingQuestionSerializer(FieldDefinitionSerializer):
+    scope = serializers.ChoiceField(choices=["booking"], default="booking")
+
+
+class BookingFormInput(serializers.Serializer):
+    name = serializers.CharField(max_length=200)
+    description = serializers.CharField(
+        max_length=2000, required=False, default="", allow_blank=True
+    )
+    fields = BookingQuestionSerializer(many=True, max_length=100)
+
+
+class UpdateBookingFormRequest(BookingFormInput):
+    baseVersion = serializers.IntegerField(min_value=1)
+
+
+class PublishBookingFormRequest(serializers.Serializer):
+    baseVersion = serializers.IntegerField(min_value=1)

@@ -6,9 +6,10 @@
 
  * OpenAPI spec version: 1
  */
-import type { ProblemDetails } from "./problemDetails";
+import type { BookingPreviewPriceBreakdown } from "./bookingPreviewPriceBreakdown";
 
-/**
- * Someone else holds the slot.
- */
-export type SlotTakenResponse = ProblemDetails;
+export type BookingPreviewPrice = {
+  amountMinor: number;
+  currency: string;
+  breakdown?: BookingPreviewPriceBreakdown;
+};

@@ -12,7 +12,7 @@ import { HttpResponse, delay, http } from "msw";
 import type { RequestHandlerOptions } from "msw";
 
 import { PaymentStatus, RefundStatus } from "../../models";
-import type { Payment, PaymentList, Refund } from "../../models";
+import type { Payment, PaymentList, Refund, WebhookAck } from "../../models";
 
 export const getGetPaymentResponseMock = (
   overrideResponse: Partial<Payment> = {},
@@ -40,6 +40,94 @@ export const getGetPaymentResponseMock = (
   ]),
   createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
   updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  gateway: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  sessionId: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    undefined,
+  ]),
+  paidAt: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([
+      `${faker.date.past().toISOString().split(".")[0]}Z`,
+      null,
+    ]),
+    undefined,
+  ]),
+  refunds: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      id: faker.string.uuid(),
+      paymentId: faker.string.uuid(),
+      status: faker.helpers.arrayElement(Object.values(RefundStatus)),
+      amountMinor: faker.number.int({ min: undefined, max: undefined }),
+      reasonCode: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+      appliedRule: faker.helpers.arrayElement([{}, undefined]),
+      completedAt: faker.helpers.arrayElement([
+        faker.helpers.arrayElement([
+          `${faker.date.past().toISOString().split(".")[0]}Z`,
+          null,
+        ]),
+        undefined,
+      ]),
+    })),
+    undefined,
+  ]),
+  events: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      id: faker.string.uuid(),
+      paymentId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+      gateway: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      gatewayEventId: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      type: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      signatureVerified: faker.datatype.boolean(),
+      outcome: faker.helpers.arrayElement([
+        "applied",
+        "duplicate",
+        "ignored",
+        "needs_reconciliation",
+      ] as const),
+      receivedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+    })),
+    undefined,
+  ]),
+  history: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      fromStatus: faker.helpers.arrayElement([
+        faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        undefined,
+      ]),
+      toStatus: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      action: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      actorKind: faker.helpers.arrayElement([
+        "user",
+        "system",
+        "gateway",
+        "api_client",
+      ] as const),
+      occurredAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+    })),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -69,6 +157,94 @@ export const getMarkPaymentPaidResponseMock = (
   ]),
   createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
   updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  gateway: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  sessionId: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    undefined,
+  ]),
+  paidAt: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([
+      `${faker.date.past().toISOString().split(".")[0]}Z`,
+      null,
+    ]),
+    undefined,
+  ]),
+  refunds: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      id: faker.string.uuid(),
+      paymentId: faker.string.uuid(),
+      status: faker.helpers.arrayElement(Object.values(RefundStatus)),
+      amountMinor: faker.number.int({ min: undefined, max: undefined }),
+      reasonCode: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+      appliedRule: faker.helpers.arrayElement([{}, undefined]),
+      completedAt: faker.helpers.arrayElement([
+        faker.helpers.arrayElement([
+          `${faker.date.past().toISOString().split(".")[0]}Z`,
+          null,
+        ]),
+        undefined,
+      ]),
+    })),
+    undefined,
+  ]),
+  events: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      id: faker.string.uuid(),
+      paymentId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+      gateway: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      gatewayEventId: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      type: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      signatureVerified: faker.datatype.boolean(),
+      outcome: faker.helpers.arrayElement([
+        "applied",
+        "duplicate",
+        "ignored",
+        "needs_reconciliation",
+      ] as const),
+      receivedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+    })),
+    undefined,
+  ]),
+  history: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      fromStatus: faker.helpers.arrayElement([
+        faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        undefined,
+      ]),
+      toStatus: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      action: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      actorKind: faker.helpers.arrayElement([
+        "user",
+        "system",
+        "gateway",
+        "api_client",
+      ] as const),
+      occurredAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+    })),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -102,6 +278,94 @@ export const getListPaymentsNeedingReconciliationResponseMock = (
     ]),
     createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
     updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+    gateway: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    sessionId: faker.helpers.arrayElement([
+      faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      undefined,
+    ]),
+    paidAt: faker.helpers.arrayElement([
+      faker.helpers.arrayElement([
+        `${faker.date.past().toISOString().split(".")[0]}Z`,
+        null,
+      ]),
+      undefined,
+    ]),
+    refunds: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        id: faker.string.uuid(),
+        paymentId: faker.string.uuid(),
+        status: faker.helpers.arrayElement(Object.values(RefundStatus)),
+        amountMinor: faker.number.int({ min: undefined, max: undefined }),
+        reasonCode: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          undefined,
+        ]),
+        createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+        appliedRule: faker.helpers.arrayElement([{}, undefined]),
+        completedAt: faker.helpers.arrayElement([
+          faker.helpers.arrayElement([
+            `${faker.date.past().toISOString().split(".")[0]}Z`,
+            null,
+          ]),
+          undefined,
+        ]),
+      })),
+      undefined,
+    ]),
+    events: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        id: faker.string.uuid(),
+        paymentId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+        gateway: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        gatewayEventId: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        type: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        signatureVerified: faker.datatype.boolean(),
+        outcome: faker.helpers.arrayElement([
+          "applied",
+          "duplicate",
+          "ignored",
+          "needs_reconciliation",
+        ] as const),
+        receivedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+      })),
+      undefined,
+    ]),
+    history: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        fromStatus: faker.helpers.arrayElement([
+          faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            null,
+          ]),
+          undefined,
+        ]),
+        toStatus: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        action: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        actorKind: faker.helpers.arrayElement([
+          "user",
+          "system",
+          "gateway",
+          "api_client",
+        ] as const),
+        occurredAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+      })),
+      undefined,
+    ]),
   })),
   nextCursor: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -122,6 +386,27 @@ export const getMarkRefundSucceededResponseMock = (
     undefined,
   ]),
   createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  appliedRule: faker.helpers.arrayElement([{}, undefined]),
+  completedAt: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([
+      `${faker.date.past().toISOString().split(".")[0]}Z`,
+      null,
+    ]),
+    undefined,
+  ]),
+  ...overrideResponse,
+});
+
+export const getReceivePaymentWebhookResponseMock = (
+  overrideResponse: Partial<WebhookAck> = {},
+): WebhookAck => ({
+  received: faker.datatype.boolean(),
+  outcome: faker.helpers.arrayElement([
+    "applied",
+    "duplicate",
+    "ignored",
+    "needs_reconciliation",
+  ] as const),
   ...overrideResponse,
 });
 
@@ -239,20 +524,27 @@ export const getMarkRefundSucceededMockHandler = (
 
 export const getReceivePaymentWebhookMockHandler = (
   overrideResponse?:
-    | void
+    | WebhookAck
     | ((
         info: Parameters<Parameters<typeof http.post>[1]>[0],
-      ) => Promise<void> | void),
+      ) => Promise<WebhookAck> | WebhookAck),
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
     "*/webhooks/payments/:gateway/tenants/:tenantId",
     async (info) => {
       await delay(1000);
-      if (typeof overrideResponse === "function") {
-        await overrideResponse(info);
-      }
-      return new HttpResponse(null, { status: 200 });
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getReceivePaymentWebhookResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
     },
     options,
   );

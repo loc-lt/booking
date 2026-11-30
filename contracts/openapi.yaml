@@ -352,7 +352,85 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationFailed"
 
+  /resource-types/{resourceTypeId}/sites/{siteId}/services:
+    parameters:
+      - $ref: "#/components/parameters/TenantId"
+      - $ref: "#/components/parameters/ResourceTypeId"
+      - $ref: "#/components/parameters/SiteId"
+    get:
+      operationId: getResourceTypeServices
+      summary: Read service defaults for a resource type at a site
+      description: Defaults apply to existing and future resources. Resource additions and exclusions are preserved.
+      tags: [resource-types]
+      responses:
+        "200":
+          description: Current service defaults.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResourceTypeServices"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+    put:
+      operationId: setResourceTypeServices
+      summary: Set service defaults for a resource type at a site
+      description: Defaults apply to existing and future resources. Resource additions and exclusions are preserved.
+      tags: [resource-types]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetResourceTypeServicesRequest"
+      responses:
+        "200":
+          description: Current service defaults.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResourceTypeServices"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "409":
+          description: STALE_VERSION — reload the current defaults before editing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+
   /resource-types/{resourceTypeId}:
+    delete:
+      operationId: deleteResourceType
+      summary: Delete a resource type
+      description: Archives an empty resource type across all sites. Refuses deletion while any non-archived resources belong to it. Preserves historical bookings, configurations, and keys; new resources cannot use an archived type.
+      tags: [resource-types]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/ResourceTypeId"
+      responses:
+        "204":
+          description: Deleted. Historical records are retained.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InvalidTransition"
+
     get:
       operationId: getResourceType
       summary: Get a resource type
@@ -382,9 +460,9 @@ paths:
           $ref: "#/components/responses/ValidationFailed"
     patch:
       operationId: updateResourceType
-      summary: Update a resource type's flow config
+      summary: Update a resource type's details, fields or booking policies
       description: |
-        Changes the resource type's booking policies (confirmation, check-in, cancellation). Bookings already made keep the policies they were made under (see `Booking.appliedConfig`). Carries `baseVersion` so a stale edit is rejected instead of silently overwriting a newer change.
+        Updates supplied name, field definitions or booking policies. Existing bookings keep their config snapshots. Carries `baseVersion` for policies and optional `baseUpdatedAt` for details; field edits require `baseUpdatedAt`. Stale edits are rejected. Saved field keys, types, scopes and reference targets cannot change; omitted fields are archived.
       tags:
         - resource-types
       parameters:
@@ -638,6 +716,95 @@ paths:
         "409":
           $ref: "#/components/responses/InvalidTransition"
 
+  /extras:
+    get:
+      operationId: listExtras
+      summary: List booking extras
+      description: Lists the tenant catalog, including inactive extras for administration.
+      tags: [resources]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Booking extras catalog.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtraList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+    post:
+      operationId: createExtra
+      summary: Create a booking extra
+      description: Creates a fixed-price service, item, or equipment extra at a site.
+      tags: [resources]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExtraInput"
+      responses:
+        "201":
+          description: Booking extras catalog.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Extra"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /extras/{extraId}:
+    patch:
+      operationId: updateExtra
+      summary: Update a booking extra
+      description: Replaces catalog settings for future bookings. Existing booking snapshots are unchanged; siteId cannot change.
+      tags: [resources]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - name: extraId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExtraInput"
+      responses:
+        "200":
+          description: Booking extras catalog.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Extra"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
   /resources:
     get:
       operationId: listResources
@@ -708,7 +875,249 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationFailed"
 
+  /booking-forms:
+    get:
+      operationId: listBookingForms
+      summary: List reusable booking forms.
+      description: List reusable booking forms.
+      tags: [resources]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingFormList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/StaleVersion"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+    post:
+      operationId: createBookingForm
+      summary: Create a booking form draft.
+      description: Create a booking form draft.
+      tags: [resources]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BookingFormInput"
+      responses:
+        "201":
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingForm"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/StaleVersion"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /booking-forms/{formId}:
+    get:
+      operationId: getBookingForm
+      summary: Get a form and its current draft.
+      description: Get a form and its current draft.
+      tags: [resources]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/BookingFormId"
+      responses:
+        "200":
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingForm"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/StaleVersion"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+    patch:
+      operationId: updateBookingForm
+      summary: Save a form draft without changing published questions.
+      description: Save a form draft without changing published questions.
+      tags: [resources]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/BookingFormId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateBookingFormRequest"
+      responses:
+        "200":
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingForm"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/StaleVersion"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+    delete:
+      operationId: deleteBookingForm
+      summary: Archive an unassigned form while preserving historical answers.
+      description: Archive an unassigned form while preserving historical answers.
+      tags: [resources]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/BookingFormId"
+      responses:
+        "204":
+          description: Success.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/StaleVersion"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /booking-forms/{formId}/publish:
+    post:
+      operationId: publishBookingForm
+      summary: Publish an immutable form version for future bookings.
+      description: Publish an immutable form version for future bookings.
+      tags: [resources]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/BookingFormId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublishBookingFormRequest"
+      responses:
+        "200":
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingForm"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/StaleVersion"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /resources/{resourceId}/booking-form:
+    get:
+      operationId: getResourceBookingForm
+      summary: Resolve published booking questions from a resource override or type default.
+      description: Resolve published booking questions from a resource override or type default.
+      tags: [resources]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "200":
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResolvedBookingForm"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/StaleVersion"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /resources/bulk-action:
+    post:
+      operationId: bulkResourceAction
+      summary: Activate, deactivate or delete selected resources
+      description: Applies an action to 1–100 distinct resources. Each resource is checked for management permission at its site and processed independently. Blocked resources do not roll back successful ones. Already-active/inactive targets return unchanged. Deletion uses the same booking and equipment-service checks as individual deletion. Results preserve request order.
+      tags: [resources]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BulkResourceActionRequest"
+      responses:
+        "200":
+          description: Per-resource outcomes, including failures.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkResourceActionResponse"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
   /resources/{resourceId}:
+    delete:
+      operationId: deleteResource
+      summary: Delete a resource
+      description: Removes a resource from management and availability by archiving it. Booking history and descriptive references are preserved. Refuses deletion while upcoming or running bookings or equipment-service links exist. Archived resources cannot be edited, reactivated, or booked.
+      tags: [resources]
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "204":
+          description: Deleted. Historical records are retained.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InvalidTransition"
+
     get:
       operationId: getResource
       summary: Get a resource
@@ -739,7 +1148,7 @@ paths:
     patch:
       operationId: updateResource
       summary: Edit a resource
-      description: Updates a resource's label and/or custom field values. Status changes go through the action endpoints below.
+      description: Updates a resource's name, capacity, site, custom values or service overrides. A site move requires management permission at both sites and no upcoming/running bookings or equipment catalog links. Service overrides reset to destination defaults. Optional baseUpdatedAt detects stale edits. Status changes use the action endpoints below.
       tags:
         - resources
       parameters:
@@ -764,6 +1173,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/StaleVersion"
         "422":
           $ref: "#/components/responses/ValidationFailed"
 
@@ -1137,6 +1548,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/StaleVersion"
         "422":
           $ref: "#/components/responses/ValidationFailed"
 
@@ -1593,7 +2006,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          $ref: "#/components/responses/SlotTaken"
+          $ref: "#/components/responses/BookingConflict"
         "422":
           $ref: "#/components/responses/BookingRequestFailed"
 
@@ -2368,6 +2781,12 @@ components:
       bearerFormat: JWT
 
   parameters:
+    BookingFormId:
+      name: formId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
     TenantId:
       name: X-Tenant-Id
       in: header
@@ -2514,8 +2933,8 @@ components:
           schema:
             $ref: "#/components/schemas/ValidationProblemDetails"
 
-    SlotTaken:
-      description: Someone else holds the slot.
+    BookingConflict:
+      description: SLOT_TAKEN, IDEMPOTENCY_KEY_REUSED, or STALE_VERSION when the displayed booking form changed.
       content:
         application/problem+json:
           schema:
@@ -2529,7 +2948,7 @@ components:
             $ref: "#/components/schemas/ProblemDetails"
 
     StaleVersion:
-      description: The edit was based on an outdated version.
+      description: The configuration changed since the request was prepared.
       content:
         application/problem+json:
           schema:
@@ -2646,6 +3065,8 @@ components:
     FieldType:
       type: string
       description: >
+        `multi_reference` stores a unique array of resource IDs from its allowed resource types.
+        References are descriptive and do not reserve resources.
         `file` and `multi_file` are reserved: there is no upload endpoint yet, so
         defining a field of either type fails with `VALIDATION_FAILED` on
         `fields[i].type`. Consoles should not offer them.
@@ -2663,6 +3084,7 @@ components:
         - url
         - phone
         - reference
+        - multi_reference
         - file
         - multi_file
 
@@ -2714,6 +3136,14 @@ components:
           items:
             type: string
           description: For file/multi_file fields, e.g. ["application/pdf", "image/png"]. Empty or absent means any type.
+        targetResourceTypeIds:
+          type: array
+          minItems: 1
+          maxItems: 100
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/Uuid"
+          description: Required for multi_reference fields. Allowed resource types, fixed when the field is saved. Values are unique resource IDs (up to 100); minItems and maxItems can further constrain selection. Required fields need at least one resource.
         targetResourceTypeId:
           allOf:
             - $ref: "#/components/schemas/Uuid"
@@ -3514,6 +3944,10 @@ components:
       type: object
       required: [allowed, status, reasons, slotFree, price, appliedConfig, trace]
       properties:
+        extras:
+          type: array
+          items:
+            $ref: "#/components/schemas/BookingExtra"
         allowed:
           type: boolean
           description: True when every step passes and the slot is free right now.
@@ -3788,6 +4222,11 @@ components:
         - createdAt
         - updatedAt
       properties:
+        bookingFormId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Default published booking form; null means no managed default.
         id:
           $ref: "#/components/schemas/Uuid"
         key:
@@ -3831,6 +4270,11 @@ components:
         - flowConfig
         - availabilityConfig
       properties:
+        bookingFormId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Default published booking form; null means no managed default.
         key:
           type: string
           pattern: ^[a-z][a-z0-9_]*$
@@ -3854,9 +4298,21 @@ components:
       type: object
       required:
         - baseVersion
-        - flowConfig
-        - availabilityConfig
       properties:
+        bookingFormId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Default published booking form; null means no managed default.
+        baseUpdatedAt:
+          type: string
+          format: date-time
+          description: Original updatedAt. Required when editing field definitions; stale edits are rejected.
+        fields:
+          type: array
+          description: Complete active field definitions. Omitted existing fields are archived. Saved keys, types, scopes and reference targets are immutable.
+          items:
+            $ref: "#/components/schemas/FieldDefinition"
         baseVersion:
           type: integer
           description: The resource type's `version` this edit was based on. Stale → `STALE_VERSION`.
@@ -4051,6 +4507,117 @@ components:
             $ref: "#/components/schemas/OpeningHoursRange"
           description: A weekday with no range is closed.
 
+    ExtraInput:
+      type: object
+      required: [siteId, name, kind, unitPriceMinor, maxQuantity, active]
+      properties:
+        siteId:
+          $ref: "#/components/schemas/Uuid"
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        kind:
+          type: string
+          enum: [service, item, resource]
+        resourceId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Required only for resource extras. A specific exclusive resource at the same site; quantity must be one.
+        unitPriceMinor:
+          type: integer
+          minimum: 0
+          maximum: 1000000000000
+          description: Fixed price per unit per booking, in the tenant currency's minor units.
+        maxQuantity:
+          type: integer
+          minimum: 1
+          maximum: 1000
+        active:
+          type: boolean
+    Extra:
+      allOf:
+        - $ref: "#/components/schemas/ExtraInput"
+        - type: object
+          required: [id, currency]
+          properties:
+            id:
+              $ref: "#/components/schemas/Uuid"
+            currency:
+              type: string
+    ExtraList:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Extra"
+        nextCursor:
+          type: string
+          nullable: true
+    ExtraSelection:
+      type: object
+      required: [extraId, quantity]
+      properties:
+        extraId:
+          $ref: "#/components/schemas/Uuid"
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 1000
+    BookingExtra:
+      type: object
+      required: [extraId, name, kind, quantity, unitPriceMinor, amountMinor, currency]
+      properties:
+        extraId:
+          $ref: "#/components/schemas/Uuid"
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [service, item, resource]
+        resourceId:
+          type: string
+          format: uuid
+          nullable: true
+        quantity:
+          type: integer
+        unitPriceMinor:
+          type: integer
+        amountMinor:
+          type: integer
+        currency:
+          type: string
+
+    ResourceTypeServices:
+      type: object
+      required: [extraIds, version]
+      properties:
+        extraIds:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/Uuid"
+        version:
+          type: integer
+          minimum: 0
+    SetResourceTypeServicesRequest:
+      type: object
+      required: [extraIds, baseVersion]
+      properties:
+        extraIds:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/Uuid"
+        baseVersion:
+          type: integer
+          minimum: 0
+
     Resource:
       type: object
       required:
@@ -4063,6 +4630,40 @@ components:
         - createdAt
         - updatedAt
       properties:
+        effectiveBookingFormId:
+          type: string
+          format: uuid
+          nullable: true
+        bookingFormMode:
+          type: string
+          enum: [inherit, form, none]
+          description: Inherit the type default, use a specific form, or ask no questions.
+        bookingFormId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Resource-specific form id when bookingFormMode is form.
+        excludedExtraIds:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/Uuid"
+        additionalExtraIds:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/Uuid"
+        inheritedExtraIds:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/Uuid"
+        extraIds:
+          description: Effective service IDs after inheritance and exclusions.
+          type: array
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/Uuid"
         id:
           $ref: "#/components/schemas/Uuid"
         resourceTypeId:
@@ -4100,10 +4701,190 @@ components:
       description: |
         active ⇄ maintenance and active ⇄ inactive are the only moves (see the /resources/{resourceId}/activate, /deactivate and /maintenance actions). A resource outside active disappears from availability and booking it returns `422 BOOKING_DENIED`.
 
+    BookingFormInput:
+      type: object
+      required: [name, fields]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 2000
+        fields:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/FieldDefinition"
+
+    UpdateBookingFormRequest:
+      allOf:
+        - $ref: "#/components/schemas/BookingFormInput"
+        - type: object
+          required: [baseVersion]
+          properties:
+            baseVersion:
+              type: integer
+              minimum: 1
+
+    PublishBookingFormRequest:
+      type: object
+      required: [baseVersion]
+      properties:
+        baseVersion:
+          type: integer
+          minimum: 1
+
+    BookingForm:
+      allOf:
+        - $ref: "#/components/schemas/BookingFormInput"
+        - type: object
+          required: [id, version, publishedVersion, publishedFields, hasUnpublishedChanges, assignmentCount, createdAt, updatedAt]
+          properties:
+            id:
+              $ref: "#/components/schemas/Uuid"
+            version:
+              type: integer
+            publishedVersion:
+              type: integer
+              nullable: true
+            publishedFields:
+              type: array
+              items:
+                $ref: "#/components/schemas/FieldDefinition"
+            hasUnpublishedChanges:
+              type: boolean
+            assignmentCount:
+              type: integer
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
+
+    BookingFormList:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/BookingForm"
+        nextCursor:
+          type: string
+          nullable: true
+
+    ResolvedBookingForm:
+      type: object
+      required: [formId, versionId, version, name, description, fields, origin]
+      properties:
+        formId:
+          type: string
+          format: uuid
+          nullable: true
+        versionId:
+          type: string
+          format: uuid
+          nullable: true
+        version:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+        fields:
+          type: array
+          items:
+            $ref: "#/components/schemas/FieldDefinition"
+        origin:
+          type: string
+          enum: [resource, type, none, legacy, snapshot]
+
+    BulkResourceActionRequest:
+      type: object
+      required: [action, resourceIds]
+      properties:
+        bookingFormMode:
+          type: string
+          enum: [inherit, form, none]
+        bookingFormId:
+          type: string
+          format: uuid
+          nullable: true
+        action:
+          type: string
+          enum: [activate, deactivate, delete, assign_form]
+        resourceIds:
+          type: array
+          minItems: 1
+          maxItems: 100
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/Uuid"
+
+    BulkResourceActionResult:
+      type: object
+      required: [resourceId, outcome]
+      properties:
+        resourceId:
+          $ref: "#/components/schemas/Uuid"
+        outcome:
+          type: string
+          enum: [updated, unchanged, failed]
+        code:
+          type: string
+          description: Error code for a failed resource, such as FORBIDDEN, NOT_FOUND or INVALID_TRANSITION.
+        message:
+          type: string
+          description: Reason why this resource could not be processed.
+
+    BulkResourceActionResponse:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/BulkResourceActionResult"
+
     UpdateResourceRequest:
       type: object
-      description: Partial update; only label and customFieldValues are editable here. Status changes go through the action endpoints.
+      description: Partial update of name, capacity, site, custom fields and service overrides. Moving sites requires management permission at both sites and no upcoming/running bookings or equipment catalog links; service overrides are cleared and destination defaults apply. Status changes go through the action endpoints.
       properties:
+        bookingFormMode:
+          type: string
+          enum: [inherit, form, none]
+          description: Inherit the type default, use a specific form, or ask no questions.
+        bookingFormId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Resource-specific form id when bookingFormMode is form.
+        siteId:
+          $ref: "#/components/schemas/Uuid"
+        capacity:
+          type: integer
+          minimum: 1
+          maximum: 10000
+        baseUpdatedAt:
+          type: string
+          format: date-time
+          description: Original updatedAt for detecting concurrent edits.
+        excludedExtraIds:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/Uuid"
+        extraIds:
+          description: Per-resource additions to the type defaults.
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/Uuid"
         label:
           type: string
         customFieldValues:
@@ -4210,6 +4991,28 @@ components:
       type: object
       required: [resourceTypeId, siteId, label]
       properties:
+        bookingFormMode:
+          type: string
+          enum: [inherit, form, none]
+          description: Inherit the type default, use a specific form, or ask no questions.
+        bookingFormId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Resource-specific form id when bookingFormMode is form.
+        excludedExtraIds:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/Uuid"
+        extraIds:
+          description: Per-resource additions to the type defaults.
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/Uuid"
         resourceTypeId:
           $ref: "#/components/schemas/Uuid"
         siteId:
@@ -4358,6 +5161,16 @@ components:
         - createdAt
         - updatedAt
       properties:
+        formSnapshot:
+          $ref: "#/components/schemas/ResolvedBookingForm"
+        totalAmountMinor:
+          type: integer
+        currency:
+          type: string
+        extras:
+          type: array
+          items:
+            $ref: "#/components/schemas/BookingExtra"
         id:
           $ref: "#/components/schemas/Uuid"
         resourceId:
@@ -4414,6 +5227,20 @@ components:
       type: object
       required: [resourceId, start, end]
       properties:
+        expectedFormVersionId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Form version displayed to the user. Null expects no questions. A changed effective form returns STALE_VERSION.
+        expectedTotalMinor:
+          type: integer
+          minimum: 0
+          description: Total reviewed by the caller. Creation fails validation if the current quote differs; preview ignores it.
+        extras:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/ExtraSelection"
         resourceId:
           $ref: "#/components/schemas/Uuid"
         memberId:

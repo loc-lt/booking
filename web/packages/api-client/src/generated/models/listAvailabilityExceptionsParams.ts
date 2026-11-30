@@ -23,4 +23,6 @@ export type ListAvailabilityExceptionsParams = {
    * Only exceptions scoped to this resource type within a site.
    */
   resourceTypeId?: Uuid;
+  from?: string;
+  to?: string;
 };

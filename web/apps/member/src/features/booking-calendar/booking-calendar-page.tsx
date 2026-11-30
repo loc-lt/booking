@@ -1,24 +1,34 @@
 import {
+	ApiError,
 	type Booking,
+	type BookingPreview,
 	createBookingWithIdempotencyKey,
+	type ExtraSelection,
+	getGetResourceBookingFormQueryKey,
 	getGetResourceHoursQueryKey,
 	getListAvailabilityExceptionsQueryKey,
 	getListAvailabilityExceptionsQueryOptions,
 	getListBookingsQueryKey,
+	getListExtrasQueryOptions,
 	useAllPages,
 	useCancelBooking,
 	useCreateBooking,
+	useGetResourceBookingForm,
 	useGetResourceHours,
 	useListResourceTypes,
+	usePreviewBooking,
 } from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
 import {
 	availabilityExceptionsForResource,
 	BookingCreatePanel,
 	BookingDetailsPanel,
+	BookingExtrasPicker,
+	BookingExtrasSummary,
 	BookingMonthGrid,
 	BookingTimeGrid,
 	CalendarToolbar,
+	formatBookingMoney,
 	getErrorCode,
 	getErrorDetail,
 	ResourceCardList,
@@ -28,8 +38,9 @@ import {
 	toLocalDate,
 	useBookingCalendarNavigation,
 } from '@booking-core/booking-ui';
-import { isBookingScoped, isResourceScoped } from '@booking-core/custom-fields';
+import { isResourceScoped } from '@booking-core/custom-fields';
 import {
+	Button,
 	Calendar,
 	Card,
 	CardContent,
@@ -57,6 +68,11 @@ export function BookingCalendarPage() {
 	// seeds the create panel once, on a fresh drag) so adjusting the date/time
 	// fields there updates the highlight live without resetting the panel.
 	const [highlightRange, setHighlightRange] = useState<TimeRange | null>(null);
+	const [selectedExtras, setSelectedExtras] = useState<ExtraSelection[]>([]);
+	const [review, setReview] = useState<{ hash: string; quote: BookingPreview }>();
+	const preview = usePreviewBooking();
+	const extrasQuery = useAllPages((cursor) => getListExtrasQueryOptions({ limit: 100, cursor }));
+	const previousRequest = useRef('');
 	const [createValues, setCreateValues] = useState<Record<string, unknown>>({});
 	// Minted once per submit attempt, not per render — reused across retries
 	// of the same attempt (so the server's replay path actually applies) and
@@ -68,6 +84,8 @@ export function BookingCalendarPage() {
 	// in-progress custom-field values alone in case the drag was accidental.
 	const clearSelection = useCallback(() => {
 		setPanel(null);
+		setSelectedExtras([]);
+		setReview(undefined);
 		setHighlightRange(null);
 	}, []);
 
@@ -138,7 +156,20 @@ export function BookingCalendarPage() {
 	// for booking-scoped fields — a resource-scoped field (e.g. "has phone
 	// charger") is fixed once on the resource itself and must never be asked
 	// again at booking time (docs/domain/configuration.md's field scope table).
-	const bookingScopedFields = selectedResourceType?.fields.filter(isBookingScoped) ?? [];
+	const formQuery = useGetResourceBookingForm(selectedResourceId ?? '', {
+		query: {
+			queryKey: getGetResourceBookingFormQueryKey(selectedResourceId ?? ''),
+			enabled: !!selectedResourceId,
+			refetchOnMount: 'always',
+		},
+	});
+	const bookingScopedFields = formQuery.data?.fields ?? [];
+	// biome-ignore lint/correctness/useExhaustiveDependencies: answers belong to this resource and published form version
+	useEffect(() => {
+		setCreateValues({});
+		setReview(undefined);
+	}, [formQuery.data?.versionId, selectedResourceId]);
+	const formReady = !!formQuery.data && !formQuery.isFetching && !formQuery.isError;
 	// Falls back to the grid/panel's own default (15) until the resource type loads.
 	const slotMinutes = selectedResourceType?.availabilityConfig.slotMinutes;
 	const bufferMinutes = selectedResourceType?.availabilityConfig.bufferMinutes;
@@ -193,7 +224,8 @@ export function BookingCalendarPage() {
 	const createBooking = useCreateBooking({
 		mutation: {
 			mutationFn: ({ data }) => {
-				if (!idempotencyKeyRef.current) {
+				if (!idempotencyKeyRef.current || previousRequest.current !== JSON.stringify(data)) {
+					previousRequest.current = JSON.stringify(data);
 					idempotencyKeyRef.current = crypto.randomUUID();
 				}
 				return createBookingWithIdempotencyKey(data, idempotencyKeyRef.current);
@@ -201,6 +233,15 @@ export function BookingCalendarPage() {
 		},
 	});
 	const cancelBooking = useCancelBooking();
+	const bookingError: unknown = createBooking.error ?? preview.error;
+	const formFieldErrors = Object.fromEntries(
+		(bookingError instanceof ApiError
+			? ((bookingError.body as { errors?: { field: string; message: string }[] }).errors ?? [])
+			: []
+		)
+			.filter((error) => error.field.startsWith('customFieldValues.'))
+			.map((error) => [error.field.slice('customFieldValues.'.length), error.message]),
+	);
 
 	useEffect(() => {
 		trackEvent('booking_calendar_viewed');
@@ -229,19 +270,41 @@ export function BookingCalendarPage() {
 		setHighlightRange(range);
 	}, []);
 
+	const offeredExtras = extrasQuery.items.filter(
+		(extra) => extra.active && selectedResource?.extraIds?.includes(extra.id),
+	);
+	const bookingRequest = (range: TimeRange) => ({
+		resourceId: selectedResourceId ?? '',
+		start: range.start,
+		end: range.end,
+		customFieldValues: createValues,
+		expectedFormVersionId: formQuery.data?.versionId ?? null,
+		extras: selectedExtras,
+	});
+	const reviewCurrent =
+		review && highlightRange && review.hash === JSON.stringify(bookingRequest(highlightRange));
 	const handleCreateSubmit = (range: TimeRange) => {
-		if (!selectedResourceId || !scheduleReady) return;
+		if (
+			!selectedResourceId ||
+			!formReady ||
+			!scheduleReady ||
+			extrasQuery.isPending ||
+			!extrasQuery.isComplete
+		)
+			return;
+		const request = bookingRequest(range);
+		const hash = JSON.stringify(request);
+		if (review?.hash !== hash || !review.quote.allowed) {
+			preview.mutate({ data: request }, { onSuccess: (quote) => setReview({ hash, quote }) });
+			return;
+		}
 
 		createBooking.mutate(
 			{
-				data: {
-					resourceId: selectedResourceId,
-					start: range.start,
-					end: range.end,
-					customFieldValues: createValues,
-				},
+				data: { ...request, expectedTotalMinor: review.quote.price.amountMinor },
 			},
 			{
+				onError: () => setReview(undefined),
 				onSuccess: () => {
 					const durationMinutes =
 						(new Date(range.end).getTime() - new Date(range.start).getTime()) / 60_000;
@@ -430,15 +493,86 @@ export function BookingCalendarPage() {
 									) : undefined
 								}
 								fields={bookingScopedFields}
+								questionTitle={formQuery.data?.name}
+								questionDescription={formQuery.data?.description}
+								fieldErrors={formFieldErrors}
+								referenceOptions={referenceOptions}
 								initialRange={panel.range}
-								isSubmitting={createBooking.isPending}
+								isSubmitting={createBooking.isPending || preview.isPending}
+								submitDisabled={
+									!formReady ||
+									extrasQuery.isPending ||
+									!!extrasQuery.errorCode ||
+									!extrasQuery.isComplete
+								}
+								submitLabel={
+									reviewCurrent && review.quote.allowed ? 'Confirm booking' : 'Review booking'
+								}
 								onRangeChange={handleRangeChange}
 								onSubmit={handleCreateSubmit}
 								onValuesChange={setCreateValues}
 								siteOffset={siteOffset}
 								stepMinutes={slotMinutes}
 								values={createValues}
-							/>
+							>
+								{!formReady && (
+									<p role='status'>
+										{' '}
+										{formQuery.isError
+											? 'Could not load booking questions.'
+											: 'Loading booking questions…'}{' '}
+									</p>
+								)}{' '}
+								{(formQuery.isError ||
+									getErrorCode(preview.error) === 'STALE_VERSION' ||
+									getErrorCode(createBooking.error) === 'STALE_VERSION') && (
+									<Button
+										variant='outline'
+										onClick={() => {
+											void formQuery.refetch();
+											preview.reset();
+											createBooking.reset();
+										}}
+									>
+										Reload booking questions
+									</Button>
+								)}
+								<BookingExtrasPicker
+									extras={offeredExtras}
+									value={selectedExtras}
+									onChange={setSelectedExtras}
+								/>
+								{extrasQuery.isPending && <p>Loading extras…</p>}
+								{(extrasQuery.errorCode || (!extrasQuery.isPending && !extrasQuery.isComplete)) && (
+									<p className='text-destructive'>
+										Could not load available extras. Please try again.
+									</p>
+								)}
+								{preview.error && (
+									<p className='text-destructive'>
+										{getErrorDetail(preview.error) ??
+											'Could not review this booking. An extra may be unavailable.'}
+									</p>
+								)}
+								{reviewCurrent && (
+									<div className='space-y-2 rounded border p-3'>
+										<BookingExtrasSummary extras={review.quote.extras ?? []} />
+										<p className='font-semibold'>
+											Total:{' '}
+											{formatBookingMoney(
+												review.quote.price.amountMinor,
+												review.quote.price.currency,
+											)}
+										</p>
+										{!review.quote.allowed && (
+											<p className='text-destructive'>
+												{review.quote.reasons?.map((reason) => reason.message).join(' ') ||
+													'The selected time or equipment is unavailable.'}
+											</p>
+										)}
+									</div>
+								)}
+							</BookingCreatePanel>
 						) : panel?.mode === 'details' ? (
 							<BookingDetailsPanel
 								booking={panel.booking}

@@ -22,7 +22,7 @@ export const getListSitesResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     id: faker.string.uuid(),
-    code: faker.helpers.fromRegExp("^[a-z]([a-z0-9_]{0,})$"),
+    code: faker.helpers.fromRegExp("^[a-z0-9][a-z0-9_-]{0,39}$"),
     name: faker.string.alpha({ length: { min: 1, max: 20 } }),
     timezone: faker.string.alpha({ length: { min: 10, max: 20 } }),
     currentOffset: faker.helpers.fromRegExp("^[+-]\d{2}:\d{2}$"),
@@ -53,6 +53,14 @@ export const getListSitesResponseMock = (
       ]),
     },
     status: faker.helpers.arrayElement(Object.values(SiteStatus)),
+    createdAt: faker.helpers.arrayElement([
+      `${faker.date.past().toISOString().split(".")[0]}Z`,
+      undefined,
+    ]),
+    updatedAt: faker.helpers.arrayElement([
+      `${faker.date.past().toISOString().split(".")[0]}Z`,
+      undefined,
+    ]),
   })),
   nextCursor: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -65,7 +73,7 @@ export const getCreateSiteResponseMock = (
   overrideResponse: Partial<Site> = {},
 ): Site => ({
   id: faker.string.uuid(),
-  code: faker.helpers.fromRegExp("^[a-z]([a-z0-9_]{0,})$"),
+  code: faker.helpers.fromRegExp("^[a-z0-9][a-z0-9_-]{0,39}$"),
   name: faker.string.alpha({ length: { min: 1, max: 20 } }),
   timezone: faker.string.alpha({ length: { min: 10, max: 20 } }),
   currentOffset: faker.helpers.fromRegExp("^[+-]\d{2}:\d{2}$"),
@@ -96,6 +104,14 @@ export const getCreateSiteResponseMock = (
     ]),
   },
   status: faker.helpers.arrayElement(Object.values(SiteStatus)),
+  createdAt: faker.helpers.arrayElement([
+    `${faker.date.past().toISOString().split(".")[0]}Z`,
+    undefined,
+  ]),
+  updatedAt: faker.helpers.arrayElement([
+    `${faker.date.past().toISOString().split(".")[0]}Z`,
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -113,7 +129,7 @@ export const getUpdateSiteResponseMock = (
   overrideResponse: Partial<Site> = {},
 ): Site => ({
   id: faker.string.uuid(),
-  code: faker.helpers.fromRegExp("^[a-z]([a-z0-9_]{0,})$"),
+  code: faker.helpers.fromRegExp("^[a-z0-9][a-z0-9_-]{0,39}$"),
   name: faker.string.alpha({ length: { min: 1, max: 20 } }),
   timezone: faker.string.alpha({ length: { min: 10, max: 20 } }),
   currentOffset: faker.helpers.fromRegExp("^[+-]\d{2}:\d{2}$"),
@@ -144,6 +160,14 @@ export const getUpdateSiteResponseMock = (
     ]),
   },
   status: faker.helpers.arrayElement(Object.values(SiteStatus)),
+  createdAt: faker.helpers.arrayElement([
+    `${faker.date.past().toISOString().split(".")[0]}Z`,
+    undefined,
+  ]),
+  updatedAt: faker.helpers.arrayElement([
+    `${faker.date.past().toISOString().split(".")[0]}Z`,
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -159,6 +183,12 @@ export const getGetSiteHoursResponseMock = (
     closes: faker.helpers.fromRegExp("^([01]\d|2[0-3]):[0-5]\d$"),
   })),
   inherited: faker.datatype.boolean(),
+  siteId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+  resourceId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+  timezone: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -174,6 +204,12 @@ export const getSetSiteHoursResponseMock = (
     closes: faker.helpers.fromRegExp("^([01]\d|2[0-3]):[0-5]\d$"),
   })),
   inherited: faker.datatype.boolean(),
+  siteId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+  resourceId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+  timezone: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -181,7 +217,7 @@ export const getCloseSiteResponseMock = (
   overrideResponse: Partial<Site> = {},
 ): Site => ({
   id: faker.string.uuid(),
-  code: faker.helpers.fromRegExp("^[a-z]([a-z0-9_]{0,})$"),
+  code: faker.helpers.fromRegExp("^[a-z0-9][a-z0-9_-]{0,39}$"),
   name: faker.string.alpha({ length: { min: 1, max: 20 } }),
   timezone: faker.string.alpha({ length: { min: 10, max: 20 } }),
   currentOffset: faker.helpers.fromRegExp("^[+-]\d{2}:\d{2}$"),
@@ -212,6 +248,14 @@ export const getCloseSiteResponseMock = (
     ]),
   },
   status: faker.helpers.arrayElement(Object.values(SiteStatus)),
+  createdAt: faker.helpers.arrayElement([
+    `${faker.date.past().toISOString().split(".")[0]}Z`,
+    undefined,
+  ]),
+  updatedAt: faker.helpers.arrayElement([
+    `${faker.date.past().toISOString().split(".")[0]}Z`,
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -219,7 +263,7 @@ export const getReopenSiteResponseMock = (
   overrideResponse: Partial<Site> = {},
 ): Site => ({
   id: faker.string.uuid(),
-  code: faker.helpers.fromRegExp("^[a-z]([a-z0-9_]{0,})$"),
+  code: faker.helpers.fromRegExp("^[a-z0-9][a-z0-9_-]{0,39}$"),
   name: faker.string.alpha({ length: { min: 1, max: 20 } }),
   timezone: faker.string.alpha({ length: { min: 10, max: 20 } }),
   currentOffset: faker.helpers.fromRegExp("^[+-]\d{2}:\d{2}$"),
@@ -250,6 +294,14 @@ export const getReopenSiteResponseMock = (
     ]),
   },
   status: faker.helpers.arrayElement(Object.values(SiteStatus)),
+  createdAt: faker.helpers.arrayElement([
+    `${faker.date.past().toISOString().split(".")[0]}Z`,
+    undefined,
+  ]),
+  updatedAt: faker.helpers.arrayElement([
+    `${faker.date.past().toISOString().split(".")[0]}Z`,
+    undefined,
+  ]),
   ...overrideResponse,
 });
 

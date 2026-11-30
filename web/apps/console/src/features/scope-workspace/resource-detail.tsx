@@ -1,10 +1,15 @@
 import type { Resource, ResourceType } from '@booking-core/api-client';
 import { FieldValueView, isResourceScoped } from '@booking-core/custom-fields';
 import { Badge, Card, CardContent, CardHeader, CardTitle, Icon } from '@booking-core/ui';
+import { EditorAction } from '../../components/editor-action';
+import { FormAssignmentCard } from '../forms/form-assignment';
 import { BlackoutsCard } from './blackouts-card';
 import { blackoutsForNode } from './blackouts-for-node';
+import { DeleteResourceAction } from './delete-resource-action';
 import { GoverningRulesCard } from './governing-rules-card';
 import { groupRulesByOrigin } from './group-rules-by-origin';
+import { ResourceBookingStatus } from './resource-booking-status';
+import { ResourceExtrasCard } from './resource-extras-card';
 import { ResourceHoursCard } from './resource-hours-card';
 import { PolicyFacts } from './resource-type-detail';
 import type { DetailPaneProps } from './scope-detail';
@@ -26,22 +31,40 @@ export function ResourceDetail({
 
 	return (
 		<div className='flex flex-col gap-4'>
-			<div>
-				<button
-					className='text-muted-foreground hover:text-foreground flex items-center gap-1 text-sm transition-colors'
-					onClick={() => onSelect({ kind: 'type', resourceTypeId: resourceType.id })}
-					type='button'
-				>
-					<Icon name='ChevronLeft' />
-					{resourceType.label}
-				</button>
-				<h2 className='flex items-center gap-2 text-lg font-semibold'>
-					{resource.label}
-					<Badge variant={resource.status === 'active' ? 'secondary' : 'outline'}>
-						{resource.status}
-					</Badge>
-				</h2>
+			<div className='flex flex-wrap items-center justify-between gap-3'>
+				<div>
+					<button
+						className='text-muted-foreground hover:text-foreground flex items-center gap-1 text-sm transition-colors'
+						onClick={() => onSelect({ kind: 'type', resourceTypeId: resourceType.id })}
+						type='button'
+					>
+						<Icon name='ChevronLeft' />
+						{resourceType.label}
+					</button>
+					<h2 className='flex items-center gap-2 text-lg font-semibold'>
+						{resource.label}
+						<Badge variant={resource.status === 'active' ? 'secondary' : 'outline'}>
+							{resource.status}
+						</Badge>
+					</h2>
+				</div>
+				<div className='flex flex-wrap items-center gap-2'>
+					<EditorAction
+						action='edit'
+						subject='resource'
+						onClick={() => onOpenDrawer({ kind: 'edit-resource', resourceId: resource.id })}
+					/>
+					<DeleteResourceAction
+						key={resource.id}
+						kind='resource'
+						id={resource.id}
+						name={resource.label}
+						onDeleted={() => onSelect({ kind: 'type', resourceTypeId: resourceType.id })}
+					/>
+				</div>
 			</div>
+
+			<ResourceBookingStatus key={resource.id} resource={resource} />
 
 			<Card>
 				<CardHeader>
@@ -90,14 +113,20 @@ export function ResourceDetail({
 				}
 			/>
 
+			<ResourceExtrasCard key={`extras-${resource.id}`} resource={resource} />
+			<FormAssignmentCard
+				key={resourceType.id + resource.id}
+				resource={resource}
+				resourceType={resourceType}
+			/>
+			<ResourceHoursCard key={resource.id} resource={resource} />
+
 			<BlackoutsCard
 				blackouts={upcoming}
 				feed={blackouts}
 				resourceLabel={(resourceId) => index.resourcesById.get(resourceId)?.label}
 				resourceTypeLabel={(resourceTypeId) => index.resourceTypesById.get(resourceTypeId)?.label}
 			/>
-
-			<ResourceHoursCard key={resource.id} resource={resource} />
 		</div>
 	);
 }

@@ -44,6 +44,7 @@ _ALLOWED_VALIDATION: dict[str, set[str]] = {
     "url": set(),
     "phone": set(),
     "reference": {"targetResourceTypeId"},
+    "multi_reference": {"targetResourceTypeIds", "minItems", "maxItems"},
     "file": set(),
     "multi_file": {"minItems", "maxItems"},
 }
@@ -101,6 +102,15 @@ def check_definitions(fields: list[dict[str, Any]]) -> None:
                     err(i, "options", "Option values must be unique.")
         elif options:
             err(i, "options", f"Not allowed for type {ftype}.")
+        if ftype == "multi_reference":
+            targets = validation.get("targetResourceTypeIds", [])
+            if not targets or len(targets) > 100 or len(set(map(str, targets))) != len(targets):
+                err(i, "validation.targetResourceTypeIds", "Choose 1-100 distinct resource types.")
+            for bound in ("minItems", "maxItems"):
+                if bound in validation and not 0 <= validation[bound] <= 100:
+                    err(i, f"validation.{bound}", "Choose a limit between 0 and 100.")
+            if field.get("required") and validation.get("maxItems") == 0:
+                err(i, "validation.maxItems", "A required field must allow at least one resource.")
         if ftype == "reference" and "targetResourceTypeId" not in validation:
             err(i, "validation.targetResourceTypeId", "Required for reference fields.")
     if errors:
@@ -145,15 +155,24 @@ def _property(field: dict[str, Any]) -> dict[str, Any]:
         prop = {"type": "string", "pattern": _PHONE}
     elif ftype == "reference":
         prop = {"type": "string", "pattern": _UUID}
+    elif ftype == "multi_reference":
+        prop = {
+            "type": "array",
+            "items": {"type": "string", "pattern": _UUID},
+            "uniqueItems": True,
+            "maxItems": 100,
+        }
     elif ftype == "file":
         prop = {"type": "string", "minLength": 1}
     else:  # multi_file
         prop = {"type": "array", "items": {"type": "string", "minLength": 1}}
-    if ftype in ("multi_select", "multi_file"):
+    if ftype in ("multi_select", "multi_file", "multi_reference"):
         if "minItems" in v:
             prop["minItems"] = v["minItems"]
         if "maxItems" in v:
             prop["maxItems"] = v["maxItems"]
+    if ftype == "multi_reference" and field.get("required"):
+        prop["minItems"] = max(1, prop.get("minItems", 0))
     prop["x-field-type"] = ftype
     return prop
 
@@ -197,12 +216,14 @@ def check_values(
 
 def reference_fields(
     json_schema: dict[str, Any] | None, ui_schema: list[dict[str, Any]]
-) -> dict[str, str]:
-    """key -> target resource type id, for reference fields of a form."""
+) -> dict[str, str | list[str]]:
+    """Map reference keys to their allowed resource types."""
     if not json_schema:
         return {}
     return {
-        f["key"]: f["validation"]["targetResourceTypeId"]
+        f["key"]: f["validation"][
+            "targetResourceTypeIds" if f["type"] == "multi_reference" else "targetResourceTypeId"
+        ]
         for f in ui_schema
-        if f["type"] == "reference"
+        if f["type"] in ("reference", "multi_reference")
     }

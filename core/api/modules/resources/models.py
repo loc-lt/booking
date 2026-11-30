@@ -55,6 +55,9 @@ class ResourceType(TenantModel):
     """Template for bookable things. The contract's `key`/`label` are `code`/`name` here;
     its `flowConfig` and `version` come from the current policy version."""
 
+    booking_form = models.ForeignKey(
+        "config.BookingForm", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
     code = models.TextField()
     name = models.TextField()
     booking_mode = models.TextField(choices=BookingMode.choices, default=BookingMode.EXCLUSIVE)
@@ -91,6 +94,13 @@ class Resource(TenantModel):
     """One bookable thing. Contract: `label` = name, `siteId` = location,
     `customFieldValues` = attributes."""
 
+    booking_form_mode = models.TextField(default="inherit")
+    booking_form = models.ForeignKey(
+        "config.BookingForm", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    extra_ids = models.JSONField(default=list)
+    excluded_extra_ids = models.JSONField(default=list)
+
     location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="resources")
     resource_type = models.ForeignKey(
         ResourceType, on_delete=models.PROTECT, related_name="resources"
@@ -125,4 +135,46 @@ class Resource(TenantModel):
             GinIndex(
                 fields=["attributes"], name="resources_attr_gin", opclasses=["jsonb_path_ops"]
             ),
+        ]
+
+
+class Extra(TenantModel):
+    """An optional fixed-price service, item, or exclusive equipment reservation."""
+
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="+")
+    name = models.CharField(max_length=200)
+    kind = models.CharField(max_length=20)
+    resource = models.ForeignKey(
+        Resource, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    unit_price_minor = models.BigIntegerField(default=0)
+    max_quantity = models.PositiveIntegerField(default=1)
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "extras"
+        constraints = [
+            models.UniqueConstraint(fields=["tenant", "id"], name="extras_tenant_id"),
+            models.CheckConstraint(
+                condition=models.Q(unit_price_minor__gte=0), name="extras_price"
+            ),
+            models.CheckConstraint(condition=models.Q(max_quantity__gte=1), name="extras_quantity"),
+        ]
+
+
+class ResourceTypeServices(TenantModel):
+    """Service defaults shared by a resource type within one site."""
+
+    resource_type = models.ForeignKey(ResourceType, on_delete=models.PROTECT, related_name="+")
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="+")
+    extra_ids = models.JSONField(default=list)
+    version = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        db_table = "resource_type_services"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "resource_type", "location"], name="type_services_scope"
+            ),
+            models.UniqueConstraint(fields=["tenant", "id"], name="type_services_tenant_id"),
         ]

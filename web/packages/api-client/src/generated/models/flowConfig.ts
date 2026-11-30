@@ -10,6 +10,8 @@ import type { BookingConfirmation } from "./bookingConfirmation";
 import type { CheckInPolicy } from "./checkInPolicy";
 import type { CancellationPolicy } from "./cancellationPolicy";
 import type { PaymentPolicy } from "./paymentPolicy";
+import type { LimitsPolicy } from "./limitsPolicy";
+import type { BuffersPolicy } from "./buffersPolicy";
 
 /**
  * The resource type's booking policies. Example: docs/examples/flow-config.json. `payment` is absent for a free resource type (today's default) — see docs/domain/booking.md.
@@ -20,4 +22,6 @@ export interface FlowConfig {
   checkIn: CheckInPolicy;
   cancellation: CancellationPolicy;
   payment?: PaymentPolicy;
+  limits?: LimitsPolicy;
+  buffers?: BuffersPolicy;
 }

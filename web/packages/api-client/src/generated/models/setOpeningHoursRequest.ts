@@ -9,5 +9,6 @@
 import type { OpeningHoursRange } from "./openingHoursRange";
 
 export interface SetOpeningHoursRequest {
+  /** A weekday with no range is closed. */
   weekly: OpeningHoursRange[];
 }
