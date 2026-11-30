@@ -838,7 +838,7 @@ python scripts/dev.py seed    # 2. tenants demo and demo-b: 2 sites, 3 types, 7 
 python scripts/dev.py docs    # 3. opens http://localhost:8000/api/docs
 ```
 
-`seed` prints the e-mail of each person, `demo-owner@demo.test` and so on, all with the password
+`seed` prints the e-mail of each person, `demo-owner@therise.test` and so on, all with the password
 `Demo@2026!` (full list and options: [Seeding data](#seeding-data)). On the docs page, sign in
 with one of them, pick the tenant, and every Swagger call carries the token and `X-Tenant-Id`
 for you.
@@ -889,7 +889,7 @@ The file is git-ignored; servers get their own (`docs/operations.md`, "Secrets")
 ```bash
 curl -s -X POST http://localhost:8000/api/v1/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"email":"demo-xxxxxx-owner@demo.test","password":"<printed by seed>"}'
+  -d '{"email":"demo-owner@therise.test","password":"Demo@2026!"}'
 # -> accessToken (15 min), refreshToken (30 days, single use)
 
 curl -s http://localhost:8000/api/v1/me/tenants -H "Authorization: Bearer <accessToken>"
@@ -934,7 +934,7 @@ non-superuser role when they find themselves superuser, so row-level security is
 | Command | Does |
 | --- | --- |
 | `up` | Create `.env` if missing; `docker compose up -d --build` with the hot-reload override; wait for `/api/healthz` |
-| `seed [--bare] [--slug x] [--tenant-id uuid] [--json] [--random-password] [--no-tenant-b]` | `manage.py seed_demo` inside the api container with local settings; defaults to slug `demo`, a fixed password and tenant B (see [Seeding data](#seeding-data)) |
+| `seed [--bare] [--slug x] [--tenant-id uuid] [--json] [--email-domain d] [--random-password] [--no-tenant-b]` | `manage.py seed_demo` inside the api container with local settings; defaults to slug `demo`, a fixed password and tenant B (see [Seeding data](#seeding-data)) |
 | `token <sub> [--email e]` | A development JWT (DEBUG only) |
 | `manage <command> …` | Any management command inside the container: `create_tenant`, `add_member`, `auth_link`, `migrate`, `shell` |
 | `timers <tenantId>` | Make the tenant's pending timers due now, so the worker runs them |
@@ -951,7 +951,7 @@ creates demo and test tenants (D-014). It goes through the same service function
 `dev.py seed` and `docs/postman/setup_env.py` only call it, so the people below are the same
 everywhere. Do not add a second seeding path; add an option to this one.
 
-People (e-mail `<slug>-<who>@demo.test`, one password for all of them):
+People (e-mail `<slug>-<who>@<domain>`, one password for all of them):
 
 | `<who>` | Name | Role | Reach |
 | --- | --- | --- | --- |
@@ -967,14 +967,15 @@ People (e-mail `<slug>-<who>@demo.test`, one password for all of them):
 | --- | --- |
 | *(none)* | Full demo: 2 sites, 3 resource types, 7 resources, 3 rules; slug `demo-xxxxxx`; random password |
 | `--bare` | Only the tenant, system roles, site `q1` and the people (no types, resources or rules) |
-| `--slug x` | Tenant slug, so the e-mails are `x-owner@demo.test`. A slug that already exists is an error |
+| `--slug x` | Tenant slug, so the e-mails are `x-owner@<domain>`. A slug that already exists is an error |
 | `--password p` | One fixed password for everyone. Only with `DJANGO_DEBUG=true`, never in production |
+| `--email-domain d` | Domain of every e-mail: `<slug>-<who>@d`. Default `demo.test`; `dev.py seed` uses `therise.test`. The slug stays in the address because `users` is shared across tenants and e-mail is unique there |
 | `--with-tenant-b` | Also tenant `<slug>-b` (one site, its owner `<slug>-b-owner`) and `multi`, to test tenant isolation and the tenant picker |
 | `--json` | One JSON object with ids, e-mails and, in DEBUG, a 12-hour token per person |
 
-`dev.py seed` adds `--slug demo --password Demo@2026! --with-tenant-b` unless you pass your
+`dev.py seed` adds `--slug demo --password Demo@2026! --email-domain therise.test --with-tenant-b` unless you pass your
 own (`--random-password` and `--no-tenant-b` switch the defaults off). The first run gives
-`demo-owner@demo.test` … `demo-multi@demo.test`. A second run says the slug exists; start clean
+`demo-owner@therise.test` … `demo-multi@therise.test`. A second run says the slug exists; start clean
 with `dev.py reset` (deletes the local database) or pass another `--slug`.
 
 Rules: `seed_demo` writes a known password, so it **never runs in production**; a production
@@ -2377,5 +2378,5 @@ Every decision that affects more than one person is recorded here, in the same m
 | D-011 | 2026-11-17 | Add a third `check_in` trigger actor: a signed, short-lived check-in token issued for a `confirmed` booking, verified by a new endpoint, alongside the existing member and admin actors. | Self-service kiosks, scanners and door systems need to trigger check-in without a logged-in user's JWT. | A separate "device" booking status: transitions must stay inside the fixed lifecycle and go through the one `transition()` function. |
 | D-012 | 2026-11-17 | Add SMS and Zalo ZNS as Notifications channels alongside email, each a template-per-event-per-channel a tenant enables independently. | The Notifications module was already designed channel-agnostic ("templates per event and channel, email first"); Zalo ZNS is a primary channel for Vietnam-based tenants. | A Zalo-specific or tenant-specific branch in the Notifications module: banned per [core-boundaries.md](#core-boundaries) — channels must stay generic. |
 | D-013 | 2026-11-17 | Plain-language configuration drafts come from a separate **AI service** in `ai/` (FastAPI) that runs a **local, open-weight decision model** on our GPUs. Only the core calls it, over the internal network; it is stateless and gets the tenant's catalog in each request. Its output is a draft in clause form that the core validates and an admin publishes. v1 covers rules only. See [ai.md](#ai-service). | Our configuration space is closed: fixed clause types, operators, consequences and catalog items. A decision model that only picks from given options can't invent invalid settings and is fast. Running it locally keeps admins' text and tenant catalogs on our infrastructure. A separate service keeps GPU needs and model releases out of the core's deployment. | An LLM through a hosted API: sends tenant data outside and allows free-form output. A module inside the core: puts GPU and ML dependencies into the core's deployment. Frontends calling the service directly: the service would need its own auth, tenancy and rate limits, and would have to be public. A classic classifier trained from scratch: needs labelled data we don't have. |
-| D-014 | 2026-11-30 | **One seeding command.** `manage.py seed_demo` is the only code that creates demo and test tenants; `dev.py seed` and `docs/postman/setup_env.py` only call it. It creates one person per way of holding a role: `owner`, `admin`, `staff` (first site only), `staffall` (every site), `lan` and `tuan` (members), `guest`; with `--with-tenant-b` a second tenant plus `multi`, a member of A and admin of B. Everyone shares one password: random by default, fixed with `--password` (refused unless `DJANGO_DEBUG=true`); `dev.py seed` defaults to slug `demo` and password `Demo@2026!`, so emails are `demo-<who>@demo.test`. A taken slug is an error, never a silent second tenant. `seed_demo` never runs in production; production gets a separate `bootstrap_tenant` command (not built, needs its own decision). | Testers and the frontend need known logins that cover every role and both staff scopes; two seeding paths (`dev.py seed`, `setup_env.py`) had already drifted (different people, no `admin`, no cross-tenant person). | Fixed passwords outside DEBUG; a second seeding script for Postman; fixed slug with silent reuse (hides a stale database). |
+| D-014 | 2026-11-30 | **One seeding command.** `manage.py seed_demo` is the only code that creates demo and test tenants; `dev.py seed` and `docs/postman/setup_env.py` only call it. It creates one person per way of holding a role: `owner`, `admin`, `staff` (first site only), `staffall` (every site), `lan` and `tuan` (members), `guest`; with `--with-tenant-b` a second tenant plus `multi`, a member of A and admin of B. Everyone shares one password: random by default, fixed with `--password` (refused unless `DJANGO_DEBUG=true`); `dev.py seed` defaults to slug `demo` and password `Demo@2026!`, so emails are `demo-<who>@therise.test` (`--email-domain`, default `demo.test`; the slug stays in the address because `users` is shared across tenants and e-mail is unique there). A taken slug is an error, never a silent second tenant. `seed_demo` never runs in production; production gets a separate `bootstrap_tenant` command (not built, needs its own decision). | Testers and the frontend need known logins that cover every role and both staff scopes; two seeding paths (`dev.py seed`, `setup_env.py`) had already drifted (different people, no `admin`, no cross-tenant person). | Fixed passwords outside DEBUG; a second seeding script for Postman; fixed slug with silent reuse (hides a stale database). |
 
