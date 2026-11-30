@@ -6,7 +6,8 @@
 
 People, one per way of holding a role: owner (Minh Anh), admin (Bảo), staff (Hà, front desk
 at the first site only), staffall (Nam, staff on every site), lan and tuan (members), guest
-(Khách). Each signs in with email <slug>-<who>@demo.test and one password for the whole tenant
+(Khách). Each signs in with email <slug>-<who>@<email-domain> (default demo.test; the slug keeps
+emails unique across tenants because users are shared) and one password for the whole tenant
 (POST /auth/login): random by default, or fixed with --password (DEBUG only, for demos and
 manual tests). With DEBUG on, a 12-hour dev token per person is printed too (sub =
 <slug>-<who>; never in production).
@@ -20,6 +21,7 @@ same checks, versions and events as data made by hand.
 """
 
 import json
+import re
 import secrets
 from datetime import time
 from typing import Any
@@ -53,6 +55,7 @@ PEOPLE = [
 ]
 # Only with --with-tenant-b: the same user is a member in tenant A and an admin in tenant B.
 MULTI = ("multi", "Đa công ty")
+DOMAIN = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}")
 
 # Check-in opens 30 minutes ahead: a demo can always book "the next slot" and check in.
 CHECK_IN = {"required": True, "opensMinutesBefore": 30, "noShowAfterMinutes": 15}
@@ -183,6 +186,11 @@ class Command(BaseCommand):
             "--password", default=None, help="Fixed password for everyone (DEBUG only)"
         )
         parser.add_argument(
+            "--email-domain",
+            default="demo.test",
+            help="Domain of every e-mail: <slug>-<who>@<domain> (default demo.test)",
+        )
+        parser.add_argument(
             "--with-tenant-b",
             action="store_true",
             help="Also create tenant '<slug>-b' and a person who belongs to both",
@@ -192,6 +200,9 @@ class Command(BaseCommand):
     def handle(self, *args: Any, **o: Any) -> None:
         if o["password"] and not settings.DEBUG:
             raise CommandError("--password only runs with DJANGO_DEBUG=true.")
+        domain = o["email_domain"].lower()
+        if not DOMAIN.fullmatch(domain):
+            raise CommandError(f"--email-domain {o['email_domain']!r} is not a valid domain.")
         slug = o["slug"] or f"demo-{secrets.token_hex(3)}"
         taken = [s for s in (slug, f"{slug}-b" if o["with_tenant_b"] else "") if s]
         if Tenant.objects.filter(slug__in=taken).exists():
@@ -230,13 +241,13 @@ class Command(BaseCommand):
                 hours={d: [(time(6), time(23))] for d in range(7)},
             )
         # One random password for every person of this demo tenant, printed below: they can
-        # sign in with POST /auth/login (email <slug>-<who>@demo.test).
+        # sign in with POST /auth/login (email <slug>-<who>@<domain>).
         password = o["password"] or f"Demo-{secrets.token_urlsafe(9)}"
         people: dict[str, dict[str, str]] = {}
         for who, name, role, site_index in PEOPLE:
             sub = f"{slug}-{who}"
             user = users.get_or_create_user(
-                issuer=settings.JWT["ISSUER"], subject=sub, email=f"{sub}@demo.test", name=name
+                issuer=settings.JWT["ISSUER"], subject=sub, email=f"{sub}@{domain}", name=name
             )
             membership = users.add_member(
                 tenant_id=tenant.id,
@@ -248,7 +259,7 @@ class Command(BaseCommand):
             identity.set_password(user, password)
             people[who] = {
                 "sub": sub,
-                "email": f"{sub}@demo.test",
+                "email": f"{sub}@{domain}",
                 "memberId": str(membership.id),
                 "role": role,
             }
@@ -299,7 +310,7 @@ class Command(BaseCommand):
             out["ruleSetVersion"] = published.version
 
         if o["with_tenant_b"]:
-            out["tenantB"] = self._tenant_b(tenant.id, slug, password, people)
+            out["tenantB"] = self._tenant_b(tenant.id, slug, password, domain, people)
 
         try:
             everyone = [*people.values(), *out.get("tenantB", {}).get("people", {}).values()]
@@ -315,7 +326,7 @@ class Command(BaseCommand):
         self._print(out, slug, password)
 
     def _tenant_b(
-        self, tenant_a: UUID, slug: str, password: str, people: dict[str, Any]
+        self, tenant_a: UUID, slug: str, password: str, domain: str, people: dict[str, Any]
     ) -> dict[str, Any]:
         """Tenant B: one site, its owner, and `multi` (member of A, admin of B)."""
         slug_b = f"{slug}-b"
@@ -339,7 +350,7 @@ class Command(BaseCommand):
         issuer = settings.JWT["ISSUER"]
         owner_sub = f"{slug_b}-owner"
         owner = users.get_or_create_user(
-            issuer=issuer, subject=owner_sub, email=f"{owner_sub}@demo.test", name="Chủ B"
+            issuer=issuer, subject=owner_sub, email=f"{owner_sub}@{domain}", name="Chủ B"
         )
         owner_member = users.add_member(
             tenant_id=tenant_b.id, user_id=owner.id, role_code="owner", display_name="Chủ B"
@@ -347,7 +358,7 @@ class Command(BaseCommand):
         identity.set_password(owner, password)
         multi_sub = f"{slug}-{MULTI[0]}"
         multi = users.get_or_create_user(
-            issuer=issuer, subject=multi_sub, email=f"{multi_sub}@demo.test", name=MULTI[1]
+            issuer=issuer, subject=multi_sub, email=f"{multi_sub}@{domain}", name=MULTI[1]
         )
         multi_b = users.add_member(
             tenant_id=tenant_b.id,
@@ -362,7 +373,7 @@ class Command(BaseCommand):
         identity.set_password(multi, password)
         people[MULTI[0]] = {
             "sub": multi_sub,
-            "email": f"{multi_sub}@demo.test",
+            "email": f"{multi_sub}@{domain}",
             "memberId": str(multi_a.id),
             "role": "member",
         }
@@ -374,7 +385,7 @@ class Command(BaseCommand):
             "people": {
                 "owner": {
                     "sub": owner_sub,
-                    "email": f"{owner_sub}@demo.test",
+                    "email": f"{owner_sub}@{domain}",
                     "memberId": str(owner_member.id),
                     "role": "owner",
                 }

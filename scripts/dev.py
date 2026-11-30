@@ -10,7 +10,7 @@ API and the worker by itself; rebuild with `up` only after pyproject.toml or uv.
     python scripts/dev.py up            # build and start postgres, migrate, api :8000, worker
     python scripts/dev.py docs          # open http://localhost:8000/api/docs (Swagger, ReDoc, docs)
     python scripts/dev.py seed          # tenant "demo" + "demo-b", 8 people, password Demo@2026!
-                                        #   (--random-password, --slug x, --bare, --no-tenant-b)
+                                        #   (--random-password, --slug x, --email-domain d, --bare, --no-tenant-b)
     python scripts/dev.py token <sub>   # a 12-hour dev JWT for any person
     python scripts/dev.py timers <tenantId>   # make that tenant's pending timers due now
     python scripts/dev.py logs [api|worker|postgres]
@@ -40,6 +40,7 @@ API_DIR = ROOT / "core" / "api"
 ENV_FILE = API_DIR / ".env"
 ENV_EXAMPLE = API_DIR / ".env.example"
 DEMO_SLUG = "demo"
+DEMO_EMAIL_DOMAIN = "therise.test"  # e-mails are demo-<who>@therise.test
 DEMO_PASSWORD = "Demo@2026!"  # local demo only; seed_demo refuses --password unless DEBUG
 
 
@@ -130,7 +131,8 @@ def main(argv: list[str]) -> int:
         return main(["up"])
     if cmd == "seed":
         # Local defaults that make logging in easy: tenant "demo", one fixed password, a
-        # second tenant. Pass --slug / --password / --random-password to change them.
+        # second tenant, e-mails @therise.test. Pass --slug / --password / --random-password /
+        # --email-domain to change them.
         defaults: list[str] = []
         if "--slug" not in args and "--tenant-id" not in args:
             defaults += ["--slug", DEMO_SLUG]
@@ -139,6 +141,8 @@ def main(argv: list[str]) -> int:
                 args = [a for a in args if a != "--random-password"]
             else:
                 defaults += ["--password", DEMO_PASSWORD]
+        if "--email-domain" not in args:
+            defaults += ["--email-domain", DEMO_EMAIL_DOMAIN]
         if "--no-tenant-b" in args:
             args = [a for a in args if a != "--no-tenant-b"]
         else:

@@ -171,7 +171,7 @@ Chỉ bật ở môi trường local (<code>API_DOCS_ENABLED=true</code>).</p>
 token và <code>X-Tenant-Id</code>. Tài khoản demo: <code>python scripts/dev.py seed</code> in ra email và mật khẩu.
 Lưu trong trình duyệt này (token sống 15 phút; hết hạn thì đăng nhập lại).</p>
 <form id="login">
-  <input id="email" type="email" placeholder="email, ví dụ demo-abc123-owner@demo.test" autocomplete="username">
+  <input id="email" type="email" placeholder="email, ví dụ demo-owner@therise.test" autocomplete="username">
   <input id="password" type="password" placeholder="mật khẩu" autocomplete="current-password">
   <div><button type="submit">Đăng nhập</button> <span id="loginMsg" class="muted"></span></div>
 </form>

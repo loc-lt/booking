@@ -87,3 +87,15 @@ def test_a_taken_slug_is_a_clear_error_not_a_crash():
     seed("--bare", "--slug", "twice")
     with pytest.raises(CommandError, match="already exists"):
         seed("--bare", "--slug", "twice")
+
+
+def test_the_email_domain_changes_every_address_including_tenant_b():
+    data = seed("--bare", "--slug", "dom", "--email-domain", "TheRise.test", "--with-tenant-b")
+    assert data["people"]["owner"]["email"] == "dom-owner@therise.test"
+    assert data["people"]["multi"]["email"] == "dom-multi@therise.test"
+    assert data["tenantB"]["people"]["owner"]["email"] == "dom-b-owner@therise.test"
+
+
+def test_a_bad_email_domain_is_refused():
+    with pytest.raises(CommandError, match="valid domain"):
+        seed("--bare", "--slug", "baddom", "--email-domain", "not a domain")
