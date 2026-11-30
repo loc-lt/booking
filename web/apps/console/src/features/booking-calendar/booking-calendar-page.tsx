@@ -1,17 +1,17 @@
 import {
 	type Booking,
 	getGetResourceHoursQueryKey,
+	getGetUpcomingBookingSummaryQueryKey,
 	getListAvailabilityExceptionsQueryOptions,
 	getListBookingsQueryKey,
-	UPCOMING_BOOKING_SUMMARY_QUERY_KEY,
 	useApproveBooking,
 	useCancelBooking,
 	useCheckInBooking,
 	useGetResourceHours,
+	useGetUpcomingBookingSummary,
 	useListResourceTypes,
 	useListSites,
 	useRejectBooking,
-	useUpcomingBookingSummary,
 } from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
 import {
@@ -63,7 +63,7 @@ export function BookingCalendarPage() {
 	const availabilityExceptionsQuery = useAllPages((cursor) =>
 		getListAvailabilityExceptionsQueryOptions({ limit: 100, cursor }),
 	);
-	const upcomingSummaryQuery = useUpcomingBookingSummary();
+	const upcomingSummaryQuery = useGetUpcomingBookingSummary();
 	const sitesQuery = useListSites({ limit: 100 });
 	const activeSites = (sitesQuery.data?.data ?? []).filter((site) => site.status === 'active');
 	const [requestedSiteId, setRequestedSiteId] = useState<string>();
@@ -180,7 +180,7 @@ export function BookingCalendarPage() {
 	// (app-kit's queryClient.ts) elapses or the page is reloaded.
 	const invalidateBookings = useCallback(() => {
 		queryClient.invalidateQueries({ queryKey: getListBookingsQueryKey() });
-		queryClient.invalidateQueries({ queryKey: UPCOMING_BOOKING_SUMMARY_QUERY_KEY });
+		queryClient.invalidateQueries({ queryKey: getGetUpcomingBookingSummaryQueryKey() });
 	}, [queryClient]);
 
 	const handleSelectBooking = (booking: Booking) => {

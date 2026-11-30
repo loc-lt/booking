@@ -19,21 +19,222 @@ import type {
 
 import type {
   Booking,
+  BookingConflictResponse,
   BookingList,
+  BookingPreview,
   BookingRequestFailedResponse,
+  BookingSeriesResult,
+  CancelBookingSeriesResult,
+  CheckInToken,
+  CheckInTokenRequest,
   CreateBookingRequest,
+  CreateBookingSeriesRequest,
   ForbiddenResponse,
   InvalidTransitionResponse,
   ListBookingsParams,
   NotFoundResponse,
   RejectBookingRequest,
-  SlotTakenResponse,
+  StaleVersionResponse,
+  TooManyRequestsResponse,
   UnauthenticatedResponse,
+  UpcomingBookingSummary,
   ValidationFailedResponse,
 } from "../../models";
 
 import { apiFetch } from "../../../client";
 
+/**
+ * Runs pipeline steps 1-6 (validation, availability, eligibility, limits, approval, price) and looks at the slot, without saving anything: "would this booking be allowed, and what would happen?". Bad input still fails with VALIDATION_FAILED; a rule saying no is returned as `allowed: false` with `reasons`.
+
+ * @summary Dry run of the booking pipeline
+ */
+export const previewBooking = (
+  createBookingRequest: CreateBookingRequest,
+  signal?: AbortSignal,
+) => {
+  return apiFetch<BookingPreview>({
+    url: `/bookings/preview`,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    data: createBookingRequest,
+    signal,
+  });
+};
+
+export const getPreviewBookingMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | StaleVersionResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewBooking>>,
+    TError,
+    { data: CreateBookingRequest },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof previewBooking>>,
+  TError,
+  { data: CreateBookingRequest },
+  TContext
+> => {
+  const mutationKey = ["previewBooking"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof previewBooking>>,
+    { data: CreateBookingRequest }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return previewBooking(data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PreviewBookingMutationResult = NonNullable<
+  Awaited<ReturnType<typeof previewBooking>>
+>;
+export type PreviewBookingMutationBody = CreateBookingRequest;
+export type PreviewBookingMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | StaleVersionResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary Dry run of the booking pipeline
+ */
+export const usePreviewBooking = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | StaleVersionResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewBooking>>,
+    TError,
+    { data: CreateBookingRequest },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof previewBooking>>,
+  TError,
+  { data: CreateBookingRequest },
+  TContext
+> => {
+  const mutationOptions = getPreviewBookingMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * Moves a checked_in booking to completed now; the rest of the slot is freed.
+ * @summary Check out
+ */
+export const checkOutBooking = (bookingId: string, signal?: AbortSignal) => {
+  return apiFetch<Booking>({
+    url: `/bookings/${bookingId}/check-out`,
+    method: "POST",
+    signal,
+  });
+};
+
+export const getCheckOutBookingMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof checkOutBooking>>,
+    TError,
+    { bookingId: string },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof checkOutBooking>>,
+  TError,
+  { bookingId: string },
+  TContext
+> => {
+  const mutationKey = ["checkOutBooking"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof checkOutBooking>>,
+    { bookingId: string }
+  > = (props) => {
+    const { bookingId } = props ?? {};
+
+    return checkOutBooking(bookingId);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CheckOutBookingMutationResult = NonNullable<
+  Awaited<ReturnType<typeof checkOutBooking>>
+>;
+
+export type CheckOutBookingMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | InvalidTransitionResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary Check out
+ */
+export const useCheckOutBooking = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof checkOutBooking>>,
+    TError,
+    { bookingId: string },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof checkOutBooking>>,
+  TError,
+  { bookingId: string },
+  TContext
+> => {
+  const mutationOptions = getCheckOutBookingMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
 /**
  * Lists the tenant's bookings, newest first, optionally filtered.
  * @summary List bookings
@@ -56,7 +257,10 @@ export const getListBookingsQueryKey = (params?: ListBookingsParams) => {
 
 export const getListBookingsQueryOptions = <
   TData = Awaited<ReturnType<typeof listBookings>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ValidationFailedResponse,
 >(
   params?: ListBookingsParams,
   options?: {
@@ -87,7 +291,8 @@ export type ListBookingsQueryResult = NonNullable<
 >;
 export type ListBookingsQueryError =
   | UnauthenticatedResponse
-  | ForbiddenResponse;
+  | ForbiddenResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary List bookings
@@ -95,7 +300,10 @@ export type ListBookingsQueryError =
 
 export function useListBookings<
   TData = Awaited<ReturnType<typeof listBookings>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ValidationFailedResponse,
 >(
   params?: ListBookingsParams,
   options?: {
@@ -140,7 +348,7 @@ export const getCreateBookingMutationOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | SlotTakenResponse
+    | BookingConflictResponse
     | BookingRequestFailedResponse,
   TContext = unknown,
 >(options?: {
@@ -185,7 +393,7 @@ export type CreateBookingMutationError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | NotFoundResponse
-  | SlotTakenResponse
+  | BookingConflictResponse
   | BookingRequestFailedResponse;
 
 /**
@@ -196,7 +404,7 @@ export const useCreateBooking = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | SlotTakenResponse
+    | BookingConflictResponse
     | BookingRequestFailedResponse,
   TContext = unknown,
 >(options?: {
@@ -234,7 +442,11 @@ export const getGetBookingQueryKey = (bookingId?: string) => {
 
 export const getGetBookingQueryOptions = <
   TData = Awaited<ReturnType<typeof getBooking>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
 >(
   bookingId: string,
   options?: {
@@ -271,7 +483,8 @@ export type GetBookingQueryResult = NonNullable<
 export type GetBookingQueryError =
   | UnauthenticatedResponse
   | ForbiddenResponse
-  | NotFoundResponse;
+  | NotFoundResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary Get a booking
@@ -279,7 +492,11 @@ export type GetBookingQueryError =
 
 export function useGetBooking<
   TData = Awaited<ReturnType<typeof getBooking>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
 >(
   bookingId: string,
   options?: {
@@ -318,7 +535,8 @@ export const getCheckInBookingMutationOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | InvalidTransitionResponse,
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -362,7 +580,8 @@ export type CheckInBookingMutationError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | NotFoundResponse
-  | InvalidTransitionResponse;
+  | InvalidTransitionResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary Check in
@@ -372,7 +591,8 @@ export const useCheckInBooking = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | InvalidTransitionResponse,
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -588,7 +808,8 @@ export const getCancelBookingMutationOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | InvalidTransitionResponse,
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -632,7 +853,8 @@ export type CancelBookingMutationError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | NotFoundResponse
-  | InvalidTransitionResponse;
+  | InvalidTransitionResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary Cancel
@@ -642,7 +864,8 @@ export const useCancelBooking = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | InvalidTransitionResponse,
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -678,7 +901,8 @@ export const getApproveBookingMutationOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | InvalidTransitionResponse,
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -722,7 +946,8 @@ export type ApproveBookingMutationError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | NotFoundResponse
-  | InvalidTransitionResponse;
+  | InvalidTransitionResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary Approve
@@ -732,7 +957,8 @@ export const useApproveBooking = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | InvalidTransitionResponse,
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -847,6 +1073,448 @@ export const useRejectBooking = <
   TContext
 > => {
   const mutationOptions = getRejectBookingMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * For every resource, how many open bookings (awaiting payment, pending approval, confirmed, checked in) start from now on, and the soonest start in the site's own timezone. Counts only the bookings the caller may see, soonest first. The console uses it to warn before maintenance or a closure.
+ * @summary What is coming up, per resource
+ */
+export const getUpcomingBookingSummary = (signal?: AbortSignal) => {
+  return apiFetch<UpcomingBookingSummary>({
+    url: `/bookings/upcoming-summary`,
+    method: "GET",
+    signal,
+  });
+};
+
+export const getGetUpcomingBookingSummaryQueryKey = () => {
+  return [`/bookings/upcoming-summary`] as const;
+};
+
+export const getGetUpcomingBookingSummaryQueryOptions = <
+  TData = Awaited<ReturnType<typeof getUpcomingBookingSummary>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getUpcomingBookingSummary>>,
+    TError,
+    TData
+  >;
+}) => {
+  const { query: queryOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetUpcomingBookingSummaryQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getUpcomingBookingSummary>>
+  > = ({ signal }) => getUpcomingBookingSummary(signal);
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getUpcomingBookingSummary>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetUpcomingBookingSummaryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getUpcomingBookingSummary>>
+>;
+export type GetUpcomingBookingSummaryQueryError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse;
+
+/**
+ * @summary What is coming up, per resource
+ */
+
+export function useGetUpcomingBookingSummary<
+  TData = Awaited<ReturnType<typeof getUpcomingBookingSummary>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getUpcomingBookingSummary>>,
+    TError,
+    TData
+  >;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetUpcomingBookingSummaryQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  query.queryKey = queryOptions.queryKey;
+
+  return query;
+}
+
+/**
+ * One request that repeats (D-009), for example every Monday at 18:00. Each occurrence is an ordinary booking that runs the whole pipeline on its own date and shares one `seriesId`; times are repeated on the site's wall clock, so daylight-saving changes never move them. An occurrence that a rule, a blackout, a credit balance or another booking refuses is skipped and reported in `skipped`; the others are kept. If none can be booked, the first refusal is returned (`BOOKING_DENIED` or `SLOT_TAKEN`). At most 52 occurrences.
+
+ * @summary Book a recurring series
+ */
+export const createBookingSeries = (
+  createBookingSeriesRequest: CreateBookingSeriesRequest,
+  signal?: AbortSignal,
+) => {
+  return apiFetch<BookingSeriesResult>({
+    url: `/bookings/series`,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    data: createBookingSeriesRequest,
+    signal,
+  });
+};
+
+export const getCreateBookingSeriesMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | BookingConflictResponse
+    | BookingRequestFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createBookingSeries>>,
+    TError,
+    { data: CreateBookingSeriesRequest },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createBookingSeries>>,
+  TError,
+  { data: CreateBookingSeriesRequest },
+  TContext
+> => {
+  const mutationKey = ["createBookingSeries"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createBookingSeries>>,
+    { data: CreateBookingSeriesRequest }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createBookingSeries(data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateBookingSeriesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createBookingSeries>>
+>;
+export type CreateBookingSeriesMutationBody = CreateBookingSeriesRequest;
+export type CreateBookingSeriesMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | BookingConflictResponse
+  | BookingRequestFailedResponse;
+
+/**
+ * @summary Book a recurring series
+ */
+export const useCreateBookingSeries = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | BookingConflictResponse
+    | BookingRequestFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createBookingSeries>>,
+    TError,
+    { data: CreateBookingSeriesRequest },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createBookingSeries>>,
+  TError,
+  { data: CreateBookingSeriesRequest },
+  TContext
+> => {
+  const mutationOptions = getCreateBookingSeriesMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * Cancels the occurrences of the series that have not started, each under the normal cancel rules (member deadline, refunds). An occurrence that cannot be cancelled is listed in `skipped` and the rest still go ahead. Cancelling one occurrence with `POST /bookings/{bookingId}/cancel` never touches the others.
+ * @summary Cancel the rest of a series
+ */
+export const cancelBookingSeries = (seriesId: string, signal?: AbortSignal) => {
+  return apiFetch<CancelBookingSeriesResult>({
+    url: `/bookings/series/${seriesId}/cancel`,
+    method: "POST",
+    signal,
+  });
+};
+
+export const getCancelBookingSeriesMutationOptions = <
+  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof cancelBookingSeries>>,
+    TError,
+    { seriesId: string },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof cancelBookingSeries>>,
+  TError,
+  { seriesId: string },
+  TContext
+> => {
+  const mutationKey = ["cancelBookingSeries"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof cancelBookingSeries>>,
+    { seriesId: string }
+  > = (props) => {
+    const { seriesId } = props ?? {};
+
+    return cancelBookingSeries(seriesId);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CancelBookingSeriesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof cancelBookingSeries>>
+>;
+
+export type CancelBookingSeriesMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse;
+
+/**
+ * @summary Cancel the rest of a series
+ */
+export const useCancelBookingSeries = <
+  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof cancelBookingSeries>>,
+    TError,
+    { seriesId: string },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof cancelBookingSeries>>,
+  TError,
+  { seriesId: string },
+  TContext
+> => {
+  const mutationOptions = getCancelBookingSeriesMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * A signed, short-lived code (D-011) for a `confirmed` booking, to show as a QR code or hand to a kiosk, scanner or door system. The booking's member, or staff who can check anyone in, may ask. It expires after a few minutes and never after the check-in window closes.
+ * @summary Get a check-in code for a device
+ */
+export const issueCheckInToken = (bookingId: string, signal?: AbortSignal) => {
+  return apiFetch<CheckInToken>({
+    url: `/bookings/${bookingId}/check-in-token`,
+    method: "POST",
+    signal,
+  });
+};
+
+export const getIssueCheckInTokenMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | InvalidTransitionResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof issueCheckInToken>>,
+    TError,
+    { bookingId: string },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof issueCheckInToken>>,
+  TError,
+  { bookingId: string },
+  TContext
+> => {
+  const mutationKey = ["issueCheckInToken"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof issueCheckInToken>>,
+    { bookingId: string }
+  > = (props) => {
+    const { bookingId } = props ?? {};
+
+    return issueCheckInToken(bookingId);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type IssueCheckInTokenMutationResult = NonNullable<
+  Awaited<ReturnType<typeof issueCheckInToken>>
+>;
+
+export type IssueCheckInTokenMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | InvalidTransitionResponse;
+
+/**
+ * @summary Get a check-in code for a device
+ */
+export const useIssueCheckInToken = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | InvalidTransitionResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof issueCheckInToken>>,
+    TError,
+    { bookingId: string },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof issueCheckInToken>>,
+  TError,
+  { bookingId: string },
+  TContext
+> => {
+  const mutationOptions = getIssueCheckInTokenMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * A kiosk, scanner or door presents a check-in code (D-011). No JWT and no `X-Tenant-Id`, because the signed code names the tenant and the booking. It makes the same `check_in` move a member or admin can make, with the code as the actor; the check-in window still applies, and a booking that is no longer `confirmed` is refused with `INVALID_TRANSITION`. Rate-limited per client address.
+ * @summary Check in with a device code
+ */
+export const checkInWithToken = (
+  checkInTokenRequest: CheckInTokenRequest,
+  signal?: AbortSignal,
+) => {
+  return apiFetch<Booking>({
+    url: `/check-in`,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    data: checkInTokenRequest,
+    signal,
+  });
+};
+
+export const getCheckInWithTokenMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | NotFoundResponse
+    | InvalidTransitionResponse
+    | ValidationFailedResponse
+    | TooManyRequestsResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof checkInWithToken>>,
+    TError,
+    { data: CheckInTokenRequest },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof checkInWithToken>>,
+  TError,
+  { data: CheckInTokenRequest },
+  TContext
+> => {
+  const mutationKey = ["checkInWithToken"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof checkInWithToken>>,
+    { data: CheckInTokenRequest }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return checkInWithToken(data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CheckInWithTokenMutationResult = NonNullable<
+  Awaited<ReturnType<typeof checkInWithToken>>
+>;
+export type CheckInWithTokenMutationBody = CheckInTokenRequest;
+export type CheckInWithTokenMutationError =
+  | UnauthenticatedResponse
+  | NotFoundResponse
+  | InvalidTransitionResponse
+  | ValidationFailedResponse
+  | TooManyRequestsResponse;
+
+/**
+ * @summary Check in with a device code
+ */
+export const useCheckInWithToken = <
+  TError =
+    | UnauthenticatedResponse
+    | NotFoundResponse
+    | InvalidTransitionResponse
+    | ValidationFailedResponse
+    | TooManyRequestsResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof checkInWithToken>>,
+    TError,
+    { data: CheckInTokenRequest },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof checkInWithToken>>,
+  TError,
+  { data: CheckInTokenRequest },
+  TContext
+> => {
+  const mutationOptions = getCheckInWithTokenMutationOptions(options);
 
   return useMutation(mutationOptions);
 };

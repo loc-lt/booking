@@ -15,6 +15,7 @@ function paymentLine(payment: PaymentPolicy | undefined): string {
 		upfront: 'Paid upfront',
 		confirm: 'Paid to confirm',
 		complete: 'Paid on completion',
+		credits: 'Paid from credits',
 	}[payment.mode];
 	const hold = payment.holdMinutes
 		? ` · unpaid hold kept ${formatMinutes(payment.holdMinutes)}`

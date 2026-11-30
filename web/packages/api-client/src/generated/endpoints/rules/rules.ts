@@ -22,10 +22,13 @@ import type {
   ForbiddenResponse,
   ListRulesParams,
   NotFoundResponse,
+  PublishRulesRequest,
   Rule,
   RuleImpactRequest,
   RuleImpactResult,
   RuleList,
+  RuleSet,
+  RuleSetVersionList,
   StaleVersionResponse,
   UnauthenticatedResponse,
   UpdateRuleRequest,
@@ -50,7 +53,10 @@ export const getListRulesQueryKey = (params?: ListRulesParams) => {
 
 export const getListRulesQueryOptions = <
   TData = Awaited<ReturnType<typeof listRules>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ValidationFailedResponse,
 >(
   params?: ListRulesParams,
   options?: {
@@ -79,7 +85,10 @@ export const getListRulesQueryOptions = <
 export type ListRulesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listRules>>
 >;
-export type ListRulesQueryError = UnauthenticatedResponse | ForbiddenResponse;
+export type ListRulesQueryError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary List rules
@@ -87,7 +96,10 @@ export type ListRulesQueryError = UnauthenticatedResponse | ForbiddenResponse;
 
 export function useListRules<
   TData = Awaited<ReturnType<typeof listRules>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ValidationFailedResponse,
 >(
   params?: ListRulesParams,
   options?: {
@@ -201,6 +213,271 @@ export const useCreateRule = <
 
   return useMutation(mutationOptions);
 };
+/**
+ * Replaces every rule with a new version. Each rule is checked first (id, consequence, scope target exists, JSONLogic operators, limit fits the consequence); errors come back per rule. Bookings keep the rule set version they were checked against.
+
+ * @summary Publish a new rule set
+ */
+export const publishRuleSet = (publishRulesRequest: PublishRulesRequest) => {
+  return apiFetch<RuleSet>({
+    url: `/rules`,
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    data: publishRulesRequest,
+  });
+};
+
+export const getPublishRuleSetMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | StaleVersionResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof publishRuleSet>>,
+    TError,
+    { data: PublishRulesRequest },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof publishRuleSet>>,
+  TError,
+  { data: PublishRulesRequest },
+  TContext
+> => {
+  const mutationKey = ["publishRuleSet"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof publishRuleSet>>,
+    { data: PublishRulesRequest }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return publishRuleSet(data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PublishRuleSetMutationResult = NonNullable<
+  Awaited<ReturnType<typeof publishRuleSet>>
+>;
+export type PublishRuleSetMutationBody = PublishRulesRequest;
+export type PublishRuleSetMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | StaleVersionResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary Publish a new rule set
+ */
+export const usePublishRuleSet = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | StaleVersionResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof publishRuleSet>>,
+    TError,
+    { data: PublishRulesRequest },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof publishRuleSet>>,
+  TError,
+  { data: PublishRulesRequest },
+  TContext
+> => {
+  const mutationOptions = getPublishRuleSetMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * @summary Rule set history
+ */
+export const listRuleSetVersions = (signal?: AbortSignal) => {
+  return apiFetch<RuleSetVersionList>({
+    url: `/rules/versions`,
+    method: "GET",
+    signal,
+  });
+};
+
+export const getListRuleSetVersionsQueryKey = () => {
+  return [`/rules/versions`] as const;
+};
+
+export const getListRuleSetVersionsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listRuleSetVersions>>,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ValidationFailedResponse,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listRuleSetVersions>>,
+    TError,
+    TData
+  >;
+}) => {
+  const { query: queryOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListRuleSetVersionsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listRuleSetVersions>>
+  > = ({ signal }) => listRuleSetVersions(signal);
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listRuleSetVersions>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListRuleSetVersionsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listRuleSetVersions>>
+>;
+export type ListRuleSetVersionsQueryError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary Rule set history
+ */
+
+export function useListRuleSetVersions<
+  TData = Awaited<ReturnType<typeof listRuleSetVersions>>,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ValidationFailedResponse,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listRuleSetVersions>>,
+    TError,
+    TData
+  >;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListRuleSetVersionsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  query.queryKey = queryOptions.queryKey;
+
+  return query;
+}
+
+/**
+ * @summary One past rule set
+ */
+export const getRuleSetVersion = (version: number, signal?: AbortSignal) => {
+  return apiFetch<RuleSet>({
+    url: `/rules/versions/${version}`,
+    method: "GET",
+    signal,
+  });
+};
+
+export const getGetRuleSetVersionQueryKey = (version?: number) => {
+  return [`/rules/versions/${version}`] as const;
+};
+
+export const getGetRuleSetVersionQueryOptions = <
+  TData = Awaited<ReturnType<typeof getRuleSetVersion>>,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
+>(
+  version: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getRuleSetVersion>>,
+      TError,
+      TData
+    >;
+  },
+) => {
+  const { query: queryOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetRuleSetVersionQueryKey(version);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getRuleSetVersion>>
+  > = ({ signal }) => getRuleSetVersion(version, signal);
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!version,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getRuleSetVersion>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetRuleSetVersionQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getRuleSetVersion>>
+>;
+export type GetRuleSetVersionQueryError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary One past rule set
+ */
+
+export function useGetRuleSetVersion<
+  TData = Awaited<ReturnType<typeof getRuleSetVersion>>,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
+>(
+  version: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getRuleSetVersion>>,
+      TError,
+      TData
+    >;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetRuleSetVersionQueryOptions(version, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  query.queryKey = queryOptions.queryKey;
+
+  return query;
+}
+
 /**
  * Changes a rule's label, priority, condition or enabled flag. Scope and consequence are fixed at creation. Carries `baseVersion` so a stale edit is rejected instead of silently overwriting a newer change. Bumps the tenant's ruleSetVersion.
 

@@ -8,6 +8,9 @@
  */
 import type { Uuid } from "./uuid";
 import type { PaymentStatus } from "./paymentStatus";
+import type { Refund } from "./refund";
+import type { PaymentEvent } from "./paymentEvent";
+import type { PaymentHistoryItem } from "./paymentHistoryItem";
 
 export interface Payment {
   id: Uuid;
@@ -17,7 +20,7 @@ export interface Payment {
   method?: string;
   amountMinor: number;
   refundedAmountMinor?: number;
-  /** ISO 4217, e.g. "VND", "USD". */
+  /** ISO 4217, e.g. "VND", "USD", or `CRD` when paid with credits. */
   currency: string;
   /** The payment gateway's own reference for this payment, if any. */
   gatewayRef?: string;
@@ -25,4 +28,12 @@ export interface Payment {
   expiresAt?: string;
   createdAt: string;
   updatedAt: string;
+  gateway?: string;
+  /** @nullable */
+  sessionId?: string | null;
+  /** @nullable */
+  paidAt?: string | null;
+  refunds?: Refund[];
+  events?: PaymentEvent[];
+  history?: PaymentHistoryItem[];
 }

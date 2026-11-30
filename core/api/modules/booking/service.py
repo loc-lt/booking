@@ -31,6 +31,7 @@ from kernel.errors import (
     InvalidTransition,
     NotFound,
     SlotTaken,
+    StaleVersion,
     ValidationFailed,
 )
 from kernel.models import ActorKind, TransitionLog
@@ -86,6 +87,10 @@ class BookingRequest:
     end: datetime
     custom_field_values: dict[str, Any]
     member_id: UUID | None = None
+    extras: list[dict[str, Any]] = field(default_factory=list)
+    expected_total_minor: int | None = None
+    expected_form_version_id: UUID | None = None
+    check_form_version: bool = False
 
 
 def usage_of(*, member_id: UUID, start: datetime, tz: ZoneInfo) -> dict[str, dict[str, int]]:
@@ -198,9 +203,11 @@ def _check_slot_alignment(req: BookingRequest, slot_minutes: int | None, tz: Zon
         raise ValidationFailed.one("end", f"Length must be a multiple of {slot_minutes} minutes.")
 
 
-def _referenced_resources(resource: Any, values: dict[str, Any]) -> list[Any]:
+def _referenced_resources(
+    resource: Any, fields: list[dict[str, Any]], values: dict[str, Any]
+) -> list[Any]:
     """The `mustBeAvailable` references of a booking, other than the booked resource itself."""
-    ids = config.must_be_available_ids(resource_type_id=resource.resource_type_id, values=values)
+    ids = config.must_be_available_ids(fields=fields, values=values)
     return [resources.get_resource(rid) for rid in ids if rid != resource.id]
 
 
@@ -239,12 +246,15 @@ class Evaluation:
     policy: Any
     schema_id: UUID | None
     rule_set_version: int
+    form_version_id: UUID | None = None
     needs_approval: bool = False
     rule_requires_payment: bool = False
     rule_price: dict[str, Any] | None = None
     amount_minor: int = 0
     price_breakdown: dict[str, Any] = field(default_factory=dict)
     currency: str = "VND"
+    extras: list[dict[str, Any]] = field(default_factory=list)
+    equipment: list[Any] = field(default_factory=list)
     denied: list[dict[str, str]] | None = None
     trace: list[dict[str, Any]] = field(default_factory=list)
     # Resources a `mustBeAvailable` reference field points at (a provider, a trainer): they
@@ -314,9 +324,16 @@ def evaluate(*, access: Access, req: BookingRequest, now: datetime) -> Evaluatio
     if req.end <= req.start:
         raise ValidationFailed.one("end", "Must be after start.")
     _check_slot_alignment(req, resource_type.slot_minutes, tz)
-    schema_id, references = config.validate_values(
-        resource_type_id=resource_type.id, scope="booking", values=req.custom_field_values
-    )
+    form = resources.resolved_booking_form(resource)
+    if (
+        req.check_form_version
+        and (str(req.expected_form_version_id) if req.expected_form_version_id else None)
+        != form["versionId"]
+    ):
+        raise StaleVersion("The booking form changed. Reload the form and review your answers.")
+    references = config.validate_booking_questions(form, req.custom_field_values)
+    schema_id = form["versionId"] if form["origin"] == "legacy" else None
+    form_version_id = form["versionId"] if form["formId"] else None
     resources.check_references(references, req.custom_field_values)
     policy = config.get_policy(resource_type.current_policy_version_id)
     body = policy.body
@@ -329,9 +346,28 @@ def evaluate(*, access: Access, req: BookingRequest, now: datetime) -> Evaluatio
         tz=tz,
         policy=policy,
         schema_id=schema_id,
+        form_version_id=form_version_id,
         rule_set_version=rule_set_version,
         currency=tenancy.tenant_currency(access.tenant_id),
     )
+
+    ev.extras, ev.equipment = resources.selected_extras(
+        resource=resource, selections=req.extras, currency=ev.currency
+    )
+    for target in ev.equipment:
+        if not resources.is_active(target) or not availability.is_open(
+            resource=availability.ResourceRef(id=target.id, location_id=target.location_id),
+            timezone_name=target.location.timezone,
+            start=req.start,
+            end=req.end,
+        ):
+            ev.denied = [
+                {
+                    "ruleId": "extras.availability",
+                    "message": f"{target.name} is unavailable at this time.",
+                }
+            ]
+            return ev
 
     # 2. Availability: status, open hours and blackouts. Overlaps are refused by the database.
     if not (resources.is_active(resource) and resources.is_open_for_bookings(location)):
@@ -345,7 +381,7 @@ def evaluate(*, access: Access, req: BookingRequest, now: datetime) -> Evaluatio
     ):
         ev.denied = [{"ruleId": "availability.hours", "message": "Closed at this time."}]
         return ev
-    ev.referenced = _referenced_resources(resource, req.custom_field_values)
+    ev.referenced = _referenced_resources(resource, form["fields"], req.custom_field_values)
     unavailable = _unavailable_references(ev.referenced, req)
     if unavailable:
         ev.denied = unavailable
@@ -381,6 +417,9 @@ def evaluate(*, access: Access, req: BookingRequest, now: datetime) -> Evaluatio
         rule_requires=ev.rule_requires_payment,
         rule_price=ev.rule_price,
     )
+    extra_total = sum(extra["amountMinor"] for extra in ev.extras)
+    ev.amount_minor += extra_total
+    ev.price_breakdown["extras"] = ev.extras
     if ev.uses_credits:
         ev.currency = payments.CREDITS_CURRENCY
         has = credits.balance_of(membership_id=member_id)
@@ -397,10 +436,15 @@ def create_booking(
     channel: str = BookingChannel.WEB,
     series_id: UUID | None = None,
 ) -> Booking:
+    resources.lock_booking_resources(req.resource_id, req.extras)
     now = timezone.now()
     ev = evaluate(access=access, req=req, now=now)
     if ev.denied:
         raise BookingDenied(ev.denied)
+    if req.expected_total_minor is not None and req.expected_total_minor != ev.amount_minor:
+        raise ValidationFailed.one(
+            "expectedTotalMinor", "The price changed. Review the booking again."
+        )
     resource = ev.resource
     resource_type = resource.resource_type
 
@@ -423,21 +467,30 @@ def create_booking(
         local_date=req.start.astimezone(ev.tz).date(),
         policy_version_id=ev.policy.id,
         schema_id=ev.schema_id,
+        form_version_id=ev.form_version_id,
         attributes=req.custom_field_values,
+        extras=ev.extras,
         amount_minor=ev.amount_minor,
         currency=ev.currency,
         price_breakdown=ev.price_breakdown,
     )
-    before, after = _buffers(ev.policy.body)
     try:
         with transaction.atomic():
-            for held in [resource, *ev.referenced]:
+            holds = [resource, *ev.equipment, *ev.referenced]
+            equipment_ids = {item.id for item in ev.equipment}
+            for target in sorted(holds, key=lambda target: str(target.id)):
+                target_policy = (
+                    config.get_policy(target.resource_type.current_policy_version_id)
+                    if target.id in equipment_ids
+                    else ev.policy
+                )
+                target_before, target_after = _buffers(target_policy.body)
                 BookingAllocation.objects.create(
                     tenant_id=access.tenant_id,
                     booking_id=booking.id,
-                    resource_id=held.id,
-                    booking_mode=held.resource_type.booking_mode,
-                    during=(req.start - before, req.end + after),
+                    resource_id=target.id,
+                    booking_mode=target.resource_type.booking_mode,
+                    during=(req.start - target_before, req.end + target_after),
                     effect=AllocationEffect.HOLD,
                 )
     except (IntegrityError, OperationalError) as exc:
@@ -487,15 +540,23 @@ def preview_booking(*, access: Access, req: BookingRequest) -> dict[str, Any]:
     Saves nothing. Bad input still fails with VALIDATION_FAILED."""
     now = timezone.now()
     ev = evaluate(access=access, req=req, now=now)
-    before, after = _buffers(ev.policy.body)
-    held = busy_intervals(
-        resource_ids=[ev.resource.id, *(r.id for r in ev.referenced)],
-        start=req.start - before,
-        end=req.end + after,
-    )
-    busy = [span for spans in held.values() for span in spans]
+    busy = False
+    equipment_ids = {item.id for item in ev.equipment}
+    for target in [ev.resource, *ev.equipment, *ev.referenced]:
+        target_policy = (
+            config.get_policy(target.resource_type.current_policy_version_id)
+            if target.id in equipment_ids
+            else ev.policy
+        )
+        before, after = _buffers(target_policy.body)
+        busy = busy or bool(
+            busy_intervals(resource_ids=[target.id], start=req.start - before, end=req.end + after)[
+                target.id
+            ]
+        )
     flow = config.flow_config_from_body(ev.policy.body)
     return {
+        "extras": ev.extras,
         "allowed": ev.denied is None and not busy,
         "status": None if ev.denied else ev.first_status,
         "reasons": ev.denied or [],
@@ -533,7 +594,7 @@ def visible_bookings(access: Access) -> QuerySet[Booking]:
 def list_bookings(*, access: Access, filters: dict[str, Any]) -> QuerySet[Booking]:
     qs = visible_bookings(access)
     for key, column in (
-        ("resource_id", "resource_id"),
+        ("resource_id", "allocations__resource_id"),
         ("resource_type_id", "resource_type_id"),
         ("site_id", "location_id"),
         ("member_id", "booker_membership_id"),
@@ -546,7 +607,7 @@ def list_bookings(*, access: Access, filters: dict[str, Any]) -> QuerySet[Bookin
         qs = qs.filter(end_at__gt=filters["from"])
     if filters.get("to"):
         qs = qs.filter(start_at__lt=filters["to"])
-    return qs
+    return qs.distinct()
 
 
 def get_booking(*, access: Access, booking_id: UUID, for_update: bool = False) -> Booking:
@@ -625,7 +686,10 @@ def upcoming_on(
     """Open bookings not yet over on these resources (optionally inside [start, end)), for an
     admin deciding about maintenance or a blackout. Nothing is cancelled automatically."""
     qs = Booking.objects.filter(
-        resource_id__in=resource_ids, status__in=OPEN_STATUSES, end_at__gt=timezone.now()
+        allocations__resource_id__in=resource_ids,
+        allocations__closed_at__isnull=True,
+        status__in=OPEN_STATUSES,
+        end_at__gt=timezone.now(),
     )
     if start and end:
         qs = qs.filter(start_at__lt=end, end_at__gt=start)
@@ -639,7 +703,7 @@ def upcoming_on(
             "end": b.end_at.isoformat(),
             "status": b.status,
         }
-        for b in qs.order_by("start_at")[:200]
+        for b in qs.distinct().order_by("start_at")[:200]
     ]
 
 
@@ -1260,3 +1324,23 @@ def notification_context(*, booking_id: UUID) -> dict[str, Any] | None:
         "start": b.start_at.astimezone(tz).strftime("%Y-%m-%d %H:%M"),
         "end": b.end_at.astimezone(tz).strftime("%Y-%m-%d %H:%M"),
     }
+
+
+def has_unsettled_bookings(resource_id: UUID) -> bool:
+    return (
+        Booking.objects.filter(
+            allocations__resource_id=resource_id,
+            allocations__closed_at__isnull=True,
+            status__in=OPEN_STATUSES,
+        )
+        .filter(Q(end_at__gt=timezone.now()) | Q(status=S.CHECKED_IN))
+        .exists()
+    )
+
+
+def check_resource_relocation(resource_id: UUID) -> None:
+    if has_unsettled_bookings(resource_id):
+        raise ValidationFailed.one(
+            "siteId",
+            "This resource has upcoming or running bookings. Settle them before moving it.",
+        )

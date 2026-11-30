@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 from modules.booking import service
 from modules.booking.service import BookingView
+from modules.config import service as config
 from modules.config.service import flow_config_from_body
 
 
@@ -56,6 +57,10 @@ def booking_json(view: BookingView) -> dict[str, Any]:
         "end": b.end_at.astimezone(tz).isoformat(),
         "status": b.status,
         "customFieldValues": b.attributes,
+        "formSnapshot": config.booking_form_snapshot(b.form_version_id, b.schema_id),
+        "extras": b.extras,
+        "totalAmountMinor": b.amount_minor,
+        "currency": b.currency,
         "appliedConfig": {
             "flowConfigVersion": view.applied.version,
             "ruleSetVersion": view.applied.rule_set_version,

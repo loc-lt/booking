@@ -14,7 +14,10 @@ export interface OpeningHoursRange {
    * @maximum 6
    */
   weekday: number;
-  /** @pattern ^([01]\d|2[0-3]):[0-5]\d$ */
+  /**
+   * Local time of the site, HH:MM.
+   * @pattern ^([01]\d|2[0-3]):[0-5]\d$
+   */
   opens: string;
   /** @pattern ^([01]\d|2[0-3]):[0-5]\d$ */
   closes: string;

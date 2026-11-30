@@ -213,33 +213,41 @@ def test_edit_resource_values_are_checked_against_the_latest_form(world):
     assert world.client("member").patch(url, {"label": "x"}, format="json").status_code == 403
 
 
-def test_maintenance_hides_the_resource_and_lists_its_bookings(world, day):
+@pytest.mark.parametrize(
+    "move,status", [("maintenance", "maintenance"), ("deactivate", "inactive")]
+)
+def test_disabling_hides_the_resource_and_keeps_its_bookings(world, day, move, status):
     rt = create_type(world)
     room = create_resource(world, rt["id"])
     booked = book(world, room["id"], local(day, 9), local(day, 10)).json()
     owner = world.client("owner")
     moved = owner.post(
-        f"/api/v1/resources/{room['id']}/maintenance", {"reason": "Leak"}, format="json"
+        f"/api/v1/resources/{room['id']}/{move}", {"reason": "Unavailable"}, format="json"
     )
     assert moved.status_code == 200, moved.json()
-    assert moved.json()["resource"]["status"] == "maintenance"
+    assert moved.json()["resource"]["status"] == status
     assert [b["id"] for b in moved.json()["affectedBookings"]] == [booked["id"]]
     assert all(
         room["id"] not in s["resourceIds"] for s in _slots(world, world.site_id, rt["id"], day)
     )
     denied = book(world, room["id"], local(day, 11), local(day, 12))
     assert denied.json()["reasons"][0]["ruleId"] == "resource.status"
-    assert owner.post(f"/api/v1/resources/{room['id']}/maintenance").status_code == 409
-    listed = owner.get("/api/v1/resources", {"status": "maintenance"}).json()["data"]
+    assert owner.post(f"/api/v1/resources/{room['id']}/{move}").status_code == 409
+    assert owner.get(f"/api/v1/bookings/{booked['id']}").json()["status"] == booked["status"]
+    assert (
+        world.client("member").post(f"/api/v1/resources/{room['id']}/activate").status_code == 403
+    )
+    listed = owner.get("/api/v1/resources", {"status": status}).json()["data"]
     assert [r["id"] for r in listed] == [room["id"]]
     back = owner.post(f"/api/v1/resources/{room['id']}/activate")
     assert back.json()["resource"]["status"] == "active"
     assert back.json()["affectedBookings"] == []
+    assert book(world, room["id"], local(day, 11), local(day, 12)).status_code == 201
     with tenant_scope(world.tenant_id):
         moves = TransitionLog.objects.filter(object_code="resource", record_id=room["id"])
         assert [(m.from_status, m.to_status) for m in moves.order_by("at")] == [
-            ("ACTIVE", "MAINTENANCE"),
-            ("MAINTENANCE", "ACTIVE"),
+            ("ACTIVE", status.upper()),
+            (status.upper(), "ACTIVE"),
         ]
 
 

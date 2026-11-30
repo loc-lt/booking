@@ -7,6 +7,10 @@
  * OpenAPI spec version: 1
  */
 
+/**
+ * `multi_reference` stores a unique array of resource IDs from its allowed resource types. References are descriptive and do not reserve resources. `file` and `multi_file` are reserved: there is no upload endpoint yet, so defining a field of either type fails with `VALIDATION_FAILED` on `fields[i].type`. Consoles should not offer them.
+
+ */
 export type FieldType = (typeof FieldType)[keyof typeof FieldType];
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
@@ -24,6 +28,7 @@ export const FieldType = {
   url: "url",
   phone: "phone",
   reference: "reference",
+  multi_reference: "multi_reference",
   file: "file",
   multi_file: "multi_file",
 } as const;

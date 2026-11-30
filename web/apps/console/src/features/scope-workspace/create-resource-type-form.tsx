@@ -6,7 +6,11 @@ import {
 	useListResourceTypes,
 } from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
-import { FieldDefinitionsEditor } from '@booking-core/custom-fields';
+import {
+	FieldDefinitionsEditor,
+	fieldOptionsAreValid,
+	nameToKey,
+} from '@booking-core/custom-fields';
 import { Button, ClearableInput, Icon, Label } from '@booking-core/ui';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
@@ -20,22 +24,51 @@ import {
 import { availabilitySummary, fieldsSummary, flowSummary } from './config-summaries';
 import { DEFAULT_FLOW_CONFIG, FlowConfigFields } from './flow-config-fields';
 
-const formSchema = schemas.createResourceTypeBody.extend({
-	key: z
-		.string()
-		.min(1, 'Key is required')
-		.regex(
-			/^[a-z][a-z0-9_]*$/,
-			'Use lowercase letters, numbers and underscores, starting with a letter',
-		),
-	label: z.string().min(1, 'Label is required'),
-});
+const nameSchema = z
+	.string()
+	.trim()
+	.min(1, 'Name is required')
+	.max(200)
+	.refine((name) => nameToKey(name).length > 0, 'Include at least one Latin letter in the name');
+
+const formSchema = schemas.createResourceTypeBody
+	.omit({ key: true })
+	.extend({
+		label: nameSchema,
+		fields: z
+			.array(
+				schemas.createResourceTypeBody.shape.fields.removeDefault().element.extend({
+					label: nameSchema,
+					key: z.string().regex(/^[a-z][a-z_]{0,62}$/, 'Choose a name containing Latin letters'),
+				}),
+			)
+			.default([]),
+	})
+	.superRefine((values, context) => {
+		const keys = new Set<string>();
+		values.fields.forEach((field, index) => {
+			if (!fieldOptionsAreValid(field))
+				context.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ['fields', index, 'label'],
+					message: 'Give each option a name with letters and a distinct generated value.',
+				});
+			if (keys.has(field.key)) {
+				context.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ['fields', index, 'label'],
+					message: 'This name produces the same key as another field. Try a different name.',
+				});
+			}
+			keys.add(field.key);
+		});
+	})
+	.transform((values) => ({ ...values, key: nameToKey(values.label) }));
 
 type FormInput = z.input<typeof formSchema>;
 type FormOutput = z.output<typeof formSchema>;
 
 const defaultValues: FormInput = {
-	key: '',
 	label: '',
 	fields: [],
 	flowConfig: DEFAULT_FLOW_CONFIG,
@@ -63,7 +96,6 @@ export function CreateResourceTypeForm({
 	// `register()` reads the DOM directly rather than passing a `value` prop,
 	// so the clear button's visibility needs its own reactive subscription.
 	const label = useWatch({ control, name: 'label' });
-	const key = useWatch({ control, name: 'key' });
 	const fields = useWatch({ control, name: 'fields' }) ?? [];
 	const availabilityConfig =
 		useWatch({ control, name: 'availabilityConfig' }) ?? DEFAULT_AVAILABILITY_CONFIG;
@@ -89,8 +121,22 @@ export function CreateResourceTypeForm({
 					if (error instanceof ApiError && error.code === 'VALIDATION_FAILED') {
 						const body = error.body as { errors?: { field: string; message: string }[] };
 						for (const fieldError of body.errors ?? []) {
+							const fieldMatch = /^fields\[(\d+)\]\.(key|label)$/.exec(fieldError.field);
+							if (fieldMatch) {
+								setError(`fields.${Number(fieldMatch[1])}.label`, {
+									message:
+										fieldMatch[2] === 'key'
+											? 'This field name produces an unavailable key. Try a different name.'
+											: fieldError.message,
+								});
+							}
 							if (fieldError.field === 'key' || fieldError.field === 'label') {
-								setError(fieldError.field, { message: fieldError.message });
+								setError('label', {
+									message:
+										fieldError.field === 'key'
+											? 'This name produces an unavailable key. Try a different name.'
+											: fieldError.message,
+								});
 							}
 						}
 					}
@@ -107,31 +153,17 @@ export function CreateResourceTypeForm({
 
 	return (
 		<form onSubmit={onSubmit} className='flex flex-col gap-4'>
-			<div className='grid grid-cols-2 gap-4'>
-				<div className='space-y-1'>
-					<Label htmlFor='label'>Label</Label>
-					<ClearableInput
-						id='label'
-						clearLabel='Clear'
-						onClear={() => setValue('label', '', { shouldDirty: true, shouldValidate: true })}
-						placeholder='Phone booth'
-						value={label}
-						{...register('label')}
-					/>
-					{errors.label && <p className='text-destructive text-sm'>{errors.label.message}</p>}
-				</div>
-				<div className='space-y-1'>
-					<Label htmlFor='key'>Key</Label>
-					<ClearableInput
-						id='key'
-						clearLabel='Clear'
-						onClear={() => setValue('key', '', { shouldDirty: true, shouldValidate: true })}
-						placeholder='phone_booth'
-						value={key}
-						{...register('key')}
-					/>
-					{errors.key && <p className='text-destructive text-sm'>{errors.key.message}</p>}
-				</div>
+			<div className='space-y-1'>
+				<Label htmlFor='label'>Name</Label>
+				<ClearableInput
+					id='label'
+					clearLabel='Clear'
+					onClear={() => setValue('label', '', { shouldDirty: true, shouldValidate: true })}
+					placeholder='Phone booth'
+					value={label}
+					{...register('label')}
+				/>
+				{errors.label && <p className='text-destructive text-sm'>{errors.label.message}</p>}
 			</div>
 
 			<CollapsibleSection summary={fieldsSummary(fields.length)} title='Custom fields'>
@@ -140,6 +172,14 @@ export function CreateResourceTypeForm({
 					name='fields'
 					render={({ field }) => (
 						<FieldDefinitionsEditor
+							fixedScope='resource'
+							errors={Object.fromEntries(
+								(field.value ?? []).flatMap((_, index) => {
+									const message =
+										errors.fields?.[index]?.label?.message ?? errors.fields?.[index]?.key?.message;
+									return message ? [[index, message]] : [];
+								}),
+							)}
 							value={field.value ?? []}
 							onChange={field.onChange}
 							resourceTypeOptions={resourceTypeOptions}

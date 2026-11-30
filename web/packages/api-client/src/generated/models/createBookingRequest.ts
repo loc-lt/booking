@@ -6,10 +6,23 @@
 
  * OpenAPI spec version: 1
  */
+import type { ExtraSelection } from "./extraSelection";
 import type { Uuid } from "./uuid";
 import type { CreateBookingRequestCustomFieldValues } from "./createBookingRequestCustomFieldValues";
 
 export interface CreateBookingRequest {
+  /**
+   * Form version displayed to the user. Null expects no questions. A changed effective form returns STALE_VERSION.
+   * @nullable
+   */
+  expectedFormVersionId?: string | null;
+  /**
+   * Total reviewed by the caller. Creation fails validation if the current quote differs; preview ignores it.
+   * @minimum 0
+   */
+  expectedTotalMinor?: number;
+  /** @maxItems 100 */
+  extras?: ExtraSelection[];
   resourceId: Uuid;
   /** Defaults to the authenticated user; set to book on behalf of another member. */
   memberId?: Uuid;

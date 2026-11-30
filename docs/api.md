@@ -34,7 +34,7 @@ Every error uses problem details (RFC 9457) with a stable `code`. The frontend h
 | `BOOKING_DENIED` | 422 | A rule blocked it; `reasons` from the rule trace |
 | `SLOT_TAKEN` | 409 | Someone else holds the slot |
 | `INVALID_TRANSITION` | 409 | A move the lifecycle doesn't allow |
-| `STALE_VERSION` | 409 | Config edit based on an old version |
+| `STALE_VERSION` | 409 | Config edit based on an old version, or a booking form changed since it was displayed |
 | `UNAUTHENTICATED` | 401 | Missing, invalid or expired token |
 | `FORBIDDEN` | 403 | Not allowed in this tenant |
 | `NOT_FOUND` | 404 | — |
@@ -50,3 +50,9 @@ New codes are added here in the same merge request that introduces them.
 5. The feature switches from mock to real API; its scenario mocks move into tests.
 
 Contracts go over one feature at a time, weekly at the latest. Backend starts in week one on work no screen defines: schema, double-booking guard, lifecycle, tenancy.
+
+Booking forms use `/booking-forms` (list/create), `/booking-forms/{id}` (read/update/delete),
+and `/booking-forms/{id}/publish`. Form management uses the tenant-wide resource-type
+management permission; reading forms uses resource-type read. Effective questions are
+available at `/resources/{id}/booking-form` with resource read permission. Resource and
+type assignment fields and bulk `assign_form` are part of the resources contract.

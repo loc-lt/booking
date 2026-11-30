@@ -7,28 +7,20 @@ import {
 } from '@booking-core/api-client';
 import { trackEvent } from '@booking-core/app-kit';
 import { FIELD_SCOPE_LABELS, fieldScope } from '@booking-core/custom-fields';
-import {
-	Badge,
-	Button,
-	Card,
-	CardAction,
-	CardContent,
-	CardHeader,
-	CardTitle,
-	Icon,
-} from '@booking-core/ui';
+import { Badge, Card, CardAction, CardContent, CardHeader, CardTitle } from '@booking-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
+import { EditorAction } from '../../components/editor-action';
+import { FormAssignmentCard } from '../forms/form-assignment';
 import { BlackoutsCard } from './blackouts-card';
 import { blackoutsForNode } from './blackouts-for-node';
 import { availabilitySummary } from './config-summaries';
+import { DeleteResourceAction } from './delete-resource-action';
 import { GoverningRulesCard } from './governing-rules-card';
 import { groupRulesByOrigin } from './group-rules-by-origin';
+import { ResourceTypeServicesCard } from './resource-extras-card';
+import { ResourceListCard } from './resource-list-card';
 import type { DetailPaneProps } from './scope-detail';
 import type { ScopeNode } from './scope-model';
-
-// The detail pane is a config view, not a directory — it lists the first rows
-// and points at the left pane's search for the rest.
-const RESOURCE_LIST_LIMIT = 30;
 
 export function ResourceTypeDetail({
 	resourceType,
@@ -43,8 +35,6 @@ export function ResourceTypeDetail({
 	const node: ScopeNode = { kind: 'type', resourceType };
 	const groups = groupRulesByOrigin(rules.items, node, index.site.id);
 	const upcoming = blackoutsForNode(blackouts.items, node, index, new Date());
-	const resources = index.resourcesByTypeId.get(resourceType.id) ?? [];
-	const listed = resources.slice(0, RESOURCE_LIST_LIMIT);
 
 	function handleToggleRuleEnabled(rule: Rule, enabled: boolean) {
 		updateRule.mutate(
@@ -87,28 +77,42 @@ export function ResourceTypeDetail({
 
 	return (
 		<div className='flex flex-col gap-4'>
-			<div>
-				<h2 className='flex items-center gap-2 text-lg font-semibold'>
-					{resourceType.label}
-					<Badge variant='secondary'>{resourceType.key}</Badge>
-				</h2>
+			<div className='flex flex-wrap items-center justify-between gap-3'>
+				<div>
+					<h2 className='flex items-center gap-2 text-lg font-semibold'>
+						{resourceType.label}
+						<Badge variant='secondary'>{resourceType.key}</Badge>
+					</h2>
+				</div>
+				<div className='flex flex-wrap items-center gap-2'>
+					<EditorAction
+						action='edit'
+						subject='resource type'
+						onClick={() =>
+							onOpenDrawer({ kind: 'edit-resource-type', resourceTypeId: resourceType.id })
+						}
+					/>
+					<DeleteResourceAction
+						key={resourceType.id}
+						kind='resource type'
+						id={resourceType.id}
+						name={resourceType.label}
+						onDeleted={() => onSelect({ kind: 'site' })}
+					/>
+				</div>
 			</div>
 
 			<Card>
-				<CardHeader>
+				<CardHeader className='flex flex-wrap items-center justify-between gap-3'>
 					<CardTitle>Booking policies</CardTitle>
 					<CardAction>
-						<Button
+						<EditorAction
+							action='edit'
+							subject='policies'
 							onClick={() =>
 								onOpenDrawer({ kind: 'edit-policies', resourceTypeId: resourceType.id })
 							}
-							size='sm'
-							type='button'
-							variant='outline'
-						>
-							<Icon name='Pencil' />
-							Edit
-						</Button>
+						/>
 					</CardAction>
 				</CardHeader>
 				<CardContent className='flex flex-col gap-3'>
@@ -117,7 +121,7 @@ export function ResourceTypeDetail({
 						<p className='mb-2 text-sm font-medium'>Custom fields</p>
 						{resourceType.fields.length === 0 ? (
 							<p className='text-muted-foreground text-sm'>
-								No custom fields — set when a type is created.
+								No custom fields yet. Add them in Edit resource type.
 							</p>
 						) : (
 							<ul className='flex flex-wrap gap-2'>
@@ -150,6 +154,13 @@ export function ResourceTypeDetail({
 				toggleError={toggleError}
 			/>
 
+			<ResourceTypeServicesCard
+				key={`${resourceType.id}/${index.site.id}`}
+				resourceTypeId={resourceType.id}
+				siteId={index.site.id}
+			/>
+
+			<FormAssignmentCard key={resourceType.id} resourceType={resourceType} />
 			<BlackoutsCard
 				blackouts={upcoming}
 				feed={blackouts}
@@ -157,51 +168,17 @@ export function ResourceTypeDetail({
 				resourceTypeLabel={(resourceTypeId) => index.resourceTypesById.get(resourceTypeId)?.label}
 			/>
 
-			<Card>
-				<CardHeader>
-					<CardTitle>Resources</CardTitle>
-					<CardAction>
-						<Button
-							onClick={() =>
-								onOpenDrawer({ kind: 'create-resource', resourceTypeId: resourceType.id })
-							}
-							size='sm'
-							type='button'
-							variant='outline'
-						>
-							<Icon name='Plus' />
-							Add resource
-						</Button>
-					</CardAction>
-				</CardHeader>
-				<CardContent className='flex flex-col gap-1'>
-					{resources.length === 0 && (
-						<p className='text-muted-foreground text-sm'>No resources yet. Add the first one.</p>
-					)}
-					{listed.map((resource) => (
-						<button
-							className='hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors'
-							key={resource.id}
-							onClick={() =>
-								onSelect({
-									kind: 'resource',
-									resourceId: resource.id,
-									resourceTypeId: resourceType.id,
-								})
-							}
-							type='button'
-						>
-							<span className='min-w-0 flex-1 truncate'>{resource.label}</span>
-							{resource.status !== 'active' && <Badge variant='outline'>{resource.status}</Badge>}
-						</button>
-					))}
-					{resources.length > RESOURCE_LIST_LIMIT && (
-						<p className='text-muted-foreground pt-1 text-sm'>
-							{resources.length - RESOURCE_LIST_LIMIT} more — use the search on the left.
-						</p>
-					)}
-				</CardContent>
-			</Card>
+			<ResourceListCard
+				key={`${resourceType.id}/${index.site.id}`}
+				resourceTypeId={resourceType.id}
+				resourceTypeName={resourceType.label}
+				siteId={index.site.id}
+				siteName={index.site.name}
+				onAdd={() => onOpenDrawer({ kind: 'create-resource', resourceTypeId: resourceType.id })}
+				onOpen={(resource) =>
+					onSelect({ kind: 'resource', resourceId: resource.id, resourceTypeId: resourceType.id })
+				}
+			/>
 		</div>
 	);
 }

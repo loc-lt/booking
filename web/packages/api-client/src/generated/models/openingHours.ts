@@ -7,9 +7,17 @@
  * OpenAPI spec version: 1
  */
 import type { OpeningHoursRange } from "./openingHoursRange";
+import type { Uuid } from "./uuid";
 
+/**
+ * Weekly opening hours of a site or a resource, in the site's local time. `siteId` is always set; `resourceId` only for a resource's hours.
+
+ */
 export interface OpeningHours {
   weekly: OpeningHoursRange[];
   /** True only when resource hours currently come from the resource's site. */
   inherited: boolean;
+  siteId?: Uuid;
+  resourceId?: Uuid;
+  timezone?: string;
 }

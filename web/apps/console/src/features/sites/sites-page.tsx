@@ -32,6 +32,7 @@ import {
 } from '@booking-core/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
+import { EditorAction } from '../../components/editor-action';
 import { OpeningHoursEditor } from './opening-hours-editor';
 import { CreateSiteForm, EditSiteForm } from './site-forms';
 
@@ -85,21 +86,21 @@ export function SitesPage() {
 
 	return (
 		<div className='mx-auto flex max-w-6xl flex-col gap-6'>
-			<div className='flex items-start justify-between gap-4'>
+			<div className='flex flex-wrap items-center justify-between gap-4'>
 				<div>
 					<h1 className='text-xl font-semibold'>Sites</h1>
 					<p className='text-muted-foreground text-sm'>
 						Manage site identity, address, timezone, and weekly opening hours.
 					</p>
 				</div>
-				<Button
+				<EditorAction
+					action='add'
+					subject='site'
 					onClick={() => {
 						createSite.reset();
 						setCreating(true);
 					}}
-				>
-					<Icon name='Plus' /> Add site
-				</Button>
+				/>
 			</div>
 
 			{sitesQuery.isPending ? (
@@ -114,14 +115,14 @@ export function SitesPage() {
 						<CardDescription>Create a site before adding resources.</CardDescription>
 					</CardHeader>
 					<CardContent>
-						<Button
+						<EditorAction
+							action='add'
+							subject='site'
 							onClick={() => {
 								createSite.reset();
 								setCreating(true);
 							}}
-						>
-							<Icon name='Plus' /> Create the first site
-						</Button>
+						/>
 					</CardContent>
 				</Card>
 			) : (

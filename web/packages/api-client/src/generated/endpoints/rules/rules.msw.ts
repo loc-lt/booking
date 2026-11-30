@@ -12,7 +12,13 @@ import { HttpResponse, delay, http } from "msw";
 import type { RequestHandlerOptions } from "msw";
 
 import { RuleConsequence } from "../../models";
-import type { Rule, RuleImpactResult, RuleList } from "../../models";
+import type {
+  Rule,
+  RuleImpactResult,
+  RuleList,
+  RuleSet,
+  RuleSetVersionList,
+} from "../../models";
 
 export const getListRulesResponseMock = (
   overrideResponse: Partial<RuleList> = {},
@@ -21,7 +27,7 @@ export const getListRulesResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.string.uuid(),
+    id: faker.helpers.fromRegExp("^[a-z0-9][a-z0-9_-]{0,62}$"),
     label: faker.string.alpha({ length: { min: 10, max: 20 } }),
     scope: {
       siteId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
@@ -38,10 +44,55 @@ export const getListRulesResponseMock = (
     version: faker.number.int({ min: undefined, max: undefined }),
     createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
     updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+    limit: faker.helpers.arrayElement([
+      {
+        type: faker.helpers.arrayElement([
+          "max_duration",
+          "max_advance",
+          "quota",
+        ] as const),
+        minutes: faker.helpers.arrayElement([
+          faker.number.int({ min: 0, max: undefined }),
+          undefined,
+        ]),
+        days: faker.helpers.arrayElement([
+          faker.number.int({ min: 0, max: undefined }),
+          undefined,
+        ]),
+        per: faker.helpers.arrayElement([
+          faker.helpers.arrayElement(["day", "week"] as const),
+          undefined,
+        ]),
+        maxBookings: faker.helpers.arrayElement([
+          faker.number.int({ min: 0, max: undefined }),
+          undefined,
+        ]),
+        maxMinutes: faker.helpers.arrayElement([
+          faker.number.int({ min: 0, max: undefined }),
+          undefined,
+        ]),
+      },
+      undefined,
+    ]),
+    price: faker.helpers.arrayElement([
+      {
+        amountMinor: faker.number.int({ min: 0, max: undefined }),
+        per: faker.helpers.arrayElement(["booking", "hour"] as const),
+      },
+      undefined,
+    ]),
+    message: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
   })),
   nextCursor: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
+  ]),
+  ruleSetVersion: faker.helpers.arrayElement([
+    faker.number.int({ min: undefined, max: undefined }),
+    undefined,
   ]),
   ...overrideResponse,
 });
@@ -64,10 +115,241 @@ export const getCreateRuleResponseMock = (): Rule => ({
   updatedAt: "2026-12-15T07:00:00+07:00",
 });
 
+export const getPublishRuleSetResponseMock = (
+  overrideResponse: Partial<RuleSet> = {},
+): RuleSet => ({
+  version: faker.number.int({ min: undefined, max: undefined }),
+  note: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    undefined,
+  ]),
+  publishedBy: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+  publishedAt: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([
+      `${faker.date.past().toISOString().split(".")[0]}Z`,
+      null,
+    ]),
+    undefined,
+  ]),
+  ruleCount: faker.helpers.arrayElement([
+    faker.number.int({ min: undefined, max: undefined }),
+    undefined,
+  ]),
+  rules: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    id: faker.helpers.fromRegExp("^[a-z0-9][a-z0-9_-]{0,62}$"),
+    label: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    scope: faker.helpers.arrayElement([
+      {
+        siteId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+        resourceTypeId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          undefined,
+        ]),
+        resourceId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          undefined,
+        ]),
+      },
+      undefined,
+    ]),
+    priority: faker.helpers.arrayElement([
+      faker.number.int({ min: undefined, max: undefined }),
+      undefined,
+    ]),
+    when: faker.helpers.arrayElement([{}, undefined]),
+    price: faker.helpers.arrayElement([
+      {
+        amountMinor: faker.number.int({ min: 0, max: undefined }),
+        per: faker.helpers.arrayElement(["booking", "hour"] as const),
+      },
+      undefined,
+    ]),
+    consequence: faker.helpers.arrayElement([
+      "deny",
+      "require_approval",
+      "require_payment",
+      "set_price",
+    ] as const),
+    limit: faker.helpers.arrayElement([
+      {
+        type: faker.helpers.arrayElement([
+          "max_duration",
+          "max_advance",
+          "quota",
+        ] as const),
+        minutes: faker.helpers.arrayElement([
+          faker.number.int({ min: 0, max: undefined }),
+          undefined,
+        ]),
+        days: faker.helpers.arrayElement([
+          faker.number.int({ min: 0, max: undefined }),
+          undefined,
+        ]),
+        per: faker.helpers.arrayElement([
+          faker.helpers.arrayElement(["day", "week"] as const),
+          undefined,
+        ]),
+        maxBookings: faker.helpers.arrayElement([
+          faker.number.int({ min: 0, max: undefined }),
+          undefined,
+        ]),
+        maxMinutes: faker.helpers.arrayElement([
+          faker.number.int({ min: 0, max: undefined }),
+          undefined,
+        ]),
+      },
+      undefined,
+    ]),
+    message: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    enabled: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+  })),
+  ...overrideResponse,
+});
+
+export const getListRuleSetVersionsResponseMock = (
+  overrideResponse: Partial<RuleSetVersionList> = {},
+): RuleSetVersionList => ({
+  data: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    version: faker.number.int({ min: undefined, max: undefined }),
+    note: faker.helpers.arrayElement([
+      faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      undefined,
+    ]),
+    publishedBy: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+    publishedAt: faker.helpers.arrayElement([
+      `${faker.date.past().toISOString().split(".")[0]}Z`,
+      undefined,
+    ]),
+    ruleCount: faker.number.int({ min: undefined, max: undefined }),
+  })),
+  ...overrideResponse,
+});
+
+export const getGetRuleSetVersionResponseMock = (
+  overrideResponse: Partial<RuleSet> = {},
+): RuleSet => ({
+  version: faker.number.int({ min: undefined, max: undefined }),
+  note: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    undefined,
+  ]),
+  publishedBy: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+  publishedAt: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([
+      `${faker.date.past().toISOString().split(".")[0]}Z`,
+      null,
+    ]),
+    undefined,
+  ]),
+  ruleCount: faker.helpers.arrayElement([
+    faker.number.int({ min: undefined, max: undefined }),
+    undefined,
+  ]),
+  rules: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    id: faker.helpers.fromRegExp("^[a-z0-9][a-z0-9_-]{0,62}$"),
+    label: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    scope: faker.helpers.arrayElement([
+      {
+        siteId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+        resourceTypeId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          undefined,
+        ]),
+        resourceId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          undefined,
+        ]),
+      },
+      undefined,
+    ]),
+    priority: faker.helpers.arrayElement([
+      faker.number.int({ min: undefined, max: undefined }),
+      undefined,
+    ]),
+    when: faker.helpers.arrayElement([{}, undefined]),
+    price: faker.helpers.arrayElement([
+      {
+        amountMinor: faker.number.int({ min: 0, max: undefined }),
+        per: faker.helpers.arrayElement(["booking", "hour"] as const),
+      },
+      undefined,
+    ]),
+    consequence: faker.helpers.arrayElement([
+      "deny",
+      "require_approval",
+      "require_payment",
+      "set_price",
+    ] as const),
+    limit: faker.helpers.arrayElement([
+      {
+        type: faker.helpers.arrayElement([
+          "max_duration",
+          "max_advance",
+          "quota",
+        ] as const),
+        minutes: faker.helpers.arrayElement([
+          faker.number.int({ min: 0, max: undefined }),
+          undefined,
+        ]),
+        days: faker.helpers.arrayElement([
+          faker.number.int({ min: 0, max: undefined }),
+          undefined,
+        ]),
+        per: faker.helpers.arrayElement([
+          faker.helpers.arrayElement(["day", "week"] as const),
+          undefined,
+        ]),
+        maxBookings: faker.helpers.arrayElement([
+          faker.number.int({ min: 0, max: undefined }),
+          undefined,
+        ]),
+        maxMinutes: faker.helpers.arrayElement([
+          faker.number.int({ min: 0, max: undefined }),
+          undefined,
+        ]),
+      },
+      undefined,
+    ]),
+    message: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    enabled: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+  })),
+  ...overrideResponse,
+});
+
 export const getUpdateRuleResponseMock = (
   overrideResponse: Partial<Rule> = {},
 ): Rule => ({
-  id: faker.string.uuid(),
+  id: faker.helpers.fromRegExp("^[a-z0-9][a-z0-9_-]{0,62}$"),
   label: faker.string.alpha({ length: { min: 10, max: 20 } }),
   scope: {
     siteId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
@@ -84,6 +366,47 @@ export const getUpdateRuleResponseMock = (
   version: faker.number.int({ min: undefined, max: undefined }),
   createdAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
   updatedAt: `${faker.date.past().toISOString().split(".")[0]}Z`,
+  limit: faker.helpers.arrayElement([
+    {
+      type: faker.helpers.arrayElement([
+        "max_duration",
+        "max_advance",
+        "quota",
+      ] as const),
+      minutes: faker.helpers.arrayElement([
+        faker.number.int({ min: 0, max: undefined }),
+        undefined,
+      ]),
+      days: faker.helpers.arrayElement([
+        faker.number.int({ min: 0, max: undefined }),
+        undefined,
+      ]),
+      per: faker.helpers.arrayElement([
+        faker.helpers.arrayElement(["day", "week"] as const),
+        undefined,
+      ]),
+      maxBookings: faker.helpers.arrayElement([
+        faker.number.int({ min: 0, max: undefined }),
+        undefined,
+      ]),
+      maxMinutes: faker.helpers.arrayElement([
+        faker.number.int({ min: 0, max: undefined }),
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
+  price: faker.helpers.arrayElement([
+    {
+      amountMinor: faker.number.int({ min: 0, max: undefined }),
+      per: faker.helpers.arrayElement(["booking", "hour"] as const),
+    },
+    undefined,
+  ]),
+  message: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -150,6 +473,90 @@ export const getCreateRuleMockHandler = (
             : getCreateRuleResponseMock(),
         ),
         { status: 201, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getPublishRuleSetMockHandler = (
+  overrideResponse?:
+    | RuleSet
+    | ((
+        info: Parameters<Parameters<typeof http.put>[1]>[0],
+      ) => Promise<RuleSet> | RuleSet),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put(
+    "*/rules",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getPublishRuleSetResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getListRuleSetVersionsMockHandler = (
+  overrideResponse?:
+    | RuleSetVersionList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<RuleSetVersionList> | RuleSetVersionList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/rules/versions",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getListRuleSetVersionsResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetRuleSetVersionMockHandler = (
+  overrideResponse?:
+    | RuleSet
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<RuleSet> | RuleSet),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/rules/versions/:version",
+    async (info) => {
+      await delay(1000);
+
+      return new HttpResponse(
+        JSON.stringify(
+          overrideResponse !== undefined
+            ? typeof overrideResponse === "function"
+              ? await overrideResponse(info)
+              : overrideResponse
+            : getGetRuleSetVersionResponseMock(),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
       );
     },
     options,
@@ -235,6 +642,9 @@ export const getRuleImpactMockHandler = (
 export const getRulesMock = () => [
   getListRulesMockHandler(),
   getCreateRuleMockHandler(),
+  getPublishRuleSetMockHandler(),
+  getListRuleSetVersionsMockHandler(),
+  getGetRuleSetVersionMockHandler(),
   getUpdateRuleMockHandler(),
   getDeleteRuleMockHandler(),
   getRuleImpactMockHandler(),

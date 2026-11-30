@@ -12,4 +12,7 @@ export interface RuleList {
   data: Rule[];
   /** @nullable */
   nextCursor: string | null;
+  /** The current rule set's version: the `baseVersion` a later `PUT /rules` must send. Editing one rule uses that rule's own `version` instead.
+   */
+  ruleSetVersion?: number;
 }

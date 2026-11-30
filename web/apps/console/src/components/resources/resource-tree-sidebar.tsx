@@ -1,6 +1,7 @@
 import type { Resource, ResourceType } from '@booking-core/api-client';
-import { Badge, Button, Card, CardContent, Icon, Search, Skeleton } from '@booking-core/ui';
+import { Badge, Card, CardContent, Icon, Search, Skeleton } from '@booking-core/ui';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { EditorAction } from '../editor-action';
 
 export interface ResourceTreeSidebarProps {
 	resourceTypes: readonly ResourceType[];
@@ -111,6 +112,15 @@ export function ResourceTreeSidebar({
 								/>
 							)}
 
+							{onCreateResourceType && (
+								<EditorAction
+									action='add'
+									subject='resource type'
+									className='my-2 w-full'
+									onClick={onCreateResourceType}
+								/>
+							)}
+
 							{groups.length === 0 && (
 								<p className='text-muted-foreground px-3 py-2 text-sm'>
 									{query.length > 0 ? 'Nothing matches that search.' : 'No resource types yet.'}
@@ -194,18 +204,6 @@ export function ResourceTreeSidebar({
 									</details>
 								);
 							})}
-
-							{onCreateResourceType && (
-								<Button
-									className='mt-2'
-									onClick={onCreateResourceType}
-									type='button'
-									variant='outline'
-								>
-									<Icon name='Plus' />
-									New resource type
-								</Button>
-							)}
 						</div>
 					)}
 				</CardContent>

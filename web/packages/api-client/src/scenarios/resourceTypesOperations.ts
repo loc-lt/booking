@@ -1,9 +1,12 @@
 import type {
 	AvailabilityException,
 	Booking,
+	BulkResourceActionRequest,
+	BulkResourceActionResult,
 	CreateResourceRequest,
 	CreateResourceTypeRequest,
 	CreateSiteRequest,
+	FieldDefinition,
 	FieldError,
 	OpeningHours,
 	OpeningHoursRange,
@@ -19,6 +22,18 @@ import type {
 import { clockMinutes, localScheduleTime, openingWindowsForDate } from '../opening-windows';
 import { currentOffsetFor, nowInSiteOffset } from '../timezone';
 import { uuidv7 } from '../uuid';
+import {
+	resetBookingFormsState,
+	resourceFormAssignment,
+	validBookingForm,
+} from './bookingFormsOperations';
+import {
+	extraError,
+	hasEquipmentService,
+	resetExtrasState,
+	validExtraIds,
+	withServiceAssignments,
+} from './extrasOperations';
 
 /**
  * Transport-agnostic resource type/resource operations: the same demo "backend"
@@ -387,9 +402,15 @@ let resources = seedResources();
 let sites = seedSites();
 let siteHours = seedSiteHours();
 let resourceHours = new Map<string, OpeningHoursRange[]>();
+let archivedTypeIds = new Set<string>();
+let archivedFieldKeys = new Map<string, Set<string>>();
 
 /** Restores the seeded resource types, resources and sites. Call between tests. */
 export function resetResourceTypesState(): void {
+	resetExtrasState();
+	resetBookingFormsState();
+	archivedTypeIds = new Set();
+	archivedFieldKeys = new Map();
 	resourceTypes = seedResourceTypes();
 	resources = seedResources();
 	sites = seedSites();
@@ -597,20 +618,37 @@ function staleVersion(detail: string): OperationResult<unknown> {
 export function listResourceTypesOp(
 	query: { limit?: string | null; cursor?: string | null } = {},
 ): OperationResult<{ data: ResourceType[]; nextCursor: string | null }> {
-	return { status: 200, body: paginate(resourceTypes, query.limit, query.cursor) };
+	return {
+		status: 200,
+		body: paginate(
+			resourceTypes.filter((type) => !archivedTypeIds.has(type.id)),
+			query.limit,
+			query.cursor,
+		),
+	};
 }
 
 export function createResourceTypeOp(body: CreateResourceTypeRequest): OperationResult<unknown> {
+	if (!validBookingForm(body.bookingFormId))
+		return validationFailed([{ field: 'bookingFormId', message: 'Choose a published form.' }]);
 	if (resourceTypes.some((type) => type.key === body.key)) {
 		return validationFailed([
 			{ field: 'key', message: 'Key is already used by another resource type.' },
 		]);
 	}
 
+	const definitionErrors = validateFieldEdits(
+		(body.fields ?? []).filter((field) => field.type === 'multi_reference'),
+		[],
+		new Set(),
+	);
+	if (definitionErrors.length) return validationFailed(definitionErrors);
+
 	const now = nowInSiteOffset(DEMO_SITE_TIMEZONE_OFFSET);
 	const created: ResourceType = {
 		id: uuidv7(),
 		key: body.key,
+		bookingFormId: body.bookingFormId ?? null,
 		label: body.label,
 		version: 1,
 		fields: body.fields ?? [],
@@ -624,7 +662,7 @@ export function createResourceTypeOp(body: CreateResourceTypeRequest): Operation
 }
 
 export function getResourceTypeOp(resourceTypeId: string): OperationResult<unknown> {
-	const found = resourceTypes.find((type) => type.id === resourceTypeId);
+	const found = findResourceType(resourceTypeId);
 	return found ? { status: 200, body: found } : notFound('No resource type with that id.');
 }
 
@@ -632,18 +670,45 @@ export function updateResourceTypeOp(
 	resourceTypeId: string,
 	body: UpdateResourceTypeRequest,
 ): OperationResult<unknown> {
-	const found = resourceTypes.find((type) => type.id === resourceTypeId);
+	const found = findResourceType(resourceTypeId);
 	if (!found) return notFound('No resource type with that id.');
-	if (found.version !== body.baseVersion) {
+	if (
+		found.version !== body.baseVersion ||
+		(body.baseUpdatedAt && body.baseUpdatedAt !== found.updatedAt)
+	) {
 		return staleVersion('Someone else changed this resource type since you loaded it.');
 	}
 
-	const now = nowInSiteOffset(DEMO_SITE_TIMEZONE_OFFSET);
+	if (!validBookingForm(body.bookingFormId))
+		return validationFailed([{ field: 'bookingFormId', message: 'Choose a published form.' }]);
+	if (body.label !== undefined && !body.label.trim())
+		return validationFailed([{ field: 'label', message: 'Enter a name.' }]);
+	if (body.fields) {
+		if (!body.baseUpdatedAt)
+			return validationFailed([
+				{ field: 'baseUpdatedAt', message: 'Required when editing fields.' },
+			]);
+		const errors = validateFieldEdits(
+			body.fields,
+			found.fields,
+			archivedFieldKeys.get(found.id) ?? new Set(),
+		);
+		if (errors.length) return validationFailed(errors);
+	}
+	const archived = archivedFieldKeys.get(found.id) ?? new Set<string>();
+	if (body.fields)
+		for (const field of found.fields)
+			if (!body.fields.some((next) => next.key === field.key)) archived.add(field.key);
+	archivedFieldKeys.set(found.id, archived);
+	const now = new Date(Math.max(Date.now(), Date.parse(found.updatedAt) + 1)).toISOString();
 	const updated: ResourceType = {
 		...found,
-		version: found.version + 1,
-		flowConfig: body.flowConfig,
-		availabilityConfig: body.availabilityConfig,
+		version: found.version + (body.flowConfig || body.availabilityConfig ? 1 : 0),
+		bookingFormId: body.bookingFormId === undefined ? found.bookingFormId : body.bookingFormId,
+		label: body.label ?? found.label,
+		fields: body.fields ?? found.fields,
+		flowConfig: body.flowConfig ?? found.flowConfig,
+		availabilityConfig: body.availabilityConfig ?? found.availabilityConfig,
 		updatedAt: now,
 	};
 	resourceTypes = resourceTypes.map((type) => (type.id === updated.id ? updated : type));
@@ -658,14 +723,32 @@ export function listResourcesOp(query: {
 }): OperationResult<{ data: Resource[]; nextCursor: string | null }> {
 	const filtered = resources.filter(
 		(resource) =>
+			resource.status !== 'archived' &&
 			(!query.resourceTypeId || resource.resourceTypeId === query.resourceTypeId) &&
 			(!query.siteId || resource.siteId === query.siteId),
 	);
-	return { status: 200, body: paginate(filtered, query.limit, query.cursor) };
+	return {
+		status: 200,
+		body: paginate(
+			filtered.map((row) => resourceFormAssignment(withServiceAssignments(row))),
+			query.limit,
+			query.cursor,
+		),
+	};
 }
 
 export function createResourceOp(body: CreateResourceRequest): OperationResult<unknown> {
-	if (!resourceTypes.some((type) => type.id === body.resourceTypeId)) {
+	if (
+		body.bookingFormMode === 'form' &&
+		(!body.bookingFormId || !validBookingForm(body.bookingFormId))
+	)
+		return validationFailed([{ field: 'bookingFormId', message: 'Choose a published form.' }]);
+	if (
+		!validExtraIds(body.extraIds ?? [], body) ||
+		!validExtraIds(body.excludedExtraIds ?? [], body)
+	)
+		return extraError('Choose services at this site.');
+	if (!findResourceType(body.resourceTypeId)) {
 		return notFound('No resource type with that id.');
 	}
 	const site = sites.find((candidate) => candidate.id === body.siteId);
@@ -676,6 +759,14 @@ export function createResourceOp(body: CreateResourceRequest): OperationResult<u
 		return validationFailed([{ field: 'siteId', message: 'Choose an active site.' }]);
 	}
 
+	const referenceErrors = validateMultiReferenceValues(
+		(findResourceType(body.resourceTypeId)?.fields ?? []).filter(
+			(field) => (field.scope ?? 'resource') === 'resource',
+		),
+		body.customFieldValues ?? {},
+	);
+	if (referenceErrors.length) return validationFailed(referenceErrors);
+
 	const now = nowInSiteOffset(currentOffsetFor(site.timezone));
 	const created: Resource = {
 		id: uuidv7(),
@@ -683,34 +774,131 @@ export function createResourceOp(body: CreateResourceRequest): OperationResult<u
 		siteId: body.siteId,
 		label: body.label,
 		status: 'active',
+		bookingFormMode: body.bookingFormMode ?? 'inherit',
+		bookingFormId: body.bookingFormMode === 'form' ? body.bookingFormId : null,
 		customFieldValues: body.customFieldValues ?? {},
+		extraIds: body.extraIds ?? [],
+		additionalExtraIds: body.extraIds ?? [],
+		excludedExtraIds: body.excludedExtraIds ?? [],
 		createdAt: now,
 		updatedAt: now,
 	};
 	resources = [created, ...resources];
-	return { status: 201, body: created };
+	return { status: 201, body: resourceFormAssignment(withServiceAssignments(created)) };
 }
 
 export function getResourceOp(resourceId: string): OperationResult<unknown> {
-	const found = resources.find((resource) => resource.id === resourceId);
-	return found ? { status: 200, body: found } : notFound('No resource with that id.');
+	const found = resources.find(
+		(resource) => resource.id === resourceId && resource.status !== 'archived',
+	);
+	return found
+		? { status: 200, body: resourceFormAssignment(withServiceAssignments(found)) }
+		: notFound('No resource with that id.');
 }
 
 export function updateResourceOp(
 	resourceId: string,
 	body: UpdateResourceRequest,
+	bookings: readonly Booking[] = [],
 ): OperationResult<unknown> {
-	const found = resources.find((resource) => resource.id === resourceId);
+	const found = resources.find(
+		(resource) => resource.id === resourceId && resource.status !== 'archived',
+	);
 	if (!found) return notFound('No resource with that id.');
 
+	if (body.baseUpdatedAt && body.baseUpdatedAt !== found.updatedAt)
+		return staleVersion('This resource changed. Reopen the editor.');
+	const mode = body.bookingFormMode ?? found.bookingFormMode ?? 'inherit';
+	const formId =
+		mode === 'form'
+			? body.bookingFormId === undefined
+				? found.bookingFormId
+				: body.bookingFormId
+			: null;
+	if (mode === 'form' && (!formId || !validBookingForm(formId)))
+		return validationFailed([{ field: 'bookingFormId', message: 'Choose a published form.' }]);
+	const moving = body.siteId !== undefined && body.siteId !== found.siteId;
+	if (body.label !== undefined && !body.label.trim())
+		return validationFailed([{ field: 'label', message: 'Enter a name.' }]);
+	if (
+		body.capacity !== undefined &&
+		(!Number.isInteger(body.capacity) || body.capacity < 1 || body.capacity > 10000)
+	)
+		return validationFailed([
+			{ field: 'capacity', message: 'Capacity must be between 1 and 10000.' },
+		]);
+	if (moving) {
+		const destination = sites.find((site) => site.id === body.siteId);
+		if (!destination) return notFound('No site with that id.');
+		if (destination.status !== 'active')
+			return validationFailed([{ field: 'siteId', message: 'Choose an active destination site.' }]);
+		if (hasEquipmentService(found.id))
+			return validationFailed([
+				{
+					field: 'siteId',
+					message: 'This resource is linked to an equipment service. Reassign that service first.',
+				},
+			]);
+		if (
+			bookings.some(
+				(booking) =>
+					['requested', 'awaiting_payment', 'pending_approval', 'confirmed', 'checked_in'].includes(
+						booking.status,
+					) &&
+					(booking.resourceId === found.id ||
+						booking.extras?.some((extra) => extra.resourceId === found.id)) &&
+					(Date.parse(booking.end) > Date.now() || booking.status === 'checked_in'),
+			)
+		)
+			return validationFailed([
+				{
+					field: 'siteId',
+					message: 'Settle upcoming or running bookings before moving this resource.',
+				},
+			]);
+	}
+	if (body.customFieldValues) {
+		const errors = validateResourceEdits(
+			findResourceType(found.resourceTypeId)?.fields ?? [],
+			body.customFieldValues,
+		);
+		if (errors.length) return validationFailed(errors);
+	}
+	const target = { ...found, siteId: body.siteId ?? found.siteId };
+	const extraIds =
+		body.extraIds ?? (moving ? [] : (found.additionalExtraIds ?? found.extraIds ?? []));
+	const excludedExtraIds = body.excludedExtraIds ?? (moving ? [] : (found.excludedExtraIds ?? []));
+
+	if (
+		!validExtraIds(extraIds, target) ||
+		!validExtraIds(excludedExtraIds, { siteId: target.siteId })
+	)
+		return extraError('Choose services at the destination site.');
+
 	const updated: Resource = {
-		...found,
+		...target,
+		bookingFormMode: mode,
+		bookingFormId: formId,
+		capacity: body.capacity ?? found.capacity,
+		extraIds,
+		additionalExtraIds: extraIds,
+		excludedExtraIds,
 		label: body.label ?? found.label,
-		customFieldValues: body.customFieldValues ?? found.customFieldValues,
-		updatedAt: nowInSiteOffset(DEMO_SITE_TIMEZONE_OFFSET),
+		customFieldValues: body.customFieldValues
+			? {
+					...Object.fromEntries(
+						Object.entries(found.customFieldValues).filter(
+							([key]) =>
+								!findResourceType(found.resourceTypeId)?.fields.some((field) => field.key === key),
+						),
+					),
+					...body.customFieldValues,
+				}
+			: found.customFieldValues,
+		updatedAt: new Date(Math.max(Date.now(), Date.parse(found.updatedAt) + 1)).toISOString(),
 	};
 	resources = resources.map((resource) => (resource.id === updated.id ? updated : resource));
-	return { status: 200, body: updated };
+	return { status: 200, body: resourceFormAssignment(withServiceAssignments(updated)) };
 }
 
 function invalidTransition(detail: string): OperationResult<unknown> {
@@ -727,7 +915,9 @@ function invalidTransition(detail: string): OperationResult<unknown> {
 }
 
 function moveResourceStatus(resourceId: string, to: Resource['status']): OperationResult<unknown> {
-	const found = resources.find((resource) => resource.id === resourceId);
+	const found = resources.find(
+		(resource) => resource.id === resourceId && resource.status !== 'archived',
+	);
 	if (!found) return notFound('No resource with that id.');
 	if (found.status === to) {
 		return invalidTransition(`Resource is already ${to}.`);
@@ -739,7 +929,7 @@ function moveResourceStatus(resourceId: string, to: Resource['status']): Operati
 		updatedAt: nowInSiteOffset(DEMO_SITE_TIMEZONE_OFFSET),
 	};
 	resources = resources.map((resource) => (resource.id === updated.id ? updated : resource));
-	return { status: 200, body: updated };
+	return { status: 200, body: resourceFormAssignment(withServiceAssignments(updated)) };
 }
 
 /** `SetResourceMaintenanceRequest`'s `reason` isn't stored on `Resource` — no field exists for it yet, and the BE schema has no maintenance-reason column either. */
@@ -838,7 +1028,10 @@ export function listAllResourceTypes(): ResourceType[] {
 
 /** Plain lookup (not wrapped in an OperationResult) for other operations that need a resource's own type/site, e.g. when creating a booking. */
 export function findResource(resourceId: string): Resource | undefined {
-	return resources.find((resource) => resource.id === resourceId);
+	const resource = resources.find(
+		(resource) => resource.id === resourceId && resource.status !== 'archived',
+	);
+	return resource ? withServiceAssignments(resource) : undefined;
 }
 
 /** Plain lookup for scheduling code that needs a site's timezone or address. */
@@ -848,5 +1041,252 @@ export function findSite(siteId: string): Site | undefined {
 
 /** Plain lookup (not wrapped in an OperationResult) for other operations that need a resource type's live flow config, e.g. when creating a booking. */
 export function findResourceType(resourceTypeId: string): ResourceType | undefined {
-	return resourceTypes.find((type) => type.id === resourceTypeId);
+	return resourceTypes.find((type) => type.id === resourceTypeId && !archivedTypeIds.has(type.id));
+}
+
+export function validateFieldEdits(
+	fields: FieldDefinition[],
+	previous: FieldDefinition[],
+	archived: Set<string>,
+): FieldError[] {
+	const errors: FieldError[] = [];
+	const keys = new Set<string>();
+	fields.forEach((field, index) => {
+		const fail = (message: string) => errors.push({ field: `fields[${index}]`, message });
+		if (
+			!field.label.trim() ||
+			!/^[a-z][a-z0-9_]{0,62}$/.test(field.key) ||
+			keys.has(field.key) ||
+			archived.has(field.key)
+		)
+			fail('Use a unique field name and a valid unused key.');
+		keys.add(field.key);
+		const old = previous.find((item) => item.key === field.key);
+		if (
+			old &&
+			(field.type !== old.type ||
+				(field.scope ?? 'resource') !== (old.scope ?? 'resource') ||
+				field.validation?.targetResourceTypeId !== old.validation?.targetResourceTypeId ||
+				JSON.stringify([...(field.validation?.targetResourceTypeIds ?? [])].sort()) !==
+					JSON.stringify([...(old.validation?.targetResourceTypeIds ?? [])].sort()))
+		)
+			fail('Saved type, scope and reference target cannot change. Archive and add a new field.');
+		if (['file', 'multi_file'].includes(field.type)) fail('File fields are not supported yet.');
+		if (
+			['select', 'multi_select'].includes(field.type) &&
+			(!field.options?.length ||
+				new Set(field.options.map((option) => option.value)).size !== field.options.length)
+		)
+			fail('Provide distinct options.');
+		if (
+			field.type === 'reference' &&
+			!findResourceType(field.validation?.targetResourceTypeId ?? '')
+		)
+			fail('Choose a valid reference resource type.');
+		if (field.type === 'multi_reference') {
+			const targets = field.validation?.targetResourceTypeIds ?? [];
+			if (
+				!targets.length ||
+				targets.length > 100 ||
+				new Set(targets).size !== targets.length ||
+				targets.some((id) => !findResourceType(id))
+			)
+				fail('Choose 1–100 distinct existing resource types.');
+			if (field.validation?.targetResourceTypeId || field.options?.length)
+				fail('Use allowed resource types, not text options or a single reference target.');
+			if (
+				(field.validation?.minItems ?? 0) < 0 ||
+				(field.validation?.minItems ?? 0) > 100 ||
+				(field.validation?.maxItems ?? 100) < (field.required ? 1 : 0) ||
+				(field.validation?.maxItems ?? 100) > 100
+			)
+				fail('Selection limits must be between 0 and 100.');
+		}
+
+		for (const [min, max] of [
+			[field.validation?.min, field.validation?.max],
+			[field.validation?.minLength, field.validation?.maxLength],
+			[field.validation?.minItems, field.validation?.maxItems],
+		])
+			if (min !== undefined && max !== undefined && min > max)
+				fail('Minimum cannot exceed maximum.');
+	});
+	return errors;
+}
+
+export function validateResourceEdits(
+	fields: FieldDefinition[],
+	values: Record<string, unknown>,
+): FieldError[] {
+	const errors: FieldError[] = [];
+	const active = fields.filter((field) => (field.scope ?? 'resource') === 'resource');
+	for (const key of Object.keys(values))
+		if (!active.some((field) => field.key === key))
+			errors.push({ field: `customFieldValues.${key}`, message: 'Unknown resource field.' });
+	for (const field of active) {
+		const value = values[field.key];
+		const fail = () =>
+			errors.push({
+				field: `customFieldValues.${field.key}`,
+				message: `Enter a valid value for ${field.label}.`,
+			});
+		if (value === undefined) {
+			if (field.required) fail();
+			continue;
+		}
+		if (field.type === 'boolean') {
+			if (typeof value !== 'boolean') fail();
+		} else if (field.type === 'integer' || field.type === 'number') {
+			if (
+				typeof value !== 'number' ||
+				!Number.isFinite(value) ||
+				(field.type === 'integer' && !Number.isInteger(value)) ||
+				(field.validation?.min !== undefined && value < field.validation.min) ||
+				(field.validation?.max !== undefined && value > field.validation.max)
+			)
+				fail();
+		} else if (field.type === 'multi_reference') {
+			errors.push(...validateMultiReferenceValues([field], values));
+		} else if (field.type === 'multi_select') {
+			if (
+				!Array.isArray(value) ||
+				value.some((item) => !field.options?.some((option) => option.value === item))
+			)
+				fail();
+		} else if (typeof value !== 'string') fail();
+		else if (field.type === 'select' && !field.options?.some((option) => option.value === value))
+			fail();
+		else if (
+			field.type === 'reference' &&
+			findResource(value)?.resourceTypeId !== field.validation?.targetResourceTypeId
+		)
+			fail();
+	}
+	return errors;
+}
+
+/** Reference arrays are descriptive; validating them must not reserve equipment. */
+export function validateMultiReferenceValues(
+	fields: FieldDefinition[],
+	values: Record<string, unknown>,
+): FieldError[] {
+	const errors: FieldError[] = [];
+	for (const field of fields.filter((item) => item.type === 'multi_reference')) {
+		const value = values[field.key];
+		if (value === undefined && !field.required) continue;
+		const targets = field.validation?.targetResourceTypeIds ?? [];
+		if (
+			!Array.isArray(value) ||
+			value.length < Math.max(field.required ? 1 : 0, field.validation?.minItems ?? 0) ||
+			value.length > Math.min(100, field.validation?.maxItems ?? 100) ||
+			value.some(
+				(id) =>
+					typeof id !== 'string' ||
+					!targets.includes(findResource(id.toLowerCase())?.resourceTypeId ?? ''),
+			) ||
+			new Set(value.map((id) => (typeof id === 'string' ? id.toLowerCase() : id))).size !==
+				value.length
+		)
+			errors.push({
+				field: `customFieldValues.${field.key}`,
+				message: `Choose distinct resources of the allowed types for ${field.label}, within its selection limits.`,
+			});
+	}
+	return errors;
+}
+
+/** Soft deletion retains historical records and never cancels bookings. */
+export function deleteResourceOp(
+	resourceId: string,
+	bookings: readonly Booking[] = [],
+): OperationResult<unknown> {
+	const resource = findResource(resourceId);
+	if (!resource) return notFound('No resource with that id.');
+	if (
+		bookings.some(
+			(booking) =>
+				['requested', 'awaiting_payment', 'pending_approval', 'confirmed', 'checked_in'].includes(
+					booking.status,
+				) &&
+				(booking.resourceId === resourceId ||
+					booking.extras?.some((extra) => extra.resourceId === resourceId)) &&
+				(Date.parse(booking.end) > Date.now() || booking.status === 'checked_in'),
+		)
+	) {
+		return invalidTransition(
+			'This resource has upcoming or running bookings. Settle them before deleting it.',
+		);
+	}
+	if (hasEquipmentService(resourceId))
+		return invalidTransition("Reassign this resource's equipment services before deleting it.");
+	resources = resources.map((row) =>
+		row.id === resourceId
+			? { ...row, status: 'archived', updatedAt: new Date().toISOString() }
+			: row,
+	);
+	return { status: 204, body: undefined };
+}
+
+export function deleteResourceTypeOp(resourceTypeId: string): OperationResult<unknown> {
+	if (!findResourceType(resourceTypeId)) return notFound('No resource type with that id.');
+	if (resources.some((row) => row.resourceTypeId === resourceTypeId && row.status !== 'archived'))
+		return invalidTransition("Delete this type's resources at all sites first.");
+	archivedTypeIds.add(resourceTypeId);
+	return { status: 204, body: undefined };
+}
+
+export function bulkResourceActionOp(
+	body: BulkResourceActionRequest,
+	bookings: readonly Booking[] = [],
+): OperationResult<unknown> {
+	if (
+		!['activate', 'deactivate', 'delete', 'assign_form'].includes(body.action) ||
+		!Array.isArray(body.resourceIds) ||
+		!body.resourceIds.length ||
+		body.resourceIds.length > 100 ||
+		new Set(body.resourceIds.map((id) => (typeof id === 'string' ? id.toLowerCase() : id))).size !==
+			body.resourceIds.length ||
+		body.resourceIds.some(
+			(id) =>
+				typeof id !== 'string' ||
+				!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id),
+		)
+	) {
+		return validationFailed([
+			{ field: 'resourceIds', message: 'Choose an action and 1–100 distinct resource ids.' },
+		]);
+	}
+	const results: BulkResourceActionResult[] = body.resourceIds.map((id) => {
+		const resourceId = id.toLowerCase();
+		const resource = findResource(resourceId);
+		if (!resource)
+			return {
+				resourceId,
+				outcome: 'failed',
+				code: 'NOT_FOUND',
+				message: 'No resource with that id.',
+			};
+		if (
+			(body.action === 'activate' && resource.status === 'active') ||
+			(body.action === 'deactivate' && resource.status === 'inactive')
+		)
+			return { resourceId, outcome: 'unchanged' };
+		const result =
+			body.action === 'assign_form'
+				? body.bookingFormMode
+					? updateResourceOp(resourceId, {
+							bookingFormMode: body.bookingFormMode,
+							bookingFormId: body.bookingFormId,
+						})
+					: validationFailed([{ field: 'bookingFormMode', message: 'Choose an assignment mode.' }])
+				: body.action === 'delete'
+					? deleteResourceOp(resourceId, bookings)
+					: body.action === 'activate'
+						? activateResourceOp(resourceId)
+						: deactivateResourceOp(resourceId);
+		if (result.status < 300) return { resourceId, outcome: 'updated' };
+		const error = result.body as { code: string; detail: string };
+		return { resourceId, outcome: 'failed', code: error.code, message: error.detail };
+	});
+	return { status: 200, body: { results } };
 }

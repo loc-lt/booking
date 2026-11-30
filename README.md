@@ -348,6 +348,31 @@ A new payment timing is a new `mode` option, never a change to the pipeline or t
 
 A `require_payment` rule ([rules.md](#rules)) sits alongside the policy, not instead of it: it can push a booking that the policy wouldn't otherwise gate into `awaiting_payment`, the same way a `require_approval` rule can add approval on top of a policy that doesn't ask for it. It never skips a payment the policy already takes earlier (e.g. `upfront`'s hold at submit).
 
+### Optional extras (D-014)
+
+Creation and preview accept `extras: [{extraId, quantity}]`. The server verifies each extra
+is active, offered by the primary resource, at the same site, and within its quantity limit.
+Offerings combine type defaults at that site with resource additions, minus exclusions (D-015).
+It adds fixed unit prices to the primary booking's quote. Preview returns the selected extras
+and total without reserving anything. A caller can submit `expectedTotalMinor`; a changed
+quote returns `VALIDATION_FAILED` so the caller reviews the new total before confirming.
+
+The booking snapshots extra names, kinds, resource IDs, quantities, unit prices, totals,
+and currency. Catalog changes never rewrite that snapshot. Equipment extras create additional
+`booking_allocations` in the booking transaction, in stable resource-ID order. All allocations
+succeed together or roll back together; the exclusion constraint prevents equipment from
+being booked directly and as an extra at the same time. The equipment's own buffers apply.
+Cancellation, rejection, expiry, completion, and no-show release all the booking's allocations
+through the existing lifecycle. Approval and payment apply to the combined booking.
+
+Extras use the parent's payment policy, including `none` for payment handled outside the
+booking flow. There is no independent payment, cancellation, or fulfillment lifecycle per
+extra in this version.
+
+Filtering bookings by `resourceId` includes bookings that reserve that resource as equipment,
+so its calendar reflects the allocation. Maintenance and blackout impact lists include these
+bookings too; neither operation silently cancels them.
+
 
 ---
 
@@ -466,7 +491,7 @@ Every field has a `scope`, set once when it's defined:
 
 | Scope | Who sets the value | Where it's shown |
 | --- | --- | --- |
-| `resource` (default) | An admin, once per resource instance (e.g. a meeting room's TV type) | Read-only on the resource; never asked again at booking |
+| `resource` (default) | An admin, per resource instance (e.g. a meeting room's TV type) | Editable by admins on the resource; read-only to members at booking |
 | `booking` | The member, on every booking (e.g. number of attendees) | The booking form |
 
 A field's scope is part of its definition, like its type: it never changes in place (see "Changing a field's type" below).
@@ -476,6 +501,23 @@ A field's scope is part of its definition, like its type: it never changes in pl
 A `reference` field's value is another resource's id. Its definition fixes which resource type that id must belong to (`FieldValidation.targetResourceTypeId`), chosen once when the field is defined — e.g. a `meeting_room`'s `primary_table` field is scoped to the `table` resource type. The console offers a picker of that type's resources wherever the value is set, instead of a raw id.
 
 A reference is normally a `resource`-scoped field: an admin assigns the specific table once, when setting up the meeting room, the same as any other attribute. Nothing stops a `booking`-scoped reference (the member picks from a list at booking time), but that's the less common case.
+
+A `multi_reference` field stores an array of distinct resource ids. Its definition sets
+`validation.targetResourceTypeIds` to one or more allowed types (up to 100). For example,
+add an **Amenities** field to Meeting room, choose **Multiple resource references**, and
+allow Projector and TV types. When creating or editing a room, select the actual equipment
+using the shared multi-select. Displayed values use resource names; saved values use ids.
+Static text choices remain available through `multi_select`.
+
+Both reference types validate that selected resources exist in the current tenant and
+belong to an allowed type. Multiple references accept at most 100 resources; `minItems`
+and `maxItems` can narrow that limit. Required multiple references need at least one
+selection. Allowed target types, like single-reference targets, cannot change after the
+field is saved; their ordering may change. Names, help text and selection limits remain editable.
+
+Multiple references are descriptive links: they do not check availability, reserve
+equipment, add prices or quantities, or allocate resources when a booking is made.
+Use [booking extras](#booking-extras) for optional equipment that must be reserved.
 
 A resource type can reference any other resource type, including itself. The core only stores the id and resolves it for display; it doesn't enforce lifecycle coupling (e.g. deleting a referenced resource doesn't cascade) — that stays a cross-product concern, same as [core-boundaries.md](#core-boundaries) describes for anything else a specific product needs.
 
@@ -493,9 +535,18 @@ A reference field may also be marked `mustBeAvailable` (D-010). Pipeline step 2 
 | multi_select | array | required, options, minItems, maxItems |
 | email, url, phone | string | required |
 | reference | id | required, target type |
+| multi_reference | array of distinct ids | required, allowed target types, minItems, maxItems (hard limit 100) |
 | file, multi_file | — | Reserved: refused with `VALIDATION_FAILED` on `fields[i].type` until there is an upload endpoint |
 
 When a definition is saved: min ≤ max, the pattern compiles and is length-capped, option values are unique, keys are snake_case and unique.
+
+The console's select and multi-select option editors ask for one name per option. New
+option values use the same `nameToKey` conversion as field keys: lowercase ASCII letters
+and underscores only (for example, `Client meeting` → `client_meeting`). Names without
+usable letters or producing an already-used value must be corrected before saving.
+Saved option values remain unchanged when their displayed names are edited, preserving
+stored answers. The API continues to carry both `label` and `value` for compatibility.
+
 
 ### Changing a field's type
 
@@ -506,6 +557,143 @@ A field's type and scope never change in place. To change them, the admin archiv
 3. Existing records keep the form version they were checked against; new records are checked against the new form.
 
 Converting stored values from one type to another (dry run, impact count, background migration, value history) is after December.
+
+### Booking extras
+
+Extras are a site-scoped catalog, separate from custom fields. Admins manage reusable
+entries on the console Services page (backed by `/extras`), then choose default services per resource type at each site, with optional additions and exclusions on individual resources. One catalog entry can be offered by many resources at its site. An extra has
+a name, kind (`service`, `item`, or `resource`), fixed unit price in tenant-currency minor
+units, maximum quantity **per booking** (not stock), and an Active flag. Deactivation prevents new selections without
+changing existing bookings. Editing an extra affects every resource offering it; its site
+cannot change.
+
+A resource extra reserves one specific exclusive resource at the same site, with quantity
+one. A primary resource cannot offer itself, and one booking cannot reserve the same
+resource through two extras. Resource status, schedules, exceptions, and buffers still
+apply. Equipment follows the parent booking's policies; it does not start another booking
+or run its own approval/payment lifecycle. Service and item extras record requests and
+quantities; stock control, provider assignment, and separate service times are not included.
+
+Type defaults are read and replaced at
+`/resource-types/{resourceTypeId}/sites/{siteId}/services`. They have their own
+`version` (zero until first saved); writes require `baseVersion` and reject stale
+edits. Changing defaults affects all existing and future resources of that type at
+that site without rewriting resources or changing booking snapshots.
+
+Resource writes use `extraIds` for explicit additions and `excludedExtraIds` for
+exclusions. Resource reads return the effective `extraIds`, plus
+`additionalExtraIds`, `inheritedExtraIds`, and `excludedExtraIds` so editors can
+preserve intent. Effective offerings are the union of defaults and additions minus
+exclusions. An exclusion persists if a default is removed and later re-added.
+Clearing both override lists resets a resource to its type defaults. Existing
+assignments remain explicit additions. A resource never inherits an equipment
+service targeting itself. Inactive services may remain configured but are rejected
+for new bookings. Defaults and overrides only accept catalog entries at the same
+site and tenant. Resource list resolution uses bulk queries, not a query per resource.
+
+Partial cancellation and independent extra fulfillment are deferred. Custom reference fields retain their existing descriptive meaning.
+
+
+### Editing resource and type details (D-016)
+
+Resource details support name, capacity, site and resource-scoped custom values.
+Existing values initialize the editor. Updating values validates the current form;
+archived values are retained separately and are not asked for again. Resource type
+details support name and the complete active field list: labels, help, required,
+options and validation can change. Removing a field archives it; saved field keys,
+types, scopes and reference targets stay fixed. Each edit publishes new form versions,
+leaving existing schemas, booking snapshots and stored values unchanged. An archived
+key cannot be reused. Booking-scoped definitions are edited on the type too.
+
+Editors send their original `baseUpdatedAt`; stale edits return `STALE_VERSION`.
+Type edits also carry `baseVersion` for the booking policy. `baseUpdatedAt` is required
+when replacing field definitions. Opening an editor snapshots its version tokens;
+background refetches must not silently update the tokens for an unsaved draft.
+
+Moving a resource requires management permission at both sites, an active destination,
+no upcoming or running reservations (including equipment allocations), and no catalog
+service pointing at that resource. Reassign such equipment services before moving.
+Booking creation and relocation lock the resources to serialize concurrent attempts.
+Moves clear service additions/exclusions and inherit destination type defaults.
+Resource-specific weekly hours keep their local clock times in the destination zone;
+resource-specific exceptions keep their absolute instants. Existing bookings retain
+their original site. Resource codes stay stable unless the destination already uses
+the code, in which case a new site-unique code is generated.
+
+
+### Deleting resources and resource types
+
+Console detail pages offer Delete with a confirmation dialog. `DELETE /resources/{id}`
+and `DELETE /resource-types/{id}` return 204 and archive the record. Lists and direct
+management reads omit archived records; new bookings, edits, reactivation, and new
+resources under an archived type are refused. Stored keys remain reserved. There is
+no restore action. Booking history, configuration versions and descriptive references
+are retained; deleted reference choices display their saved id until removed.
+
+A resource cannot be deleted while it has upcoming or running bookings (including
+equipment allocations and overdue checked-in bookings), or is linked to an equipment
+service, even an inactive one. Settle bookings and reassign services first. These
+checks use the same resource lock as booking creation and service assignment.
+A resource type can be deleted only after all its resources at every site are deleted;
+inactive and maintenance resources count too. Type deletion and resource creation
+share a type lock. Deleting a type does not cascade to other field definitions or rules.
+
+Deletion requires resource management permission at the resource's site, or tenant-wide
+resource-type management permission for a type. Blocked deletion returns
+`409 INVALID_TRANSITION` with a reason; history and an outbox event are recorded atomically.
+
+
+#### Bulk resource actions
+
+`POST /resources/bulk-action` accepts `action` (`activate`, `deactivate`, `delete`) and
+1–100 distinct `resourceIds`. A 200 response contains an ordered result for each id:
+`updated`, `unchanged`, or `failed` with an error code and reason. The request requires
+resource management permission somewhere; each item also requires that permission at
+its current site. Missing and foreign-tenant ids return per-item `NOT_FOUND`.
+
+Each resource uses the individual action's locks, dependency checks and audit events.
+Savepoints isolate expected failures; successfully processed resources remain changed.
+Locks are acquired in id order. Already-active/inactive resources return `unchanged`
+without duplicate events. Resource type deletion remains separate and still requires
+all resources across every site to be deleted.
+
+The console scopes bulk selection to the current resource type and site. It sends
+larger selections in sequential batches of 100, shows progress, and keeps blocked
+resources selected for retry. A request-level failure stops subsequent batches and
+reports unconfirmed/unprocessed rows; the list refreshes before another action.
+
+### Reusable booking forms
+
+The Forms page manages tenant-wide sets of additional booking questions. Resource and
+time controls remain fixed. Forms support the existing supported custom-field types,
+required settings, help text, validation, ordering and preview. File uploads remain
+unavailable. Resource attributes (including amenities) remain on resource types.
+
+A form has a mutable draft and immutable published versions. Save draft does not change
+booking questions; Publish creates a new version. Both operations require the latest
+`baseVersion`. Published question keys, types and reference targets are permanent;
+renaming a question keeps its key, and a removed published key cannot be reused.
+Deleting an unassigned form archives it and preserves booking snapshots.
+
+A resource type may set `bookingFormId` as its default at every site. Each resource has
+`bookingFormMode`: `inherit` uses its type default, `form` chooses its own published
+`bookingFormId`, and `none` explicitly collects no extra questions. The resource list
+can apply these assignments to many selected resources using the existing bulk flow.
+Only published forms can be assigned; drafts are never exposed to bookers.
+
+`GET /resources/{id}/booking-form` returns the effective published questions and version.
+Booking preview and creation validate answers against that form. Callers send
+`expectedFormVersionId` (including null for no form); a changed assignment or publication
+returns `STALE_VERSION` so the caller reloads and reviews the questions. Existing clients
+may omit this guard. Booking responses include `formSnapshot`, ensuring historical
+answers display the question definitions originally used, even after later edits.
+
+Migration `config.0006` moves each type's existing booking questions into an automatically
+published form. Keys, versions and historical answers are preserved; old definitions
+are archived and the type inherits the new form. Types without booking questions need
+no form. The old API may still create booking-scoped type fields for compatibility;
+these are used only when no managed form is selected and live legacy definitions exist.
+The console creates additional booking questions exclusively through Forms.
 
 
 ---
@@ -553,6 +741,7 @@ Example: [examples/event.json](docs/examples/event.json).
 | `booking.completed` | Booking ends | Analytics; invoicing later |
 | `booking.cancelled` | Member or admin cancels | Email, SMS, Zalo ZNS, analytics |
 | `booking.no_show` | Check-in window passes | Email, SMS, Zalo ZNS, strike counter, analytics |
+| `resource.deleted`, `resource_type.deleted` | Admin archives a resource or empty type | Audit, analytics |
 | `resource.created`, `resource.updated` | Admin changes a resource | Audit, analytics |
 | `config.published` | Admin publishes settings or rules | Audit, cache refresh |
 | `credits.purchased` | A customer buys a credit package (D-007) | Notifications, analytics |
@@ -567,6 +756,29 @@ Example: [examples/event.json](docs/examples/event.json).
 2. Subscribers must cope with receiving the same event twice.
 3. Event names and fields are a contract: change them like an API, with a version.
 4. To react to something, subscribe to its event. Never ask the Booking module to call you.
+
+#### Extras catalog
+
+`extra.created` and `extra.updated` record catalog changes in the request transaction.
+The subject is the extra ID; the actor is the admin membership. Booking extras share the
+parent booking's existing lifecycle events and do not emit independent booking events.
+
+
+`resource_type.services_updated` records a change to service defaults at a site.
+The subject is the resource type; changes include `siteId`, `extraIds`, and the
+new defaults `version`. Resource-specific changes use `resource.updated` with
+`extraIds` and/or `excludedExtraIds`.
+
+
+`resource_type.updated` records type name or slot-length changes. Field-definition
+edits publish `config.published` with `fieldsUpdated` and the new form versions.
+Resource relocation uses `resource.updated` with source/destination `siteId` and
+cleared service overrides, in the same transaction as the move.
+
+Booking forms emit `booking_form.saved`, `booking_form.published` and
+`booking_form.deleted` with subject type `booking_form` and the acting membership.
+Resource and type assignment changes use `resource.updated` and `resource_type.updated`.
+Published form versions and booking answers are retained after form deletion.
 
 
 ---
@@ -609,7 +821,7 @@ Every error uses problem details (RFC 9457) with a stable `code`. The frontend h
 | `BOOKING_DENIED` | 422 | A rule blocked it; `reasons` from the rule trace |
 | `SLOT_TAKEN` | 409 | Someone else holds the slot |
 | `INVALID_TRANSITION` | 409 | A move the lifecycle doesn't allow |
-| `STALE_VERSION` | 409 | Config edit based on an old version |
+| `STALE_VERSION` | 409 | Config edit based on an old version, or a booking form changed since it was displayed |
 | `UNAUTHENTICATED` | 401 | Missing, invalid or expired token |
 | `FORBIDDEN` | 403 | Not allowed in this tenant |
 | `NOT_FOUND` | 404 | — |
@@ -625,6 +837,12 @@ New codes are added here in the same merge request that introduces them.
 5. The feature switches from mock to real API; its scenario mocks move into tests.
 
 Contracts go over one feature at a time, weekly at the latest. Backend starts in week one on work no screen defines: schema, double-booking guard, lifecycle, tenancy.
+
+Booking forms use `/booking-forms` (list/create), `/booking-forms/{id}` (read/update/delete),
+and `/booking-forms/{id}/publish`. Form management uses the tenant-wide resource-type
+management permission; reading forms uses resource-type read. Effective questions are
+available at `/resources/{id}/booking-form` with resource read permission. Resource and
+type assignment fields and bulk `assign_form` are part of the resources contract.
 
 
 ---
@@ -694,6 +912,15 @@ The query client disables `refetchOnWindowFocus` and retries, and treats a query
 - Every new screen adds its tracking events in the same merge request ([analytics.md](#analytics-and-tracking)).
 - Every `Button` carries an icon (`Icon` from `@booking-core/ui`, leading the label) matching its action — reuse the icon already used for that action elsewhere (e.g. `Check`/`X` for approve/reject, `Plus` for add/create, `Trash` for remove/delete, `Ban` for cancel) rather than picking a new one. Exceptions: a button that is already icon-only (`IconButton`, an avatar trigger, a `size='icon*'` button), and a grid of data-selection buttons standing in for cells (calendar days, availability slots).
 
+Console settings-card shortcuts use `ManagementLink` from `components/management-link.tsx`: a text link with a trailing arrow, consistent hover/focus states, and a `Manage …` label in the card header. Use it for rules, services and blackouts across site, resource-type and resource detail views. Creation/edit buttons use `EditorAction` from `components/editor-action.tsx`: compact outline buttons with a leading Plus/Pencil icon and `Add …`/`Edit …` labels. Put detail actions beside the title and card actions in the header; reuse the same style in site/service pages and the resource sidebar. Form submit and lifecycle buttons keep their existing semantics.
+
+Custom fields use the shared `Select` component for resource references. A
+`multi_reference` definition uses `Select multiple` for its allowed resource types;
+its value editor combines resources from those types into another multiple select,
+honoring the selection limit. Detail views resolve ids to resource names. Missing
+resources remain visible as fallback ids so users can remove stale selections.
+Existing `multi_select` fields continue to use static text options.
+
 ### Mocks
 
 1. Edit `contracts/openapi.yaml` while building the screen.
@@ -753,6 +980,106 @@ The console and member calendars use the selected resource's effective weekly ho
 Operators manage both kinds of exception on **Blackouts & extra openings** (`/blackouts`), scoped to a site, a resource type at a site, or a resource. Removing an extra opening restores the remaining schedule without modifying existing bookings. The shared mock service applies the same opening ranges to availability searches and booking checks.
 
 The member calendar prevents selection, dragging, or resizing into closed periods. Its booking form also validates manually edited times against weekly hours plus extra openings, and disables fully unavailable dates. Schedule queries refresh when the member returns to the tab so console changes are picked up.
+
+### Booking extras
+
+The console **Services** page manages the reusable site catalog: create, edit, activate,
+and deactivate services, items, and equipment reservations. Each resource's **Services**
+card only selects one or more catalog entries; the same entry can be offered on many resources. Members choose extras and quantities, review the combined
+quote, then confirm. Changing the selection or time requires another review. The confirmed
+booking shows its saved extras and total. Shared mock operations use the same selection,
+price-snapshot, conflict, and cancellation behavior for local development.
+
+
+Service defaults are configured in the resource type detail pane for the selected
+site. The resource Services card identifies inherited, added, and excluded entries
+and offers Reset to type defaults. The shared checkbox component is used for multiple
+service selection; the service editor uses the shared Select for kind and equipment.
+The editor explains service requests, items, equipment reservations, maximum quantity
+per booking, and Active. Inactive entries stay visible in configuration so edits do
+not silently remove them. Saving defaults refreshes resource offerings, including
+the effective resource counts on the Services page.
+
+
+Resource and resource-type detail panes expose Edit actions in sheets. Resource edits
+include name, capacity, a shared site Select and the shared custom value editor. Type
+edits reuse the field definition editor with saved keys preserved, storage shape
+controls disabled and Archive for saved fields. Forms initialize from existing data,
+keep original version tokens, surface validation/stale errors and invalidate the
+relevant lists/details after saving. The move explanation describes service defaults
+and schedule handling before save.
+
+Resource details expose an **Active** toggle using the shared Switch component.
+Changes save immediately through the existing activate/deactivate actions. Inactive
+resources stay manageable in the console but cannot accept new bookings or appear
+in availability. Existing bookings remain unchanged. The control disables while
+saving, displays failures, and refreshes resource and availability queries afterward.
+
+
+Resource and resource-type headers include a compact outline Delete action with a
+Trash icon. The shared confirmation dialog names the item and explains history
+retention and dependencies. It remains open on failure, shows `INVALID_TRANSITION`
+reasons and permission/not-found errors, and prevents repeat submission while pending.
+After deletion, selection returns to the parent type or site and lists/availability refresh.
+
+
+### Resource list management
+
+The resource-type detail's final Resources section uses the shared DataTable, Search,
+Select, Checkbox and Switch components. It provides name search, status filtering,
+pagination, per-row Active toggles, page selection and Select all matching across
+pages. Selection is limited to that type at the selected site; changing either filter
+clears it. Name buttons still open resource details. Bulk Activate/Deactivate save
+immediately; Delete confirms the count and scope and explains blocked resources.
+
+Bulk actions send at most 100 ids per request, display progress, refresh lists and
+availability, and report per-resource failures without losing successful changes.
+All mutations and selection controls are disabled while processing. Failed rows remain
+selected where available; a refresh control allows retrying list errors. Bulk actions
+are disabled until all list pages load, including when the 2,000-row safety limit is
+reached. `useAllPages` follows the latest cursor chain and discards obsolete cached
+pages after deletion, preventing duplicate rows or missing selections after refresh.
+
+#### Booking forms
+
+Console **Forms** supports search, status filtering, create/edit, duplication, deletion,
+draft saving and explicit publishing. The full-page builder shows one expanded question
+at a time alongside a live preview; mobile provides an edit/preview switch. Validation
+settings are optional disclosures. Select and multi-select options use a single name input
+throughout forms and resource-type editors; `nameToKey` generates new values, and saved
+values stay fixed when renamed. Empty or colliding values block saving with inline feedback.
+Save controls match the page surface, distinguish unsaved edits from unpublished drafts,
+and disable no-op saves. Leaving with unsaved edits prompts for confirmation. The builder
+reuses `FieldDefinitionsEditor` with a fixed booking scope, collapsible summaries and
+ordering controls, and `CustomFieldValuesEditor` for preview. Resource
+attribute editors use a fixed resource scope. All choices use the shared Select.
+Resource/type details have a Booking form card and the common Manage forms shortcut.
+The resource list's Assign form action works across selected pages in batches of 100.
+The form builder also offers an optional Assign form card below the live preview.
+Shared multi-selects choose multiple type defaults and individual resources, with a
+name/site/type filter and site labels to distinguish resources. Assignment requires a
+published form and complete lists. Assign form applies immediately, separately from
+saving or publishing questions; selections replace existing assignments only on those
+targets. Type defaults preserve resource overrides. Resource requests use batches of
+100 and type edits retain version tokens. Progress and per-target failures are shown;
+failed selections remain selected for retry after refreshing query data. Clearing a
+selection never unassigns a form. Navigation guards include unapplied selections and
+in-flight assignments. The desktop preview column scrolls within the space between
+the header and save bar; mobile exposes assignments below its preview.
+
+Member booking loads the resource's effective form before allowing review/confirmation,
+sends its displayed version, shows per-question errors and provides reload on stale
+versions. Changing the resource or published form clears answers. Booking details in
+both apps use the saved form snapshot. Scenario handlers and the shared mock server
+provide the same draft, publishing, inheritance, override and snapshot behavior.
+
+Sample booking forms live in `seeds/booking-forms.json`. Apply them to the running demo
+with `python scripts/seed-booking-forms.py`. The default target is
+`http://localhost:4000/api/v1`; `--api-url` selects another backend. Authenticated targets
+use `BOOKING_API_TOKEN` and `BOOKING_TENANT_ID` from the environment. Three samples are
+published and one remains a draft. Existing forms with matching names are left untouched,
+and no resource assignments are changed. The shared mock server keeps data in memory;
+rerun the command after restarting it.
 
 
 ---
@@ -947,7 +1274,7 @@ non-superuser role when they find themselves superuser, so row-level security is
 #### Seeding data
 
 `seed_demo` (`modules/tenancy/management/commands/seed_demo.py`) is the **only** place that
-creates demo and test tenants (D-014). It goes through the same service functions as the API.
+creates demo and test tenants (D-022). It goes through the same service functions as the API.
 `dev.py seed` and `docs/postman/setup_env.py` only call it, so the people below are the same
 everywhere. Do not add a second seeding path; add an option to this one.
 
@@ -1172,7 +1499,7 @@ two-way mapping with the contract's `flowConfig`, units in seconds), `config/fie
 | `infra/compose.yaml`, `infra/postgres/init.sql` | The local stack (also started by CI); the database role without `BYPASSRLS` |
 | `infra/compose.dev.yaml` | Local-only override added by `dev.py`: mounts `core/api` into the containers and turns on reload |
 | `scripts/dev.py` | The one entry point for local work |
-| `contracts/openapi.yaml` | The contract this code implements (90 operations); the frontend owns its shape |
+| `contracts/openapi.yaml` | The contract this code implements (105 operations); the frontend owns its shape |
 | `.gitlab-ci.yml` | `lint_api`, `test_api`, `build_images`, `deploy_demo` |
 
 ### One request, end to end
@@ -1341,6 +1668,14 @@ three sign-in tables. Measured reads and writes per endpoint: [api-table-map.md]
 | kernel | `transition_log` | One row per status move of any object: object code, record, action, from, to, actor kind and membership, reason, request id | yes |
 | kernel | `scheduled_jobs` | Timers: job type, record, `run_at`, status, attempts, `locked_until` | no (worker scans all tenants) |
 | kernel | `idempotency_keys` | Key, endpoint, request hash, stored response, expiry | yes |
+| resources | `extras`, `resource_type_services` | `extras` (resources module): a bookable extra, forced RLS and composite same-tenant foreign keys to its site and optional equipment resource. `resource_type_services`: a versioned list of catalog service IDs for a (tenant, resource type, site), also forced RLS with composite same-tenant foreign keys to resource types and locations | yes |
+
+`resources.extra_ids` lists explicitly added catalog IDs, validated for tenant and site by the
+resource service; `excluded_extra_ids` stores exclusions. Effective offerings are resolved
+dynamically, with bulk queries for resource pages, and validated again during booking.
+`bookings.extras` is the immutable JSON snapshot of selected lines; existing
+`booking_allocations` reserve equipment alongside the primary resource. Migrations: resources
+0004–0007, booking 0004.
 
 Two tables are written by no endpoint, by design: `tenants` only by platform commands
 (`create_tenant`, `seed_demo`), `processed_events` only by the worker.
@@ -1472,6 +1807,11 @@ guarantee; when you add a feature, decide which engine it belongs to before writ
 | **Recurring bookings** (D-009) | `modules/booking/recurrence.py`, `service.create_series`, `cancel_series` | Occurrences repeat on the site's wall clock (daylight-saving safe), each runs the whole pipeline on its own date and shares a `seriesId`; a refused occurrence is skipped and reported, the rest are kept; cancelling one never touches the others | `test_series_checkin_summary.py` |
 | **Check-in tokens** (D-011) | `modules/booking/checkin_token.py`, `service.issue_check_in_token`, `check_in_with_token` | A signed code for a confirmed booking, valid minutes and never past the check-in window, own audience; a device checks in with it without a JWT through the same `transition()`, as actor `CHECK_IN_TOKEN` | `test_series_checkin_summary.py` |
 | **Notifications** (D-012) | `modules/notifications/` | A channel is on for an event when its template exists and is enabled; the worker sends it once per event and channel (unique key), skips members with no address and records failures; if every send fails the event is retried | `test_notifications.py` |
+
+Booking extras extend the pipeline and no-double-booking guarantees: selected equipment uses
+the same exclusion constraint and transaction as the primary resource, with per-resource
+buffers. `tests/test_booking_extras.py` covers snapshots, totals, atomic rollback, concurrent
+shared-equipment claims, cancellation, input validation, permissions, and tenant isolation.
 
 #### How they connect
 
@@ -2129,6 +2469,35 @@ We build product and UX analytics first, to answer: how many people use our prod
 | `blackout_deleted` | Admin removes a blackout | scope (`site`, `site_resource_type`, or `resource`) | — |
 | `extra_opening_created` | Admin saves an extra opening (`open` availability exception) | scope (`site`, `site_resource_type`, or `resource`), affectedBookingsCount | — |
 | `extra_opening_deleted` | Admin removes an extra opening | scope (`site`, `site_resource_type`, or `resource`) | — |
+| `services_viewed` | Admin opens the reusable services catalog | — | Tenant setup |
+| `service_created` | Admin creates a catalog service | serviceId, siteId, kind | Tenant setup |
+| `service_updated` | Admin edits or changes availability of a catalog service | serviceId, siteId, kind | Tenant setup |
+
+
+Service assignment events:
+
+| Event | When | Properties |
+| --- | --- | --- |
+| `resource_type_services_updated` | Service defaults saved for a type at a site | `resourceTypeId`, `siteId` |
+| `resource_services_updated` | Resource additions/exclusions saved or reset | `resourceId`, `siteId` |
+
+| `resource_updated` | Resource details saved | `resourceId`, `siteId`, `siteChanged` |
+| `resource_booking_status_updated` | Admin enables or disables new bookings for a resource | `resourceId`, `siteId`, `active` |
+| `resource_type_details_updated` | Type name or field definitions saved | `resourceTypeId`, `fieldCount` |
+| `resource_deleted`, `resource_type_deleted` | Admin confirms successful deletion | `id` |
+| `resources_bulk_action_completed` | Selected resources finish a bulk action | `action`, `resourceTypeId`, `siteId`, `selectedCount`, `failedCount` |
+
+| Event | When | Properties |
+| --- | --- | --- |
+| `booking_forms_viewed` | Console Forms page opens | — |
+| `booking_form_saved` | Form draft saved | `formId`, `questionCount` |
+| `booking_form_published` | Form version published | `formId`, `questionCount` |
+| `booking_form_deleted` | Unassigned form deleted | `formId` |
+| `booking_form_assigned` | Resource or type default saved | `scope`, `formId` (or `inherit`/`none`) |
+| `booking_form_targets_assigned` | Form builder finishes assigning selected type defaults and resources | `formId`, `typeCount`, `resourceCount`, `failedCount` |
+
+Bulk form assignments use `resources_bulk_action_completed` with `action=assign_form`.
+Question text and answers are never sent as analytics properties.
 
 
 ---
@@ -2378,5 +2747,13 @@ Every decision that affects more than one person is recorded here, in the same m
 | D-011 | 2026-11-17 | Add a third `check_in` trigger actor: a signed, short-lived check-in token issued for a `confirmed` booking, verified by a new endpoint, alongside the existing member and admin actors. | Self-service kiosks, scanners and door systems need to trigger check-in without a logged-in user's JWT. | A separate "device" booking status: transitions must stay inside the fixed lifecycle and go through the one `transition()` function. |
 | D-012 | 2026-11-17 | Add SMS and Zalo ZNS as Notifications channels alongside email, each a template-per-event-per-channel a tenant enables independently. | The Notifications module was already designed channel-agnostic ("templates per event and channel, email first"); Zalo ZNS is a primary channel for Vietnam-based tenants. | A Zalo-specific or tenant-specific branch in the Notifications module: banned per [core-boundaries.md](#core-boundaries) — channels must stay generic. |
 | D-013 | 2026-11-17 | Plain-language configuration drafts come from a separate **AI service** in `ai/` (FastAPI) that runs a **local, open-weight decision model** on our GPUs. Only the core calls it, over the internal network; it is stateless and gets the tenant's catalog in each request. Its output is a draft in clause form that the core validates and an admin publishes. v1 covers rules only. See [ai.md](#ai-service). | Our configuration space is closed: fixed clause types, operators, consequences and catalog items. A decision model that only picks from given options can't invent invalid settings and is fast. Running it locally keeps admins' text and tenant catalogs on our infrastructure. A separate service keeps GPU needs and model releases out of the core's deployment. | An LLM through a hosted API: sends tenant data outside and allows free-form output. A module inside the core: puts GPU and ML dependencies into the core's deployment. Frontends calling the service directly: the service would need its own auth, tenancy and rate limits, and would have to be public. A classic classifier trained from scratch: needs labelled data we don't have. |
-| D-014 | 2026-11-30 | **One seeding command.** `manage.py seed_demo` is the only code that creates demo and test tenants; `dev.py seed` and `docs/postman/setup_env.py` only call it. It creates one person per way of holding a role: `owner`, `admin`, `staff` (first site only), `staffall` (every site), `lan` and `tuan` (members), `guest`; with `--with-tenant-b` a second tenant plus `multi`, a member of A and admin of B. Everyone shares one password: random by default, fixed with `--password` (refused unless `DJANGO_DEBUG=true`); `dev.py seed` defaults to slug `demo` and password `Demo@2026!`, so emails are `demo-<who>@therise.test` (`--email-domain`, default `demo.test`; the slug stays in the address because `users` is shared across tenants and e-mail is unique there). A taken slug is an error, never a silent second tenant. `seed_demo` never runs in production; production gets a separate `bootstrap_tenant` command (not built, needs its own decision). | Testers and the frontend need known logins that cover every role and both staff scopes; two seeding paths (`dev.py seed`, `setup_env.py`) had already drifted (different people, no `admin`, no cross-tenant person). | Fixed passwords outside DEBUG; a second seeding script for Postman; fixed slug with silent reuse (hides a stale database). |
+| D-014 | 2026-11-20 | Add a site-scoped booking extras catalog, per-resource offerings, and immutable snapshots on bookings. Optional equipment reserves additional exclusive resources atomically under the parent's lifecycle; services/items record quantities and fixed unit prices. | A single booking can include optional equipment and services without overloading descriptive custom fields or making members create separate bookings. | Multiple-reference custom fields alone: do not express price, quantity, or reservation ownership. Independent child bookings: introduce separate lifecycle and partial-failure handling before they are needed. |
+| D-015 | 2026-11-21 | Default services are scoped to a resource type and site, with explicit per-resource additions and exclusions. Defaults have their own version; existing assignments remain additions. | Changes reach existing and future resources without bulk edits or changes to saved bookings. Site scoping keeps equipment local; independent versioning detects stale edits without publishing a booking-policy version. See [configuration](docs/domain/configuration.md#booking-extras). | Copying defaults onto each resource: expensive and loses inheritance. Tenant-wide type defaults: would offer equipment at the wrong site. |
+| D-016 | 2026-11-21 | Expose resource/type detail editing, versioned field-definition updates and resource relocation with stale-draft detection. Moves clear site-specific service overrides and require no upcoming/running bookings or equipment catalog links. | Admins can maintain existing resources and schemas without recreating them; relocations preserve bookings and cannot create cross-site equipment offers. Saved field keys/storage shapes remain stable. | Rewriting field keys/types or past bookings during edits: destroys historical meaning. Automatically moving linked catalog entries: changes offerings on other resources. |
+| D-017 | 2026-11-21 | Console management shortcuts share `ManagementLink` with `Manage …` labels and a trailing arrow. Editor-opening actions share compact outline `EditorAction` buttons with Plus/Pencil icons and `Add …`/`Edit …` labels, next to page/card titles. | Rules, services and blackouts should have consistent navigation across detail views. | Separate ad hoc link styles and mixed header/footer placement: makes equivalent actions harder to find. |
+| D-018 | 2026-11-21 | Add `multi_reference` custom fields with immutable allowed resource types, unique resource-id arrays capped at 100, and the shared multi-select for definition and value editors. References describe relationships without booking allocations. | Amenities can link to several actual resources across types while preserving existing single-reference values and static text choices. | Changing `reference` from a string to an array breaks existing data. Turning static options into resource ids mixes meanings. Using descriptive references to reserve equipment bypasses the Services lifecycle. |
+| D-019 | 2026-11-21 | Resource/type Delete actions archive records, preserve historical bookings and keys, and require explicit confirmation. Block resource deletion on unsettled bookings or equipment-service links; require types to have no live resources across any site. | Users can remove unused configuration without losing audit history or silently cancelling bookings. Existing status columns and row locks support this without new tables. | Hard deletion breaks history and references. Cascading type deletion hides resources at other sites. Automatic booking cancellation changes reservations beyond the requested deletion. |
+| D-020 | 2026-11-21 | Add bounded bulk resource actions with ordered per-item outcomes, site-specific permission checks and independent savepoints. The console uses a searchable table, selection across pages and inline Active switches, scoped to the current type/site. | Hundreds of resources can be managed without opening each detail, while blocked deletions stay visible and successful actions are retained. | All-or-nothing batches prevent progress when one resource is booked. Unbounded requests hold too many locks. Implicit tenant-wide selection risks modifying resources outside the displayed scope. |
+| D-021 | 2026-11-21 | Reusable booking forms collect additional questions, with resource-type defaults, resource overrides (including no form), bulk assignment, draft/publish separation and immutable booking snapshots. Migrate existing type booking questions without changing keys or historical answers. | Reusing a form across hundreds of resources keeps information collection manageable while preserving the meaning of past answers. | Customizing built-in resource/time controls in v1; copying questions onto every resource; applying draft edits directly to bookings. |
+| D-022 | 2026-11-30 | **One seeding command.** `manage.py seed_demo` is the only code that creates demo and test tenants; `dev.py seed` and `docs/postman/setup_env.py` only call it. It creates one person per way of holding a role: `owner`, `admin`, `staff` (first site only), `staffall` (every site), `lan` and `tuan` (members), `guest`; with `--with-tenant-b` a second tenant plus `multi`, a member of A and admin of B. Everyone shares one password: random by default, fixed with `--password` (refused unless `DJANGO_DEBUG=true`); `dev.py seed` defaults to slug `demo` and password `Demo@2026!`, so emails are `demo-<who>@therise.test` (`--email-domain`, default `demo.test`; the slug stays in the address because `users` is shared across tenants and e-mail is unique there). A taken slug is an error, never a silent second tenant. `seed_demo` never runs in production; production gets a separate `bootstrap_tenant` command (not built, needs its own decision). | Testers and the frontend need known logins that cover every role and both staff scopes; two seeding paths (`dev.py seed`, `setup_env.py`) had already drifted (different people, no `admin`, no cross-tenant person). | Fixed passwords outside DEBUG; a second seeding script for Postman; fixed slug with silent reuse (hides a stale database). |
 

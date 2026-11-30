@@ -6,12 +6,36 @@
 
  * OpenAPI spec version: 1
  */
+import type { UpdateResourceRequestBookingFormMode } from "./updateResourceRequestBookingFormMode";
+import type { Uuid } from "./uuid";
 import type { UpdateResourceRequestCustomFieldValues } from "./updateResourceRequestCustomFieldValues";
 
 /**
- * Partial update; only label and customFieldValues are editable here. Status changes go through the action endpoints.
+ * Partial update of name, capacity, site, custom fields and service overrides. Moving sites requires management permission at both sites and no upcoming/running bookings or equipment catalog links; service overrides are cleared and destination defaults apply. Status changes go through the action endpoints.
  */
 export interface UpdateResourceRequest {
+  /** Inherit the type default, use a specific form, or ask no questions. */
+  bookingFormMode?: UpdateResourceRequestBookingFormMode;
+  /**
+   * Resource-specific form id when bookingFormMode is form.
+   * @nullable
+   */
+  bookingFormId?: string | null;
+  siteId?: Uuid;
+  /**
+   * @minimum 1
+   * @maximum 10000
+   */
+  capacity?: number;
+  /** Original updatedAt for detecting concurrent edits. */
+  baseUpdatedAt?: string;
+  /** @maxItems 100 */
+  excludedExtraIds?: Uuid[];
+  /**
+   * Per-resource additions to the type defaults.
+   * @maxItems 100
+   */
+  extraIds?: Uuid[];
   label?: string;
   customFieldValues?: UpdateResourceRequestCustomFieldValues;
 }

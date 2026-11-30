@@ -50,6 +50,7 @@ const RULE_CONSEQUENCE_LABELS: Record<RuleConsequence, string> = {
 	deny: 'Deny the booking',
 	require_approval: 'Require approval',
 	require_payment: 'Require payment',
+	set_price: 'Set the price',
 };
 
 /** What matching this rule does (docs/domain/rules.md). */

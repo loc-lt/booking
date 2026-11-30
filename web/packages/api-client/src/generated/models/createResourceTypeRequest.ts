@@ -11,10 +11,17 @@ import type { FlowConfig } from "./flowConfig";
 import type { AvailabilityConfig } from "./availabilityConfig";
 
 export interface CreateResourceTypeRequest {
+  /**
+   * Default published booking form; null means no managed default.
+   * @nullable
+   */
+  bookingFormId?: string | null;
   /** @pattern ^[a-z][a-z0-9_]*$ */
   key: string;
   label: string;
   fields?: FieldDefinition[];
   flowConfig: FlowConfig;
   availabilityConfig: AvailabilityConfig;
+  /** Must divide a day (5, 10, 15, 20, 30, 60, 120...). */
+  slotMinutes?: number;
 }

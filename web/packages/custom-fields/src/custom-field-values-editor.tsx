@@ -30,18 +30,24 @@ export function CustomFieldValuesEditor({
 				const id = `field-value-${field.key}`;
 				if (field.type === 'boolean') {
 					return (
-						<div key={field.key} className='flex items-center gap-2'>
-							<CustomFieldValueInput
-								id={id}
-								field={field}
-								value={values[field.key]}
-								onChange={(value) => setValue(field.key, value)}
-								referenceOptions={referenceOptions}
-							/>
-							<Label htmlFor={id}>
-								{field.label}
-								{field.required ? ' *' : ''}
-							</Label>
+						<div key={field.key} className='space-y-1'>
+							<div className='flex items-center gap-2'>
+								<CustomFieldValueInput
+									id={id}
+									field={field}
+									value={values[field.key]}
+									onChange={(value) => setValue(field.key, value)}
+									referenceOptions={referenceOptions}
+								/>
+								<Label htmlFor={id}>
+									{field.label}
+									{field.required ? ' *' : ''}
+								</Label>
+							</div>
+							{field.help && <p className='text-muted-foreground text-xs'>{field.help}</p>}
+							{errors?.[field.key] && (
+								<p className='text-destructive text-sm'>{errors[field.key]}</p>
+							)}
 						</div>
 					);
 				}

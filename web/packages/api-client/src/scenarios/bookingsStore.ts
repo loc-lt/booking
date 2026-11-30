@@ -9,6 +9,7 @@ import {
 	getBookingOp,
 	listBookingsOp,
 	noShowOp,
+	previewBookingOp,
 	rejectOp,
 	resetBookingsState,
 	searchAvailabilityOp,
@@ -34,6 +35,12 @@ function json(result: { status: number; body: unknown; headers?: Record<string, 
 }
 
 export const bookingsScenarioHandlers = [
+	http.post('*/bookings/preview', async ({ request }) => {
+		const result = previewBookingOp((await request.json()) as CreateBookingRequest);
+		return HttpResponse.json(result.body as Parameters<typeof HttpResponse.json>[0], {
+			status: result.status,
+		});
+	}),
 	http.get('*/bookings/upcoming-summary', async () => {
 		await delay(300);
 		return json(upcomingBookingSummaryOp());

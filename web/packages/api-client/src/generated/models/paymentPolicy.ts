@@ -11,19 +11,23 @@ import type { PaymentPolicyPer } from "./paymentPolicyPer";
 import type { RefundRule } from "./refundRule";
 
 /**
- * Absent means free (no payment hook runs) — the default while other payment modes are still being built. Four timings (docs/domain/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid), and `complete` (payment required before completion; the booking stays checked in until its payment is paid and completion is requested).
+ * Absent means free (no payment hook runs) — the default while other payment modes are still being built. Five timings (docs/domain/booking.md): `none` (free), `upfront` (hold at submit, capture on approve, release on reject), `confirm` (approved → awaiting payment → confirmed once paid; without approval it waits for payment at once), `complete` (payment required before completion; the booking stays checked in until its payment is paid and completion is requested), and `credits` (D-007: the booking spends the member's prepaid credits at submit; not enough credits is `BOOKING_DENIED` with ruleId `credits.balance`; a cancellation or rejection gives them back by the refund rules).
 
  */
 export interface PaymentPolicy {
   mode: PaymentPolicyMode;
   /**
-   * The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents). Required for a paid mode and whenever an enabled `require_payment` rule can match this resource type, including when `mode` is `none` and the rule conditionally turns payment on.
+   * The resource type's price, in the tenant's minor currency unit (e.g. VND xu, USD cents). With mode `credits` it is a number of credits instead (D-007). Required for a paid mode and whenever an enabled `require_payment` rule can match this resource type, including when `mode` is `none` and the rule conditionally turns payment on.
    * @minimum 1
    */
   amountMinor?: number;
   /** What `amountMinor` is charged per. Only whole-booking pricing exists today; per-seat or per-day may be added later. */
   per?: PaymentPolicyPer;
-  /** How long an unpaid hold on the slot is kept before it releases. */
+  /**
+   * How long an unpaid hold on the slot is kept before it releases.
+   * @minimum 1
+   */
   holdMinutes?: number;
+  /** Largest minutesBefore first; the first rule met applies. Empty means 100%. */
   refundRules?: RefundRule[];
 }

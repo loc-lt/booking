@@ -6,12 +6,29 @@
 
  * OpenAPI spec version: 1
  */
+import type { CreateResourceRequestBookingFormMode } from "./createResourceRequestBookingFormMode";
 import type { Uuid } from "./uuid";
 import type { CreateResourceRequestCustomFieldValues } from "./createResourceRequestCustomFieldValues";
 
 export interface CreateResourceRequest {
+  /** Inherit the type default, use a specific form, or ask no questions. */
+  bookingFormMode?: CreateResourceRequestBookingFormMode;
+  /**
+   * Resource-specific form id when bookingFormMode is form.
+   * @nullable
+   */
+  bookingFormId?: string | null;
+  /** @maxItems 100 */
+  excludedExtraIds?: Uuid[];
+  /**
+   * Per-resource additions to the type defaults.
+   * @maxItems 100
+   */
+  extraIds?: Uuid[];
   resourceTypeId: Uuid;
   siteId: Uuid;
   label: string;
+  /** @minimum 1 */
+  capacity?: number;
   customFieldValues?: CreateResourceRequestCustomFieldValues;
 }

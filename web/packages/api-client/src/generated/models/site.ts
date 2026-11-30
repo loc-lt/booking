@@ -12,7 +12,7 @@ import type { SiteStatus } from "./siteStatus";
 
 export interface Site {
   id: Uuid;
-  /** @pattern ^[a-z]([a-z0-9_]{0,})$ */
+  /** @pattern ^[a-z0-9][a-z0-9_-]{0,39}$ */
   code: string;
   /** @minLength 1 */
   name: string;
@@ -27,4 +27,6 @@ export interface Site {
   currentOffset: string;
   address: SiteAddress;
   status: SiteStatus;
+  createdAt?: string;
+  updatedAt?: string;
 }

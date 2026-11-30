@@ -9,6 +9,6 @@
 import type { ProblemDetails } from "./problemDetails";
 
 /**
- * The edit was based on an outdated version.
+ * The configuration changed since the request was prepared.
  */
 export type StaleVersionResponse = ProblemDetails;

@@ -25,6 +25,7 @@ describe('fieldTypeNeedsOptions', () => {
 			'url',
 			'phone',
 			'reference',
+			'multi_reference',
 			'file',
 			'multi_file',
 		];
@@ -75,6 +76,20 @@ describe('fieldAfterTypeChange', () => {
 	function field(overrides: Partial<FieldDefinition> = {}): FieldDefinition {
 		return { key: 'k', label: 'K', type: 'select', scope: 'resource', ...overrides };
 	}
+
+	it('clears incompatible validation when switching to or from multiple references', () => {
+		for (const type of ['reference', 'multi_select', 'multi_file'] as const) {
+			const multiple = field({
+				type: 'multi_reference',
+				validation: { targetResourceTypeIds: ['tv'], maxItems: 2 },
+			});
+			expect(fieldAfterTypeChange(multiple, type).validation).toBeUndefined();
+			expect(
+				fieldAfterTypeChange(field({ type, validation: { maxItems: 2 } }), 'multi_reference')
+					.validation,
+			).toBeUndefined();
+		}
+	});
 
 	it('clears options when the new type no longer needs them', () => {
 		const result = fieldAfterTypeChange(field({ options: [{ value: 'a', label: 'A' }] }), 'text');

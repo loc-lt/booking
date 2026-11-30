@@ -186,7 +186,7 @@ non-superuser role when they find themselves superuser, so row-level security is
 ### Seeding data
 
 `seed_demo` (`modules/tenancy/management/commands/seed_demo.py`) is the **only** place that
-creates demo and test tenants (D-014). It goes through the same service functions as the API.
+creates demo and test tenants (D-022). It goes through the same service functions as the API.
 `dev.py seed` and `docs/postman/setup_env.py` only call it, so the people below are the same
 everywhere. Do not add a second seeding path; add an option to this one.
 
@@ -411,7 +411,7 @@ two-way mapping with the contract's `flowConfig`, units in seconds), `config/fie
 | `infra/compose.yaml`, `infra/postgres/init.sql` | The local stack (also started by CI); the database role without `BYPASSRLS` |
 | `infra/compose.dev.yaml` | Local-only override added by `dev.py`: mounts `core/api` into the containers and turns on reload |
 | `scripts/dev.py` | The one entry point for local work |
-| `contracts/openapi.yaml` | The contract this code implements (90 operations); the frontend owns its shape |
+| `contracts/openapi.yaml` | The contract this code implements (105 operations); the frontend owns its shape |
 | `.gitlab-ci.yml` | `lint_api`, `test_api`, `build_images`, `deploy_demo` |
 
 ## One request, end to end
@@ -580,6 +580,14 @@ three sign-in tables. Measured reads and writes per endpoint: [api-table-map.md]
 | kernel | `transition_log` | One row per status move of any object: object code, record, action, from, to, actor kind and membership, reason, request id | yes |
 | kernel | `scheduled_jobs` | Timers: job type, record, `run_at`, status, attempts, `locked_until` | no (worker scans all tenants) |
 | kernel | `idempotency_keys` | Key, endpoint, request hash, stored response, expiry | yes |
+| resources | `extras`, `resource_type_services` | `extras` (resources module): a bookable extra, forced RLS and composite same-tenant foreign keys to its site and optional equipment resource. `resource_type_services`: a versioned list of catalog service IDs for a (tenant, resource type, site), also forced RLS with composite same-tenant foreign keys to resource types and locations | yes |
+
+`resources.extra_ids` lists explicitly added catalog IDs, validated for tenant and site by the
+resource service; `excluded_extra_ids` stores exclusions. Effective offerings are resolved
+dynamically, with bulk queries for resource pages, and validated again during booking.
+`bookings.extras` is the immutable JSON snapshot of selected lines; existing
+`booking_allocations` reserve equipment alongside the primary resource. Migrations: resources
+0004–0007, booking 0004.
 
 Two tables are written by no endpoint, by design: `tenants` only by platform commands
 (`create_tenant`, `seed_demo`), `processed_events` only by the worker.
@@ -711,6 +719,11 @@ guarantee; when you add a feature, decide which engine it belongs to before writ
 | **Recurring bookings** (D-009) | `modules/booking/recurrence.py`, `service.create_series`, `cancel_series` | Occurrences repeat on the site's wall clock (daylight-saving safe), each runs the whole pipeline on its own date and shares a `seriesId`; a refused occurrence is skipped and reported, the rest are kept; cancelling one never touches the others | `test_series_checkin_summary.py` |
 | **Check-in tokens** (D-011) | `modules/booking/checkin_token.py`, `service.issue_check_in_token`, `check_in_with_token` | A signed code for a confirmed booking, valid minutes and never past the check-in window, own audience; a device checks in with it without a JWT through the same `transition()`, as actor `CHECK_IN_TOKEN` | `test_series_checkin_summary.py` |
 | **Notifications** (D-012) | `modules/notifications/` | A channel is on for an event when its template exists and is enabled; the worker sends it once per event and channel (unique key), skips members with no address and records failures; if every send fails the event is retried | `test_notifications.py` |
+
+Booking extras extend the pipeline and no-double-booking guarantees: selected equipment uses
+the same exclusion constraint and transaction as the primary resource, with per-resource
+buffers. `tests/test_booking_extras.py` covers snapshots, totals, atomic rollback, concurrent
+shared-equipment claims, cancellation, input validation, permissions, and tenant isolation.
 
 ### How they connect
 

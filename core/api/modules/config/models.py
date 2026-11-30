@@ -134,3 +134,40 @@ class ObjectSchemaVersion(models.Model):
                 fields=["tenant", "id"], name="object_schema_versions_tenant_id"
             ),
         ]
+
+
+class BookingForm(TenantModel):
+    name = models.TextField()
+    description = models.TextField(default="", blank=True)
+    fields = models.JSONField(default=list)
+    revision = models.IntegerField(default=1)
+    archived = models.BooleanField(default=False)
+    published_version = models.ForeignKey(
+        "BookingFormVersion", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+
+    class Meta:
+        db_table = "booking_forms"
+        constraints = [
+            models.UniqueConstraint(fields=["tenant", "id"], name="booking_forms_tenant_id")
+        ]
+
+
+class BookingFormVersion(TenantModel):
+    form = models.ForeignKey(BookingForm, on_delete=models.PROTECT, related_name="versions")
+    version = models.IntegerField()
+    name = models.TextField()
+    description = models.TextField(default="", blank=True)
+    fields = models.JSONField(default=list)
+    json_schema = models.JSONField()
+
+    class Meta:
+        db_table = "booking_form_versions"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "id"], name="booking_form_versions_tenant_id"
+            ),
+            models.UniqueConstraint(
+                fields=["form", "version"], name="booking_form_versions_number"
+            ),
+        ]

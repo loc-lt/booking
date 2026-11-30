@@ -9,7 +9,10 @@
 import type { SiteAddress } from "./siteAddress";
 
 export interface CreateSiteRequest {
-  /** @pattern ^[a-z]([a-z0-9_]{0,})$ */
+  /**
+   * Derived from the name when left out.
+   * @pattern ^[a-z0-9][a-z0-9_-]{0,39}$
+   */
   code: string;
   /** @minLength 1 */
   name: string;

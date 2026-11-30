@@ -124,6 +124,13 @@ def payment_mode(body: dict[str, Any]) -> str:
     return body.get("payment_mode") or ("upfront" if body.get("requires_payment") else "none")
 
 
+def same_policy(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """True when two bodies mean the same policy. `payment_mode` is optional (absent means
+    upfront when payment is required, else none), so a body without it equals one that
+    spells out the same mode: an edit that changes nothing must not publish a version."""
+    return {**a, "payment_mode": payment_mode(a)} == {**b, "payment_mode": payment_mode(b)}
+
+
 def validate_body(body: dict[str, Any]) -> None:
     """JSON Schema first, then cross-key checks (docs/domain/configuration.md, "Validate")."""
     errors = [{"field": "flowConfig", "message": e.message} for e in _validator.iter_errors(body)]

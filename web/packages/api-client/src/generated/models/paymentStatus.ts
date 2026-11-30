@@ -16,4 +16,7 @@ export const PaymentStatus = {
   failed: "failed",
   refund_pending: "refund_pending",
   refunded: "refunded",
+  expired: "expired",
+  partially_refunded: "partially_refunded",
+  waived: "waived",
 } as const;

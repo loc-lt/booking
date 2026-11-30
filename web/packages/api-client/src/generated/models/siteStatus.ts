@@ -8,7 +8,7 @@
  */
 
 /**
- * Closed sites retain their resources and history but cannot accept new bookings.
+ * Closed sites retain their resources and history but cannot accept new bookings. `inactive` and `archived` are set by the backend.
  */
 export type SiteStatus = (typeof SiteStatus)[keyof typeof SiteStatus];
 
@@ -16,4 +16,6 @@ export type SiteStatus = (typeof SiteStatus)[keyof typeof SiteStatus];
 export const SiteStatus = {
   active: "active",
   closed: "closed",
+  inactive: "inactive",
+  archived: "archived",
 } as const;

@@ -2,17 +2,17 @@ import type { Rule } from '@booking-core/api-client';
 import { formatRuleCondition, formatRuleConsequence } from '@booking-core/rules-editor';
 import {
 	Badge,
-	Button,
 	Card,
 	CardAction,
 	CardContent,
 	CardHeader,
 	CardTitle,
 	Checkbox,
-	Icon,
 	Label,
 	Skeleton,
 } from '@booking-core/ui';
+import { ManagementLink } from '@/components/management-link';
+import { EditorAction } from '../../components/editor-action';
 import type { RuleOrigin, RuleOriginGroup } from './group-rules-by-origin';
 import type { Feed } from './use-all-pages';
 
@@ -38,13 +38,11 @@ export function GoverningRulesCard({
 
 	return (
 		<Card>
-			<CardHeader>
+			<CardHeader className='flex flex-wrap items-center justify-between gap-3'>
 				<CardTitle>Rules that apply here</CardTitle>
-				<CardAction>
-					<Button onClick={onNewRule} size='sm' type='button' variant='outline'>
-						<Icon name='Plus' />
-						New rule here
-					</Button>
+				<CardAction className='flex flex-wrap items-center gap-3'>
+					<EditorAction action='add' subject='rule' onClick={onNewRule} />
+					<ManagementLink to='/rules' />
 				</CardAction>
 			</CardHeader>
 			<CardContent className='flex flex-col gap-4'>

@@ -25,4 +25,7 @@ export interface FieldDefinition {
   /** Required for select and multi_select fields. */
   options?: FieldOption[];
   validation?: FieldValidation;
+  /** Only for `reference` fields in the booking form (D-010). When set, the referenced resource's own schedule (hours, blackouts, other bookings) must allow the booking too, and it is held with the booking. This is how staff and service-provider scheduling works: the provider is a resource referenced from the booking form. A denial carries ruleId `availability.reference`.
+   */
+  mustBeAvailable?: boolean;
 }

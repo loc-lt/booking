@@ -10,8 +10,14 @@ import type { Uuid } from "./uuid";
 import type { FieldDefinition } from "./fieldDefinition";
 import type { FlowConfig } from "./flowConfig";
 import type { AvailabilityConfig } from "./availabilityConfig";
+import type { ResourceTypeBookingMode } from "./resourceTypeBookingMode";
 
 export interface ResourceType {
+  /**
+   * Default published booking form; null means no managed default.
+   * @nullable
+   */
+  bookingFormId?: string | null;
   id: Uuid;
   /** @pattern ^[a-z][a-z0-9_]*$ */
   key: string;
@@ -23,4 +29,10 @@ export interface ResourceType {
   availabilityConfig: AvailabilityConfig;
   createdAt: string;
   updatedAt: string;
+  /**
+   * Slot length used by availability and booking alignment.
+   * @nullable
+   */
+  slotMinutes?: number | null;
+  bookingMode?: ResourceTypeBookingMode;
 }

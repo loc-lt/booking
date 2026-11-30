@@ -16,4 +16,5 @@ export const PaymentPolicyMode = {
   upfront: "upfront",
   confirm: "confirm",
   complete: "complete",
+  credits: "credits",
 } as const;

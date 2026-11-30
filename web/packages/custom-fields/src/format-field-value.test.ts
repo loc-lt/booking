@@ -8,6 +8,21 @@ function field(overrides: Partial<FieldDefinition>): FieldDefinition {
 }
 
 describe('formatFieldValue', () => {
+	it('resolves multiple references across allowed types and retains missing ids', () => {
+		const amenities = field({
+			type: 'multi_reference',
+			validation: { targetResourceTypeIds: ['projector', 'tv'] },
+		});
+		const options = {
+			projector: [{ value: 'p1', label: 'Projector 01' }],
+			tv: [{ value: 'tv1', label: 'TV 01' }],
+			other: [{ value: 'missing', label: 'Wrong type' }],
+		};
+		expect(formatFieldValue(amenities, ['tv1', 'p1', 'missing'], options)).toBe(
+			'TV 01, Projector 01, missing',
+		);
+		expect(formatFieldValue(amenities, [], options)).toBe('—');
+	});
 	it('shows an em dash for null, undefined and empty values', () => {
 		const textField = field({ type: 'text' });
 		expect(formatFieldValue(textField, null)).toBe('—');

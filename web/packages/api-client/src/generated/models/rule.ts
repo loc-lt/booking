@@ -6,17 +6,22 @@
 
  * OpenAPI spec version: 1
  */
-import type { Uuid } from "./uuid";
 import type { RuleScope } from "./ruleScope";
 import type { RuleConsequence } from "./ruleConsequence";
 import type { RuleWhen } from "./ruleWhen";
+import type { RuleLimit } from "./ruleLimit";
+import type { RulePrice } from "./rulePrice";
 
 /**
  * Scope + consequence + condition + priority (docs/domain/rules.md). `when` is JSONLogic over the fixed evaluation context (booking, resource, user, user.roles, time, usage); absent means "always". `user.roles` holds the member's role codes at the site, not a separate grouping concept — see docs/domain/rules.md. Example: docs/examples/rule.json.
 
  */
 export interface Rule {
-  id: Uuid;
+  /**
+   * Lower-case letters, digits, - and _; a UUID fits.
+   * @pattern ^[a-z0-9][a-z0-9_-]{0,62}$
+   */
+  id: string;
   label: string;
   scope: RuleScope;
   consequence: RuleConsequence;
@@ -31,4 +36,8 @@ export interface Rule {
   version: number;
   createdAt: string;
   updatedAt: string;
+  limit?: RuleLimit;
+  price?: RulePrice;
+  /** Shown to the member when this rule says no. Defaults to `label`. */
+  message?: string;
 }

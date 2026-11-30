@@ -18,12 +18,19 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  AddFieldsRequest,
   CreateResourceTypeRequest,
   ForbiddenResponse,
+  InvalidTransitionResponse,
   ListResourceTypesParams,
   NotFoundResponse,
+  PolicyVersionList,
+  ProblemDetails,
   ResourceType,
   ResourceTypeList,
+  ResourceTypeServices,
+  RestoreVersionRequest,
+  SetResourceTypeServicesRequest,
   StaleVersionResponse,
   UnauthenticatedResponse,
   UpdateResourceTypeRequest,
@@ -56,7 +63,10 @@ export const getListResourceTypesQueryKey = (
 
 export const getListResourceTypesQueryOptions = <
   TData = Awaited<ReturnType<typeof listResourceTypes>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ValidationFailedResponse,
 >(
   params?: ListResourceTypesParams,
   options?: {
@@ -88,7 +98,8 @@ export type ListResourceTypesQueryResult = NonNullable<
 >;
 export type ListResourceTypesQueryError =
   | UnauthenticatedResponse
-  | ForbiddenResponse;
+  | ForbiddenResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary List resource types
@@ -96,7 +107,10 @@ export type ListResourceTypesQueryError =
 
 export function useListResourceTypes<
   TData = Awaited<ReturnType<typeof listResourceTypes>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ValidationFailedResponse,
 >(
   params?: ListResourceTypesParams,
   options?: {
@@ -211,6 +225,325 @@ export const useCreateResourceType = <
   return useMutation(mutationOptions);
 };
 /**
+ * Defaults apply to existing and future resources. Resource additions and exclusions are preserved.
+ * @summary Read service defaults for a resource type at a site
+ */
+export const getResourceTypeServices = (
+  resourceTypeId: string,
+  siteId: string,
+  signal?: AbortSignal,
+) => {
+  return apiFetch<ResourceTypeServices>({
+    url: `/resource-types/${resourceTypeId}/sites/${siteId}/services`,
+    method: "GET",
+    signal,
+  });
+};
+
+export const getGetResourceTypeServicesQueryKey = (
+  resourceTypeId?: string,
+  siteId?: string,
+) => {
+  return [
+    `/resource-types/${resourceTypeId}/sites/${siteId}/services`,
+  ] as const;
+};
+
+export const getGetResourceTypeServicesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getResourceTypeServices>>,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
+>(
+  resourceTypeId: string,
+  siteId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getResourceTypeServices>>,
+      TError,
+      TData
+    >;
+  },
+) => {
+  const { query: queryOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetResourceTypeServicesQueryKey(resourceTypeId, siteId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getResourceTypeServices>>
+  > = ({ signal }) => getResourceTypeServices(resourceTypeId, siteId, signal);
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!(resourceTypeId && siteId),
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getResourceTypeServices>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetResourceTypeServicesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getResourceTypeServices>>
+>;
+export type GetResourceTypeServicesQueryError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary Read service defaults for a resource type at a site
+ */
+
+export function useGetResourceTypeServices<
+  TData = Awaited<ReturnType<typeof getResourceTypeServices>>,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
+>(
+  resourceTypeId: string,
+  siteId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getResourceTypeServices>>,
+      TError,
+      TData
+    >;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetResourceTypeServicesQueryOptions(
+    resourceTypeId,
+    siteId,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  query.queryKey = queryOptions.queryKey;
+
+  return query;
+}
+
+/**
+ * Defaults apply to existing and future resources. Resource additions and exclusions are preserved.
+ * @summary Set service defaults for a resource type at a site
+ */
+export const setResourceTypeServices = (
+  resourceTypeId: string,
+  siteId: string,
+  setResourceTypeServicesRequest: SetResourceTypeServicesRequest,
+) => {
+  return apiFetch<ResourceTypeServices>({
+    url: `/resource-types/${resourceTypeId}/sites/${siteId}/services`,
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    data: setResourceTypeServicesRequest,
+  });
+};
+
+export const getSetResourceTypeServicesMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ProblemDetails
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setResourceTypeServices>>,
+    TError,
+    {
+      resourceTypeId: string;
+      siteId: string;
+      data: SetResourceTypeServicesRequest;
+    },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setResourceTypeServices>>,
+  TError,
+  {
+    resourceTypeId: string;
+    siteId: string;
+    data: SetResourceTypeServicesRequest;
+  },
+  TContext
+> => {
+  const mutationKey = ["setResourceTypeServices"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setResourceTypeServices>>,
+    {
+      resourceTypeId: string;
+      siteId: string;
+      data: SetResourceTypeServicesRequest;
+    }
+  > = (props) => {
+    const { resourceTypeId, siteId, data } = props ?? {};
+
+    return setResourceTypeServices(resourceTypeId, siteId, data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetResourceTypeServicesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof setResourceTypeServices>>
+>;
+export type SetResourceTypeServicesMutationBody =
+  SetResourceTypeServicesRequest;
+export type SetResourceTypeServicesMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | ProblemDetails
+  | ValidationFailedResponse;
+
+/**
+ * @summary Set service defaults for a resource type at a site
+ */
+export const useSetResourceTypeServices = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ProblemDetails
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setResourceTypeServices>>,
+    TError,
+    {
+      resourceTypeId: string;
+      siteId: string;
+      data: SetResourceTypeServicesRequest;
+    },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof setResourceTypeServices>>,
+  TError,
+  {
+    resourceTypeId: string;
+    siteId: string;
+    data: SetResourceTypeServicesRequest;
+  },
+  TContext
+> => {
+  const mutationOptions = getSetResourceTypeServicesMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * Archives an empty resource type across all sites. Refuses deletion while any non-archived resources belong to it. Preserves historical bookings, configurations, and keys; new resources cannot use an archived type.
+ * @summary Delete a resource type
+ */
+export const deleteResourceType = (resourceTypeId: string) => {
+  return apiFetch<void>({
+    url: `/resource-types/${resourceTypeId}`,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteResourceTypeMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | InvalidTransitionResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteResourceType>>,
+    TError,
+    { resourceTypeId: string },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteResourceType>>,
+  TError,
+  { resourceTypeId: string },
+  TContext
+> => {
+  const mutationKey = ["deleteResourceType"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteResourceType>>,
+    { resourceTypeId: string }
+  > = (props) => {
+    const { resourceTypeId } = props ?? {};
+
+    return deleteResourceType(resourceTypeId);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteResourceTypeMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteResourceType>>
+>;
+
+export type DeleteResourceTypeMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | InvalidTransitionResponse;
+
+/**
+ * @summary Delete a resource type
+ */
+export const useDeleteResourceType = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | InvalidTransitionResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteResourceType>>,
+    TError,
+    { resourceTypeId: string },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteResourceType>>,
+  TError,
+  { resourceTypeId: string },
+  TContext
+> => {
+  const mutationOptions = getDeleteResourceTypeMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
  * Returns one resource type by id.
  * @summary Get a resource type
  */
@@ -231,7 +564,11 @@ export const getGetResourceTypeQueryKey = (resourceTypeId?: string) => {
 
 export const getGetResourceTypeQueryOptions = <
   TData = Awaited<ReturnType<typeof getResourceType>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
 >(
   resourceTypeId: string,
   options?: {
@@ -269,7 +606,8 @@ export type GetResourceTypeQueryResult = NonNullable<
 export type GetResourceTypeQueryError =
   | UnauthenticatedResponse
   | ForbiddenResponse
-  | NotFoundResponse;
+  | NotFoundResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary Get a resource type
@@ -277,7 +615,11 @@ export type GetResourceTypeQueryError =
 
 export function useGetResourceType<
   TData = Awaited<ReturnType<typeof getResourceType>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
 >(
   resourceTypeId: string,
   options?: {
@@ -300,9 +642,9 @@ export function useGetResourceType<
 }
 
 /**
- * Changes the resource type's booking policies (confirmation, check-in, cancellation). Bookings already made keep the policies they were made under (see `Booking.appliedConfig`). Carries `baseVersion` so a stale edit is rejected instead of silently overwriting a newer change.
+ * Updates supplied name, field definitions or booking policies. Existing bookings keep their config snapshots. Carries `baseVersion` for policies and optional `baseUpdatedAt` for details; field edits require `baseUpdatedAt`. Stale edits are rejected. Saved field keys, types, scopes and reference targets cannot change; omitted fields are archived.
 
- * @summary Update a resource type's flow config
+ * @summary Update a resource type's details, fields or booking policies
  */
 export const updateResourceType = (
   resourceTypeId: string,
@@ -370,7 +712,7 @@ export type UpdateResourceTypeMutationError =
   | ValidationFailedResponse;
 
 /**
- * @summary Update a resource type's flow config
+ * @summary Update a resource type's details, fields or booking policies
  */
 export const useUpdateResourceType = <
   TError =
@@ -394,6 +736,399 @@ export const useUpdateResourceType = <
   TContext
 > => {
   const mutationOptions = getUpdateResourceTypeMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * Adds fields to an existing resource type and publishes a new form for each affected scope. Records saved earlier keep the form they were checked against; nothing is rewritten. Keys are permanent: a key used before (even archived) is refused.
+
+ * @summary Add custom fields
+ */
+export const addResourceTypeFields = (
+  resourceTypeId: string,
+  addFieldsRequest: AddFieldsRequest,
+  signal?: AbortSignal,
+) => {
+  return apiFetch<ResourceType>({
+    url: `/resource-types/${resourceTypeId}/fields`,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    data: addFieldsRequest,
+    signal,
+  });
+};
+
+export const getAddResourceTypeFieldsMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof addResourceTypeFields>>,
+    TError,
+    { resourceTypeId: string; data: AddFieldsRequest },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof addResourceTypeFields>>,
+  TError,
+  { resourceTypeId: string; data: AddFieldsRequest },
+  TContext
+> => {
+  const mutationKey = ["addResourceTypeFields"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof addResourceTypeFields>>,
+    { resourceTypeId: string; data: AddFieldsRequest }
+  > = (props) => {
+    const { resourceTypeId, data } = props ?? {};
+
+    return addResourceTypeFields(resourceTypeId, data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AddResourceTypeFieldsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof addResourceTypeFields>>
+>;
+export type AddResourceTypeFieldsMutationBody = AddFieldsRequest;
+export type AddResourceTypeFieldsMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary Add custom fields
+ */
+export const useAddResourceTypeFields = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof addResourceTypeFields>>,
+    TError,
+    { resourceTypeId: string; data: AddFieldsRequest },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof addResourceTypeFields>>,
+  TError,
+  { resourceTypeId: string; data: AddFieldsRequest },
+  TContext
+> => {
+  const mutationOptions = getAddResourceTypeFieldsMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * Stops asking for a field. Stored values stay; new records no longer accept it.
+ * @summary Archive a custom field
+ */
+export const archiveResourceTypeField = (
+  resourceTypeId: string,
+  fieldKey: string,
+  signal?: AbortSignal,
+) => {
+  return apiFetch<ResourceType>({
+    url: `/resource-types/${resourceTypeId}/fields/${fieldKey}/archive`,
+    method: "POST",
+    signal,
+  });
+};
+
+export const getArchiveResourceTypeFieldMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof archiveResourceTypeField>>,
+    TError,
+    { resourceTypeId: string; fieldKey: string },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof archiveResourceTypeField>>,
+  TError,
+  { resourceTypeId: string; fieldKey: string },
+  TContext
+> => {
+  const mutationKey = ["archiveResourceTypeField"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof archiveResourceTypeField>>,
+    { resourceTypeId: string; fieldKey: string }
+  > = (props) => {
+    const { resourceTypeId, fieldKey } = props ?? {};
+
+    return archiveResourceTypeField(resourceTypeId, fieldKey);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ArchiveResourceTypeFieldMutationResult = NonNullable<
+  Awaited<ReturnType<typeof archiveResourceTypeField>>
+>;
+
+export type ArchiveResourceTypeFieldMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary Archive a custom field
+ */
+export const useArchiveResourceTypeField = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof archiveResourceTypeField>>,
+    TError,
+    { resourceTypeId: string; fieldKey: string },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof archiveResourceTypeField>>,
+  TError,
+  { resourceTypeId: string; fieldKey: string },
+  TContext
+> => {
+  const mutationOptions = getArchiveResourceTypeFieldMutationOptions(options);
+
+  return useMutation(mutationOptions);
+};
+/**
+ * Every published flow config of the resource type, newest first.
+ * @summary Policy version history
+ */
+export const listPolicyVersions = (
+  resourceTypeId: string,
+  signal?: AbortSignal,
+) => {
+  return apiFetch<PolicyVersionList>({
+    url: `/resource-types/${resourceTypeId}/versions`,
+    method: "GET",
+    signal,
+  });
+};
+
+export const getListPolicyVersionsQueryKey = (resourceTypeId?: string) => {
+  return [`/resource-types/${resourceTypeId}/versions`] as const;
+};
+
+export const getListPolicyVersionsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listPolicyVersions>>,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
+>(
+  resourceTypeId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listPolicyVersions>>,
+      TError,
+      TData
+    >;
+  },
+) => {
+  const { query: queryOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListPolicyVersionsQueryKey(resourceTypeId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listPolicyVersions>>
+  > = ({ signal }) => listPolicyVersions(resourceTypeId, signal);
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!resourceTypeId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listPolicyVersions>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListPolicyVersionsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listPolicyVersions>>
+>;
+export type ListPolicyVersionsQueryError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary Policy version history
+ */
+
+export function useListPolicyVersions<
+  TData = Awaited<ReturnType<typeof listPolicyVersions>>,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
+>(
+  resourceTypeId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listPolicyVersions>>,
+      TError,
+      TData
+    >;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListPolicyVersionsQueryOptions(
+    resourceTypeId,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  query.queryKey = queryOptions.queryKey;
+
+  return query;
+}
+
+/**
+ * Republishes an earlier version's policies as the newest version. History is never rewritten; bookings keep the version they were made under.
+
+ * @summary Roll back to an earlier version
+ */
+export const restorePolicyVersion = (
+  resourceTypeId: string,
+  version: number,
+  restoreVersionRequest: RestoreVersionRequest,
+  signal?: AbortSignal,
+) => {
+  return apiFetch<ResourceType>({
+    url: `/resource-types/${resourceTypeId}/versions/${version}/restore`,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    data: restoreVersionRequest,
+    signal,
+  });
+};
+
+export const getRestorePolicyVersionMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | StaleVersionResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof restorePolicyVersion>>,
+    TError,
+    { resourceTypeId: string; version: number; data: RestoreVersionRequest },
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof restorePolicyVersion>>,
+  TError,
+  { resourceTypeId: string; version: number; data: RestoreVersionRequest },
+  TContext
+> => {
+  const mutationKey = ["restorePolicyVersion"];
+  const { mutation: mutationOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof restorePolicyVersion>>,
+    { resourceTypeId: string; version: number; data: RestoreVersionRequest }
+  > = (props) => {
+    const { resourceTypeId, version, data } = props ?? {};
+
+    return restorePolicyVersion(resourceTypeId, version, data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RestorePolicyVersionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof restorePolicyVersion>>
+>;
+export type RestorePolicyVersionMutationBody = RestoreVersionRequest;
+export type RestorePolicyVersionMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | StaleVersionResponse
+  | ValidationFailedResponse;
+
+/**
+ * @summary Roll back to an earlier version
+ */
+export const useRestorePolicyVersion = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | StaleVersionResponse
+    | ValidationFailedResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof restorePolicyVersion>>,
+    TError,
+    { resourceTypeId: string; version: number; data: RestoreVersionRequest },
+    TContext
+  >;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof restorePolicyVersion>>,
+  TError,
+  { resourceTypeId: string; version: number; data: RestoreVersionRequest },
+  TContext
+> => {
+  const mutationOptions = getRestorePolicyVersionMutationOptions(options);
 
   return useMutation(mutationOptions);
 };

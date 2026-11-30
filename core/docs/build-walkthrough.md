@@ -398,7 +398,7 @@ Tests: `test_identity.py`. Contract: 69 operations.
 | File | Why | What it does |
 | --- | --- | --- |
 | `app/docs.py` | People needed to try the API without Postman | The docs hub at `/api/docs`: sign-in, tenant picker, Swagger with the token and tenant filled in, ReDoc, every markdown file of the repository and the notes folder. Local only; never serves `.env` or Postman environments. Test: `test_docs_pages.py`. |
-| `modules/tenancy/management/commands/seed_demo.py` | A realistic tenant for demos and the Postman scenario | 2 sites, 3 resource types, 7 resources, rules, 8 people (every role, staff in both scopes, one person in two tenants) with one password, random or fixed in DEBUG (D-014); everything through the same service functions as the API. Test: `test_seed_demo.py`. |
+| `modules/tenancy/management/commands/seed_demo.py` | A realistic tenant for demos and the Postman scenario | 2 sites, 3 resource types, 7 resources, rules, 8 people (every role, staff in both scopes, one person in two tenants) with one password, random or fixed in DEBUG (D-022); everything through the same service functions as the API. Test: `test_seed_demo.py`. |
 | `app/settings/__init__.py` | Configuration in one `.env` file, like `paihong_apis` | Loads `core/api/.env` with the standard library before any settings module; shell variables win. |
 | `.env.example` | The documented template | Every variable with a comment; `dev.py up` copies it to `.env` on the first run. Compose reads the same file through `--env-file`. |
 

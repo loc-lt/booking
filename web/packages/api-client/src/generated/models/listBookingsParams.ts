@@ -23,6 +23,10 @@ export type ListBookingsParams = {
   siteId?: Uuid;
   memberId?: Uuid;
   /**
+   * Only the bookings of one recurring series (D-009).
+   */
+  seriesId?: Uuid;
+  /**
    * Only bookings in this status.
    */
   status?: BookingStatus;

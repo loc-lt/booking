@@ -39,6 +39,7 @@ Example: [examples/event.json](../examples/event.json).
 | `booking.completed` | Booking ends | Analytics; invoicing later |
 | `booking.cancelled` | Member or admin cancels | Email, SMS, Zalo ZNS, analytics |
 | `booking.no_show` | Check-in window passes | Email, SMS, Zalo ZNS, strike counter, analytics |
+| `resource.deleted`, `resource_type.deleted` | Admin archives a resource or empty type | Audit, analytics |
 | `resource.created`, `resource.updated` | Admin changes a resource | Audit, analytics |
 | `config.published` | Admin publishes settings or rules | Audit, cache refresh |
 | `credits.purchased` | A customer buys a credit package (D-007) | Notifications, analytics |
@@ -53,3 +54,26 @@ Example: [examples/event.json](../examples/event.json).
 2. Subscribers must cope with receiving the same event twice.
 3. Event names and fields are a contract: change them like an API, with a version.
 4. To react to something, subscribe to its event. Never ask the Booking module to call you.
+
+### Extras catalog
+
+`extra.created` and `extra.updated` record catalog changes in the request transaction.
+The subject is the extra ID; the actor is the admin membership. Booking extras share the
+parent booking's existing lifecycle events and do not emit independent booking events.
+
+
+`resource_type.services_updated` records a change to service defaults at a site.
+The subject is the resource type; changes include `siteId`, `extraIds`, and the
+new defaults `version`. Resource-specific changes use `resource.updated` with
+`extraIds` and/or `excludedExtraIds`.
+
+
+`resource_type.updated` records type name or slot-length changes. Field-definition
+edits publish `config.published` with `fieldsUpdated` and the new form versions.
+Resource relocation uses `resource.updated` with source/destination `siteId` and
+cleared service overrides, in the same transaction as the move.
+
+Booking forms emit `booking_form.saved`, `booking_form.published` and
+`booking_form.deleted` with subject type `booking_form` and the acting membership.
+Resource and type assignment changes use `resource.updated` and `resource_type.updated`.
+Published form versions and booking answers are retained after form deletion.

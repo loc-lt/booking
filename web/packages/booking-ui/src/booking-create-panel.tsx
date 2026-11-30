@@ -30,6 +30,8 @@ import { toDateKey } from './calendar-navigation';
 import { combineDateAndTimeAtOffset, siteDateKey, siteNow, siteTimeKey } from './site-time';
 
 export interface BookingCreatePanelProps {
+	children?: ReactNode;
+	submitDisabled?: boolean;
 	/** The range seeded by the grid's drag-to-select, as ISO start/end. */
 	initialRange: TimeRange;
 	/** The resource type's configured fields — drives the custom-field inputs. */
@@ -38,6 +40,8 @@ export interface BookingCreatePanelProps {
 	onValuesChange: (values: Record<string, unknown>) => void;
 	/** Field key -> error message, e.g. from a VALIDATION_FAILED response. */
 	fieldErrors?: Record<string, string>;
+	questionTitle?: string;
+	questionDescription?: string;
 	referenceOptions?: Record<string, ReferenceOption[]>;
 	bookingsByDay: Map<string, Booking[]>;
 	/** Defaults to any non-released status (not cancelled/rejected/expired/no_show). */
@@ -115,11 +119,15 @@ function TimeSelect({
 
 /** The time grid's drag-selection turns into this form — fine-tuned time range, date, and the resource type's custom fields. */
 export function BookingCreatePanel({
+	children,
+	submitDisabled,
 	initialRange,
 	fields,
 	values,
 	onValuesChange,
 	fieldErrors,
+	questionTitle,
+	questionDescription,
 	referenceOptions,
 	bookingsByDay,
 	isBlocking = isBlockingBooking,
@@ -256,6 +264,10 @@ export function BookingCreatePanel({
 				/>
 			</div>
 
+			{questionTitle && <h3 className='font-medium'>{questionTitle}</h3>}
+			{questionDescription && (
+				<p className='text-muted-foreground text-sm'>{questionDescription}</p>
+			)}
 			<CustomFieldValuesEditor
 				errors={fieldErrors}
 				fields={fields}
@@ -264,10 +276,11 @@ export function BookingCreatePanel({
 				values={values}
 			/>
 
+			{children}
 			{overlapError ? <p className='text-destructive text-sm'>{overlapError}</p> : null}
 			{error}
 
-			<Button disabled={isSubmitting} onClick={handleSubmit} type='button'>
+			<Button disabled={isSubmitting || submitDisabled} onClick={handleSubmit} type='button'>
 				<Icon isLoading={isSubmitting} name='CalendarCheck' />
 				{isSubmitting ? submittingLabel : submitLabel}
 			</Button>

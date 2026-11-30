@@ -6,13 +6,22 @@
 
  * OpenAPI spec version: 1
  */
+import type { ResolvedBookingForm } from "./resolvedBookingForm";
+import type { BookingExtra } from "./bookingExtra";
 import type { Uuid } from "./uuid";
 import type { BookingStatus } from "./bookingStatus";
 import type { BookingCustomFieldValues } from "./bookingCustomFieldValues";
 import type { AppliedConfig } from "./appliedConfig";
 import type { BookingHistoryEntry } from "./bookingHistoryEntry";
+import type { BookingSeriesId } from "./bookingSeriesId";
+import type { BookingChannel } from "./bookingChannel";
+import type { BookingPayment } from "./bookingPayment";
 
 export interface Booking {
+  formSnapshot?: ResolvedBookingForm;
+  totalAmountMinor?: number;
+  currency?: string;
+  extras?: BookingExtra[];
   id: Uuid;
   resourceId: Uuid;
   resourceTypeId: Uuid;
@@ -28,4 +37,17 @@ export interface Booking {
   history: BookingHistoryEntry[];
   createdAt: string;
   updatedAt: string;
+  /** Short code printed on the ticket, e.g. BK-7F3K2Q. */
+  publicCode?: string;
+  /**
+   * Set when the booking is one occurrence of a recurring series (D-009).
+   * @nullable
+   */
+  seriesId?: BookingSeriesId;
+  channel?: BookingChannel;
+  /**
+   * Null only for bookings made before payments were recorded.
+   * @nullable
+   */
+  payment?: BookingPayment;
 }

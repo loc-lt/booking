@@ -1,23 +1,46 @@
 import { delay, HttpResponse, http } from 'msw';
 import type {
+	BookingFormInput,
+	BulkResourceActionRequest,
 	CreateResourceRequest,
 	CreateResourceTypeRequest,
 	CreateSiteRequest,
+	ExtraInput,
+	PublishBookingFormRequest,
 	SetOpeningHoursRequest,
 	SetResourceMaintenanceRequest,
+	SetResourceTypeServicesRequest,
+	UpdateBookingFormRequest,
 	UpdateResourceRequest,
 	UpdateResourceTypeRequest,
 	UpdateSiteRequest,
 } from '../generated/models';
+import {
+	deleteBookingFormOp,
+	getBookingFormOp,
+	getResourceBookingFormOp,
+	listBookingFormsOp,
+	publishBookingFormOp,
+	saveBookingFormOp,
+} from './bookingFormsOperations';
 import { listAllBookings } from './bookingsOperations';
 import {
+	getResourceTypeServicesOp,
+	listExtrasOp,
+	saveExtraOp,
+	setResourceTypeServicesOp,
+} from './extrasOperations';
+import {
 	activateResourceOp,
+	bulkResourceActionOp,
 	closeSiteOp,
 	createResourceOp,
 	createResourceTypeOp,
 	createSiteOp,
 	deactivateResourceOp,
 	deleteResourceHoursOp,
+	deleteResourceOp,
+	deleteResourceTypeOp,
 	getResourceHoursOp,
 	getResourceOp,
 	getResourceTypeOp,
@@ -48,12 +71,72 @@ export function resetResourceTypesScenario(): void {
 }
 
 function json(result: { status: number; body: unknown }) {
+	if (result.status === 204) return new HttpResponse(null, { status: 204 });
 	return HttpResponse.json(result.body as Parameters<typeof HttpResponse.json>[0], {
 		status: result.status,
 	});
 }
 
 export const resourceTypesScenarioHandlers = [
+	http.get('*/booking-forms', ({ request }) => {
+		const q = new URL(request.url).searchParams;
+		return json(listBookingFormsOp({ limit: q.get('limit'), cursor: q.get('cursor') }));
+	}),
+	http.post('*/booking-forms', async ({ request }) =>
+		json(saveBookingFormOp((await request.json()) as BookingFormInput)),
+	),
+	http.get('*/booking-forms/:id', ({ params }) => json(getBookingFormOp(String(params.id)))),
+	http.patch('*/booking-forms/:id', async ({ params, request }) =>
+		json(saveBookingFormOp((await request.json()) as UpdateBookingFormRequest, String(params.id))),
+	),
+	http.delete('*/booking-forms/:id', ({ params }) => json(deleteBookingFormOp(String(params.id)))),
+	http.post('*/booking-forms/:id/publish', async ({ params, request }) =>
+		json(
+			publishBookingFormOp(String(params.id), (await request.json()) as PublishBookingFormRequest),
+		),
+	),
+	http.get('*/resources/:resourceId/booking-form', ({ params }) =>
+		json(getResourceBookingFormOp(String(params.resourceId))),
+	),
+	http.post('*/resources/bulk-action', async ({ request }) =>
+		json(
+			bulkResourceActionOp((await request.json()) as BulkResourceActionRequest, listAllBookings()),
+		),
+	),
+	http.delete('*/resources/:resourceId', ({ params }) =>
+		json(deleteResourceOp(params.resourceId as string, listAllBookings())),
+	),
+	http.delete('*/resource-types/:resourceTypeId', ({ params }) =>
+		json(deleteResourceTypeOp(params.resourceTypeId as string)),
+	),
+	http.get('*/resource-types/:resourceTypeId/sites/:siteId/services', ({ params }) =>
+		json(getResourceTypeServicesOp(String(params.resourceTypeId), String(params.siteId))),
+	),
+	http.put('*/resource-types/:resourceTypeId/sites/:siteId/services', async ({ params, request }) =>
+		json(
+			setResourceTypeServicesOp(
+				String(params.resourceTypeId),
+				String(params.siteId),
+				(await request.json()) as SetResourceTypeServicesRequest,
+			),
+		),
+	),
+
+	http.get('*/extras', ({ request }) => {
+		const url = new URL(request.url);
+		return json(
+			listExtrasOp({
+				limit: url.searchParams.get('limit'),
+				cursor: url.searchParams.get('cursor'),
+			}),
+		);
+	}),
+	http.post('*/extras', async ({ request }) =>
+		json(saveExtraOp((await request.json()) as ExtraInput)),
+	),
+	http.patch('*/extras/:id', async ({ request, params }) =>
+		json(saveExtraOp((await request.json()) as ExtraInput, params.id as string)),
+	),
 	http.get('*/resource-types', async ({ request }) => {
 		await delay(300);
 		const url = new URL(request.url);
@@ -109,7 +192,7 @@ export const resourceTypesScenarioHandlers = [
 	http.patch('*/resources/:resourceId', async ({ params, request }) => {
 		const requestBody = (await request.json()) as UpdateResourceRequest;
 		await delay(300);
-		return json(updateResourceOp(params.resourceId as string, requestBody));
+		return json(updateResourceOp(params.resourceId as string, requestBody, listAllBookings()));
 	}),
 
 	http.post('*/resources/:resourceId/maintenance', async ({ params, request }) => {

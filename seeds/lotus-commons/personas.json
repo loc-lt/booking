@@ -1,0 +1,15 @@
+{
+  "note": "Scenario personas, not login accounts. The local mock treats every booking as guest. No invitations or emails are sent. Use an authenticated backend and explicitly provision equivalent identities to exercise these roles.",
+  "personas": [
+    {"id": "operator", "name": "Building operator", "roles": ["admin"], "expected": "Manage configuration and bookings; base resource prices waived. Operational access is separate from an employee benefit."},
+    {"id": "reception", "name": "Reception colleague", "roles": ["staff"], "scope": "This building only", "expected": "Approve and check in bookings with the permissions of the staff role; base resource prices waived."},
+    {"id": "employee", "name": "Internal employee", "roles": ["employee"], "expected": "Book resources free and enter staff-only wellness rooms. Needs a custom employee role with booking permissions; do not grant operational staff privileges just to waive prices."},
+    {"id": "member", "name": "Standard paying member", "roles": ["member"], "expected": "Can book dedicated desks; pays the same configured base rate as guests. No automatic subscription billing or monthly allowance."},
+    {"id": "premium", "name": "Premium paying member", "roles": ["premium_member"], "expected": "Dedicated desk access is configured in rules. Discounted prices, included hours and credit rollover remain unsupported scenarios."},
+    {"id": "guest", "name": "Walk-in customer", "roles": ["guest"], "expected": "Pays for normal bookable resources; meeting limit two hours, booking window 30 days; cannot book dedicated desks or staff wellness rooms."},
+    {"id": "visitor", "name": "Hosted visitor", "roles": ["guest"], "expected": "Provides host/contact details in the visitor form; approvals and prices still apply. A host sponsorship/billing workflow is not implemented."},
+    {"id": "contractor", "name": "External contractor", "roles": ["guest"], "expected": "Pays guest rates; temporary role expiration, safety clearance and badge access are scenario gaps."},
+    {"id": "expired_member", "name": "Expired subscription", "roles": ["member"], "expected": "Still receives member access unless an external membership system removes the role. Subscription expiry is not automatically enforced."},
+    {"id": "disabled_member", "name": "Disabled account", "roles": ["member"], "expected": "Authenticated backend should deny access when membership is disabled. The mock has no account switcher or membership enforcement."}
+  ]
+}

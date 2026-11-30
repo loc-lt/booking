@@ -17,6 +17,7 @@ import {
 	SelectValue,
 } from '@booking-core/ui';
 import { createMockFileId, mockFileName } from './mock-file-id';
+import { referenceChoices } from './reference-options';
 
 export interface ReferenceOption {
 	value: string;
@@ -140,6 +141,43 @@ export function CustomFieldValueInput({
 					value={typeof value === 'string' ? value : ''}
 				/>
 			);
+
+		case 'multi_reference': {
+			const selected = Array.isArray(value) ? value.map(String) : [];
+			const choices = referenceChoices(field, referenceOptions);
+			const options = [
+				...choices,
+				...selected
+					.filter((item) => !choices.some((option) => option.value === item))
+					.map((item) => ({ value: item, label: `Unavailable resource (${item})` })),
+			];
+			const limit = Math.min(100, field.validation?.maxItems ?? 100);
+			return (
+				<Select
+					multiple
+					items={options}
+					value={selected}
+					onValueChange={(next) => onChange(next?.length ? next : undefined)}
+				>
+					<SelectTrigger id={id} className='w-full'>
+						<SelectValue
+							placeholder={options.length ? 'Select resources…' : 'No resources available'}
+						/>
+					</SelectTrigger>
+					<SelectContent>
+						{options.map((option) => (
+							<SelectItem
+								key={option.value}
+								value={option.value}
+								disabled={!selected.includes(option.value) && selected.length >= limit}
+							>
+								{option.label}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+			);
+		}
 
 		case 'reference': {
 			const targetId = field.validation?.targetResourceTypeId;

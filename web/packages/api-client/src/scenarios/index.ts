@@ -6,8 +6,10 @@ export {
 	availabilityExceptionsScenarioHandlers,
 	resetAvailabilityExceptionsScenario,
 } from './availabilityExceptionsStore';
+export * from './bookingFormsOperations';
 export * from './bookingsOperations';
 export { bookingsScenarioHandlers, resetBookingsScenario } from './bookingsStore';
+export * from './extrasOperations';
 export * from './paymentsOperations';
 export { paymentsScenarioHandlers, resetPaymentsScenario } from './paymentsStore';
 export * from './resourceTypesOperations';

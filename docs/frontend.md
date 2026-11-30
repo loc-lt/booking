@@ -61,6 +61,15 @@ The query client disables `refetchOnWindowFocus` and retries, and treats a query
 - Every new screen adds its tracking events in the same merge request ([analytics.md](analytics.md)).
 - Every `Button` carries an icon (`Icon` from `@booking-core/ui`, leading the label) matching its action — reuse the icon already used for that action elsewhere (e.g. `Check`/`X` for approve/reject, `Plus` for add/create, `Trash` for remove/delete, `Ban` for cancel) rather than picking a new one. Exceptions: a button that is already icon-only (`IconButton`, an avatar trigger, a `size='icon*'` button), and a grid of data-selection buttons standing in for cells (calendar days, availability slots).
 
+Console settings-card shortcuts use `ManagementLink` from `components/management-link.tsx`: a text link with a trailing arrow, consistent hover/focus states, and a `Manage …` label in the card header. Use it for rules, services and blackouts across site, resource-type and resource detail views. Creation/edit buttons use `EditorAction` from `components/editor-action.tsx`: compact outline buttons with a leading Plus/Pencil icon and `Add …`/`Edit …` labels. Put detail actions beside the title and card actions in the header; reuse the same style in site/service pages and the resource sidebar. Form submit and lifecycle buttons keep their existing semantics.
+
+Custom fields use the shared `Select` component for resource references. A
+`multi_reference` definition uses `Select multiple` for its allowed resource types;
+its value editor combines resources from those types into another multiple select,
+honoring the selection limit. Detail views resolve ids to resource names. Missing
+resources remain visible as fallback ids so users can remove stale selections.
+Existing `multi_select` fields continue to use static text options.
+
 ## Mocks
 
 1. Edit `contracts/openapi.yaml` while building the screen.
@@ -120,3 +129,103 @@ The console and member calendars use the selected resource's effective weekly ho
 Operators manage both kinds of exception on **Blackouts & extra openings** (`/blackouts`), scoped to a site, a resource type at a site, or a resource. Removing an extra opening restores the remaining schedule without modifying existing bookings. The shared mock service applies the same opening ranges to availability searches and booking checks.
 
 The member calendar prevents selection, dragging, or resizing into closed periods. Its booking form also validates manually edited times against weekly hours plus extra openings, and disables fully unavailable dates. Schedule queries refresh when the member returns to the tab so console changes are picked up.
+
+## Booking extras
+
+The console **Services** page manages the reusable site catalog: create, edit, activate,
+and deactivate services, items, and equipment reservations. Each resource's **Services**
+card only selects one or more catalog entries; the same entry can be offered on many resources. Members choose extras and quantities, review the combined
+quote, then confirm. Changing the selection or time requires another review. The confirmed
+booking shows its saved extras and total. Shared mock operations use the same selection,
+price-snapshot, conflict, and cancellation behavior for local development.
+
+
+Service defaults are configured in the resource type detail pane for the selected
+site. The resource Services card identifies inherited, added, and excluded entries
+and offers Reset to type defaults. The shared checkbox component is used for multiple
+service selection; the service editor uses the shared Select for kind and equipment.
+The editor explains service requests, items, equipment reservations, maximum quantity
+per booking, and Active. Inactive entries stay visible in configuration so edits do
+not silently remove them. Saving defaults refreshes resource offerings, including
+the effective resource counts on the Services page.
+
+
+Resource and resource-type detail panes expose Edit actions in sheets. Resource edits
+include name, capacity, a shared site Select and the shared custom value editor. Type
+edits reuse the field definition editor with saved keys preserved, storage shape
+controls disabled and Archive for saved fields. Forms initialize from existing data,
+keep original version tokens, surface validation/stale errors and invalidate the
+relevant lists/details after saving. The move explanation describes service defaults
+and schedule handling before save.
+
+Resource details expose an **Active** toggle using the shared Switch component.
+Changes save immediately through the existing activate/deactivate actions. Inactive
+resources stay manageable in the console but cannot accept new bookings or appear
+in availability. Existing bookings remain unchanged. The control disables while
+saving, displays failures, and refreshes resource and availability queries afterward.
+
+
+Resource and resource-type headers include a compact outline Delete action with a
+Trash icon. The shared confirmation dialog names the item and explains history
+retention and dependencies. It remains open on failure, shows `INVALID_TRANSITION`
+reasons and permission/not-found errors, and prevents repeat submission while pending.
+After deletion, selection returns to the parent type or site and lists/availability refresh.
+
+
+## Resource list management
+
+The resource-type detail's final Resources section uses the shared DataTable, Search,
+Select, Checkbox and Switch components. It provides name search, status filtering,
+pagination, per-row Active toggles, page selection and Select all matching across
+pages. Selection is limited to that type at the selected site; changing either filter
+clears it. Name buttons still open resource details. Bulk Activate/Deactivate save
+immediately; Delete confirms the count and scope and explains blocked resources.
+
+Bulk actions send at most 100 ids per request, display progress, refresh lists and
+availability, and report per-resource failures without losing successful changes.
+All mutations and selection controls are disabled while processing. Failed rows remain
+selected where available; a refresh control allows retrying list errors. Bulk actions
+are disabled until all list pages load, including when the 2,000-row safety limit is
+reached. `useAllPages` follows the latest cursor chain and discards obsolete cached
+pages after deletion, preventing duplicate rows or missing selections after refresh.
+
+### Booking forms
+
+Console **Forms** supports search, status filtering, create/edit, duplication, deletion,
+draft saving and explicit publishing. The full-page builder shows one expanded question
+at a time alongside a live preview; mobile provides an edit/preview switch. Validation
+settings are optional disclosures. Select and multi-select options use a single name input
+throughout forms and resource-type editors; `nameToKey` generates new values, and saved
+values stay fixed when renamed. Empty or colliding values block saving with inline feedback.
+Save controls match the page surface, distinguish unsaved edits from unpublished drafts,
+and disable no-op saves. Leaving with unsaved edits prompts for confirmation. The builder
+reuses `FieldDefinitionsEditor` with a fixed booking scope, collapsible summaries and
+ordering controls, and `CustomFieldValuesEditor` for preview. Resource
+attribute editors use a fixed resource scope. All choices use the shared Select.
+Resource/type details have a Booking form card and the common Manage forms shortcut.
+The resource list's Assign form action works across selected pages in batches of 100.
+The form builder also offers an optional Assign form card below the live preview.
+Shared multi-selects choose multiple type defaults and individual resources, with a
+name/site/type filter and site labels to distinguish resources. Assignment requires a
+published form and complete lists. Assign form applies immediately, separately from
+saving or publishing questions; selections replace existing assignments only on those
+targets. Type defaults preserve resource overrides. Resource requests use batches of
+100 and type edits retain version tokens. Progress and per-target failures are shown;
+failed selections remain selected for retry after refreshing query data. Clearing a
+selection never unassigns a form. Navigation guards include unapplied selections and
+in-flight assignments. The desktop preview column scrolls within the space between
+the header and save bar; mobile exposes assignments below its preview.
+
+Member booking loads the resource's effective form before allowing review/confirmation,
+sends its displayed version, shows per-question errors and provides reload on stale
+versions. Changing the resource or published form clears answers. Booking details in
+both apps use the saved form snapshot. Scenario handlers and the shared mock server
+provide the same draft, publishing, inheritance, override and snapshot behavior.
+
+Sample booking forms live in `seeds/booking-forms.json`. Apply them to the running demo
+with `python scripts/seed-booking-forms.py`. The default target is
+`http://localhost:4000/api/v1`; `--api-url` selects another backend. Authenticated targets
+use `BOOKING_API_TOKEN` and `BOOKING_TENANT_ID` from the environment. Three samples are
+published and one remains a draft. Existing forms with matching names are left untouched,
+and no resource assignments are changed. The shared mock server keeps data in memory;
+rerun the command after restarting it.

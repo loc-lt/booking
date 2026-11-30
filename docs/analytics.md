@@ -68,3 +68,32 @@ We build product and UX analytics first, to answer: how many people use our prod
 | `blackout_deleted` | Admin removes a blackout | scope (`site`, `site_resource_type`, or `resource`) | — |
 | `extra_opening_created` | Admin saves an extra opening (`open` availability exception) | scope (`site`, `site_resource_type`, or `resource`), affectedBookingsCount | — |
 | `extra_opening_deleted` | Admin removes an extra opening | scope (`site`, `site_resource_type`, or `resource`) | — |
+| `services_viewed` | Admin opens the reusable services catalog | — | Tenant setup |
+| `service_created` | Admin creates a catalog service | serviceId, siteId, kind | Tenant setup |
+| `service_updated` | Admin edits or changes availability of a catalog service | serviceId, siteId, kind | Tenant setup |
+
+
+Service assignment events:
+
+| Event | When | Properties |
+| --- | --- | --- |
+| `resource_type_services_updated` | Service defaults saved for a type at a site | `resourceTypeId`, `siteId` |
+| `resource_services_updated` | Resource additions/exclusions saved or reset | `resourceId`, `siteId` |
+
+| `resource_updated` | Resource details saved | `resourceId`, `siteId`, `siteChanged` |
+| `resource_booking_status_updated` | Admin enables or disables new bookings for a resource | `resourceId`, `siteId`, `active` |
+| `resource_type_details_updated` | Type name or field definitions saved | `resourceTypeId`, `fieldCount` |
+| `resource_deleted`, `resource_type_deleted` | Admin confirms successful deletion | `id` |
+| `resources_bulk_action_completed` | Selected resources finish a bulk action | `action`, `resourceTypeId`, `siteId`, `selectedCount`, `failedCount` |
+
+| Event | When | Properties |
+| --- | --- | --- |
+| `booking_forms_viewed` | Console Forms page opens | — |
+| `booking_form_saved` | Form draft saved | `formId`, `questionCount` |
+| `booking_form_published` | Form version published | `formId`, `questionCount` |
+| `booking_form_deleted` | Unassigned form deleted | `formId` |
+| `booking_form_assigned` | Resource or type default saved | `scope`, `formId` (or `inherit`/`none`) |
+| `booking_form_targets_assigned` | Form builder finishes assigning selected type defaults and resources | `formId`, `typeCount`, `resourceCount`, `failedCount` |
+
+Bulk form assignments use `resources_bulk_action_completed` with `action=assign_form`.
+Question text and answers are never sent as analytics properties.

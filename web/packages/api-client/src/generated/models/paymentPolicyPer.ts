@@ -16,4 +16,5 @@ export type PaymentPolicyPer =
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const PaymentPolicyPer = {
   booking: "booking",
+  hour: "hour",
 } as const;

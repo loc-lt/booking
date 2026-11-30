@@ -36,6 +36,7 @@ FIELDS = [
 def test_create_returns_the_contract_shape(world):
     body = create_type(world, fields=FIELDS)
     assert set(body) == {
+        "bookingFormId",
         "id",
         "key",
         "label",

@@ -26,11 +26,12 @@ import type {
   NotFoundResponse,
   Payment,
   PaymentList,
-  ReceivePaymentWebhookBody,
+  PaymentWebhookRequest,
   Refund,
   UnauthenticatedResponse,
   Uuid,
   ValidationFailedResponse,
+  WebhookAck,
 } from "../../models";
 
 import { apiFetch } from "../../../client";
@@ -53,7 +54,11 @@ export const getGetPaymentQueryKey = (paymentId?: string) => {
 
 export const getGetPaymentQueryOptions = <
   TData = Awaited<ReturnType<typeof getPayment>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
 >(
   paymentId: string,
   options?: {
@@ -90,7 +95,8 @@ export type GetPaymentQueryResult = NonNullable<
 export type GetPaymentQueryError =
   | UnauthenticatedResponse
   | ForbiddenResponse
-  | NotFoundResponse;
+  | NotFoundResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary Get a payment
@@ -98,7 +104,11 @@ export type GetPaymentQueryError =
 
 export function useGetPayment<
   TData = Awaited<ReturnType<typeof getPayment>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse,
 >(
   paymentId: string,
   options?: {
@@ -143,7 +153,8 @@ export const getMarkPaymentPaidMutationOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | InvalidTransitionResponse,
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -187,7 +198,8 @@ export type MarkPaymentPaidMutationError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | NotFoundResponse
-  | InvalidTransitionResponse;
+  | InvalidTransitionResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary Record a desk payment
@@ -197,7 +209,8 @@ export const useMarkPaymentPaid = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | InvalidTransitionResponse,
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -240,7 +253,10 @@ export const getListPaymentsNeedingReconciliationQueryKey = (
 
 export const getListPaymentsNeedingReconciliationQueryOptions = <
   TData = Awaited<ReturnType<typeof listPaymentsNeedingReconciliation>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ValidationFailedResponse,
 >(
   params?: ListPaymentsNeedingReconciliationParams,
   options?: {
@@ -273,7 +289,8 @@ export type ListPaymentsNeedingReconciliationQueryResult = NonNullable<
 >;
 export type ListPaymentsNeedingReconciliationQueryError =
   | UnauthenticatedResponse
-  | ForbiddenResponse;
+  | ForbiddenResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary Gateway messages needing a human
@@ -281,7 +298,10 @@ export type ListPaymentsNeedingReconciliationQueryError =
 
 export function useListPaymentsNeedingReconciliation<
   TData = Awaited<ReturnType<typeof listPaymentsNeedingReconciliation>>,
-  TError = UnauthenticatedResponse | ForbiddenResponse,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ValidationFailedResponse,
 >(
   params?: ListPaymentsNeedingReconciliationParams,
   options?: {
@@ -329,7 +349,8 @@ export const getMarkRefundSucceededMutationOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | InvalidTransitionResponse,
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -373,7 +394,8 @@ export type MarkRefundSucceededMutationError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | NotFoundResponse
-  | InvalidTransitionResponse;
+  | InvalidTransitionResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary Record a desk refund
@@ -383,7 +405,8 @@ export const useMarkRefundSucceeded = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | NotFoundResponse
-    | InvalidTransitionResponse,
+    | InvalidTransitionResponse
+    | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -403,39 +426,39 @@ export const useMarkRefundSucceeded = <
   return useMutation(mutationOptions);
 };
 /**
- * A payment gateway's own callback for a payment session's outcome (paid, failed, refunded). Unauthenticated like any gateway webhook — the tenant comes from the path, not `X-Tenant-Id`, and the request is verified by the gateway's own signature instead of a bearer token. The body's shape is whatever `gateway` sends, not ours to define.
+ * Called by the payment gateway, not by apps: no JWT and no X-Tenant-Id. The tenant is part of the callback URL registered with the gateway; the body is signed (`X-Signature`: HMAC-SHA256 of the raw body, hex). Every message is stored first and answered 200, duplicates and bad signatures included, so the gateway stops resending; `outcome` says what happened.
 
  * @summary Payment gateway callback
  */
 export const receivePaymentWebhook = (
   gateway: string,
   tenantId: Uuid,
-  receivePaymentWebhookBody: ReceivePaymentWebhookBody,
+  paymentWebhookRequest: PaymentWebhookRequest,
   signal?: AbortSignal,
 ) => {
-  return apiFetch<void>({
+  return apiFetch<WebhookAck>({
     url: `/webhooks/payments/${gateway}/tenants/${tenantId}`,
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    data: receivePaymentWebhookBody,
+    data: paymentWebhookRequest,
     signal,
   });
 };
 
 export const getReceivePaymentWebhookMutationOptions = <
-  TError = ValidationFailedResponse,
+  TError = NotFoundResponse | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof receivePaymentWebhook>>,
     TError,
-    { gateway: string; tenantId: Uuid; data: ReceivePaymentWebhookBody },
+    { gateway: string; tenantId: Uuid; data: PaymentWebhookRequest },
     TContext
   >;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof receivePaymentWebhook>>,
   TError,
-  { gateway: string; tenantId: Uuid; data: ReceivePaymentWebhookBody },
+  { gateway: string; tenantId: Uuid; data: PaymentWebhookRequest },
   TContext
 > => {
   const mutationKey = ["receivePaymentWebhook"];
@@ -449,7 +472,7 @@ export const getReceivePaymentWebhookMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof receivePaymentWebhook>>,
-    { gateway: string; tenantId: Uuid; data: ReceivePaymentWebhookBody }
+    { gateway: string; tenantId: Uuid; data: PaymentWebhookRequest }
   > = (props) => {
     const { gateway, tenantId, data } = props ?? {};
 
@@ -462,26 +485,28 @@ export const getReceivePaymentWebhookMutationOptions = <
 export type ReceivePaymentWebhookMutationResult = NonNullable<
   Awaited<ReturnType<typeof receivePaymentWebhook>>
 >;
-export type ReceivePaymentWebhookMutationBody = ReceivePaymentWebhookBody;
-export type ReceivePaymentWebhookMutationError = ValidationFailedResponse;
+export type ReceivePaymentWebhookMutationBody = PaymentWebhookRequest;
+export type ReceivePaymentWebhookMutationError =
+  | NotFoundResponse
+  | ValidationFailedResponse;
 
 /**
  * @summary Payment gateway callback
  */
 export const useReceivePaymentWebhook = <
-  TError = ValidationFailedResponse,
+  TError = NotFoundResponse | ValidationFailedResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof receivePaymentWebhook>>,
     TError,
-    { gateway: string; tenantId: Uuid; data: ReceivePaymentWebhookBody },
+    { gateway: string; tenantId: Uuid; data: PaymentWebhookRequest },
     TContext
   >;
 }): UseMutationResult<
   Awaited<ReturnType<typeof receivePaymentWebhook>>,
   TError,
-  { gateway: string; tenantId: Uuid; data: ReceivePaymentWebhookBody },
+  { gateway: string; tenantId: Uuid; data: PaymentWebhookRequest },
   TContext
 > => {
   const mutationOptions = getReceivePaymentWebhookMutationOptions(options);

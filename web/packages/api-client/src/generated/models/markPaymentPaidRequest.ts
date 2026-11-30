@@ -6,10 +6,12 @@
 
  * OpenAPI spec version: 1
  */
+import type { MarkPaymentPaidRequestMethod } from "./markPaymentPaidRequestMethod";
 
 /**
  * Records a payment taken outside the gateway, e.g. cash at the desk.
  */
 export interface MarkPaymentPaidRequest {
   note?: string;
+  method?: MarkPaymentPaidRequestMethod;
 }

@@ -6,11 +6,26 @@
 
  * OpenAPI spec version: 1
  */
+import type { ResourceBookingFormMode } from "./resourceBookingFormMode";
 import type { Uuid } from "./uuid";
 import type { ResourceStatus } from "./resourceStatus";
 import type { ResourceCustomFieldValues } from "./resourceCustomFieldValues";
 
 export interface Resource {
+  /** @nullable */
+  effectiveBookingFormId?: string | null;
+  /** Inherit the type default, use a specific form, or ask no questions. */
+  bookingFormMode?: ResourceBookingFormMode;
+  /**
+   * Resource-specific form id when bookingFormMode is form.
+   * @nullable
+   */
+  bookingFormId?: string | null;
+  excludedExtraIds?: Uuid[];
+  additionalExtraIds?: Uuid[];
+  inheritedExtraIds?: Uuid[];
+  /** Effective service IDs after inheritance and exclusions. */
+  extraIds?: Uuid[];
   id: Uuid;
   resourceTypeId: Uuid;
   siteId: Uuid;
@@ -20,4 +35,8 @@ export interface Resource {
   customFieldValues: ResourceCustomFieldValues;
   createdAt: string;
   updatedAt: string;
+  /** Readable code, unique per site, derived from the label. */
+  code?: string;
+  /** @minimum 1 */
+  capacity?: number;
 }
