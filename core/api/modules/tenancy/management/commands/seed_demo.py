@@ -4,10 +4,16 @@
     python manage.py seed_demo --bare --json    # tenant, roles, one site, people; JSON out
     python manage.py seed_demo --tenant-id 0193f4c1-0000-7000-8000-000000000002
 
-People: owner (Minh Anh, owner), staff (Hà, front desk at the first site only), lan and tuan
-(members), guest (Khách). Each signs in with email <slug>-<who>@demo.test and the one random
-password printed per run (POST /auth/login). With DEBUG on, a 12-hour dev token per person
-is printed too (sub = <slug>-<who>; never in production).
+People, one per way of holding a role: owner (Minh Anh), admin (Bảo), staff (Hà, front desk
+at the first site only), staffall (Nam, staff on every site), lan and tuan (members), guest
+(Khách). Each signs in with email <slug>-<who>@demo.test and one password for the whole tenant
+(POST /auth/login): random by default, or fixed with --password (DEBUG only, for demos and
+manual tests). With DEBUG on, a 12-hour dev token per person is printed too (sub =
+<slug>-<who>; never in production).
+
+--with-tenant-b adds a second tenant "<slug>-b" (one site, its owner) and one person, multi
+(Đa công ty), who is a member of both, so tenant isolation and the FE tenant picker can be
+tested. This is the one seeding command: dev.py seed and docs/postman/setup_env.py both call it.
 
 Everything goes through the same service functions as the API, so the demo data obeys the
 same checks, versions and events as data made by hand.
@@ -20,7 +26,7 @@ from typing import Any
 from uuid import UUID
 
 from django.conf import settings
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from kernel.devtokens import NotInDebug, mint
@@ -30,6 +36,7 @@ from modules.identity import service as identity
 from modules.resources import service as resources
 from modules.rules import service as rules
 from modules.tenancy import service as tenancy
+from modules.tenancy.models import Tenant
 from modules.users import service as users
 
 TZ = "Asia/Ho_Chi_Minh"
@@ -37,11 +44,15 @@ TZ = "Asia/Ho_Chi_Minh"
 PEOPLE = [
     # who, display name, role, site index (None = whole tenant)
     ("owner", "Minh Anh", "owner", None),
+    ("admin", "Bảo (quản trị)", "admin", None),
     ("staff", "Hà (lễ tân)", "staff", 0),
+    ("staffall", "Nam (nhân viên)", "staff", None),
     ("lan", "Lan", "member", None),
     ("tuan", "Tuấn", "member", None),
     ("guest", "Khách", "guest", None),
 ]
+# Only with --with-tenant-b: the same user is a member in tenant A and an admin in tenant B.
+MULTI = ("multi", "Đa công ty")
 
 # Check-in opens 30 minutes ahead: a demo can always book "the next slot" and check in.
 CHECK_IN = {"required": True, "opensMinutesBefore": 30, "noShowAfterMinutes": 15}
@@ -168,10 +179,26 @@ class Command(BaseCommand):
         parser.add_argument("--slug", default=None)
         parser.add_argument("--bare", action="store_true", help="No types, resources or rules")
         parser.add_argument("--json", action="store_true", help="Print one JSON object")
+        parser.add_argument(
+            "--password", default=None, help="Fixed password for everyone (DEBUG only)"
+        )
+        parser.add_argument(
+            "--with-tenant-b",
+            action="store_true",
+            help="Also create tenant '<slug>-b' and a person who belongs to both",
+        )
 
     @transaction.atomic
     def handle(self, *args: Any, **o: Any) -> None:
+        if o["password"] and not settings.DEBUG:
+            raise CommandError("--password only runs with DJANGO_DEBUG=true.")
         slug = o["slug"] or f"demo-{secrets.token_hex(3)}"
+        taken = [s for s in (slug, f"{slug}-b" if o["with_tenant_b"] else "") if s]
+        if Tenant.objects.filter(slug__in=taken).exists():
+            raise CommandError(
+                f"A tenant with slug {slug!r} (or {slug + '-b'!r}) already exists. "
+                "Pick another --slug, or run `python scripts/dev.py reset` to start clean."
+            )
         tenant = tenancy.create_tenant(
             slug=slug, name=f"The Rise demo ({slug})", timezone_name=TZ, tenant_id=o["tenant_id"]
         )
@@ -204,7 +231,7 @@ class Command(BaseCommand):
             )
         # One random password for every person of this demo tenant, printed below: they can
         # sign in with POST /auth/login (email <slug>-<who>@demo.test).
-        password = f"Demo-{secrets.token_urlsafe(9)}"
+        password = o["password"] or f"Demo-{secrets.token_urlsafe(9)}"
         people: dict[str, dict[str, str]] = {}
         for who, name, role, site_index in PEOPLE:
             sub = f"{slug}-{who}"
@@ -271,9 +298,13 @@ class Command(BaseCommand):
             )
             out["ruleSetVersion"] = published.version
 
+        if o["with_tenant_b"]:
+            out["tenantB"] = self._tenant_b(tenant.id, slug, password, people)
+
         try:
-            for person in people.values():
-                person["token"] = mint(person["sub"], email=f"{person['sub']}@demo.test")
+            everyone = [*people.values(), *out.get("tenantB", {}).get("people", {}).values()]
+            for person in everyone:
+                person["token"] = mint(person["sub"], email=person["email"])
             out["tokensValidHours"] = 12
         except NotInDebug:
             out["tokens"] = "Run with DJANGO_DEBUG=true (app.settings.local) to print tokens."
@@ -281,6 +312,77 @@ class Command(BaseCommand):
         if o["json"]:
             self.stdout.write(json.dumps(out, indent=2))
             return
+        self._print(out, slug, password)
+
+    def _tenant_b(
+        self, tenant_a: UUID, slug: str, password: str, people: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Tenant B: one site, its owner, and `multi` (member of A, admin of B)."""
+        slug_b = f"{slug}-b"
+        tenant_b = tenancy.create_tenant(
+            slug=slug_b, name=f"The Rise demo ({slug_b})", timezone_name=TZ
+        )
+        activate_tenant(tenant_b.id)
+        users.bootstrap_roles(tenant_id=tenant_b.id)
+        site_b = resources.create_location(
+            tenant_id=tenant_b.id,
+            code="q1",
+            name="The Rise Quận 1 (B)",
+            timezone_name=TZ,
+            address={"city": "Hồ Chí Minh"},
+        )
+        availability.set_weekly_hours(
+            tenant_id=tenant_b.id,
+            location_id=site_b.id,
+            hours={d: [(time(6), time(23))] for d in range(7)},
+        )
+        issuer = settings.JWT["ISSUER"]
+        owner_sub = f"{slug_b}-owner"
+        owner = users.get_or_create_user(
+            issuer=issuer, subject=owner_sub, email=f"{owner_sub}@demo.test", name="Chủ B"
+        )
+        owner_member = users.add_member(
+            tenant_id=tenant_b.id, user_id=owner.id, role_code="owner", display_name="Chủ B"
+        )
+        identity.set_password(owner, password)
+        multi_sub = f"{slug}-{MULTI[0]}"
+        multi = users.get_or_create_user(
+            issuer=issuer, subject=multi_sub, email=f"{multi_sub}@demo.test", name=MULTI[1]
+        )
+        multi_b = users.add_member(
+            tenant_id=tenant_b.id,
+            user_id=multi.id,
+            role_code="admin",
+            display_name=MULTI[1],
+        )
+        activate_tenant(tenant_a)
+        multi_a = users.add_member(
+            tenant_id=tenant_a, user_id=multi.id, role_code="member", display_name=MULTI[1]
+        )
+        identity.set_password(multi, password)
+        people[MULTI[0]] = {
+            "sub": multi_sub,
+            "email": f"{multi_sub}@demo.test",
+            "memberId": str(multi_a.id),
+            "role": "member",
+        }
+        return {
+            "tenantId": str(tenant_b.id),
+            "slug": slug_b,
+            "sites": {"q1": str(site_b.id)},
+            "multiMemberId": str(multi_b.id),
+            "people": {
+                "owner": {
+                    "sub": owner_sub,
+                    "email": f"{owner_sub}@demo.test",
+                    "memberId": str(owner_member.id),
+                    "role": "owner",
+                }
+            },
+        }
+
+    def _print(self, out: dict[str, Any], slug: str, password: str) -> None:
+        people = out["people"]
         self.stdout.write(f"tenantId   {out['tenantId']}  ({slug})")
         for code, sid in out["sites"].items():
             self.stdout.write(f"site {code:<5} {sid}")
@@ -291,7 +393,14 @@ class Command(BaseCommand):
         self.stdout.write(f"password   {password}   (same for everyone below; POST /auth/login)")
         for who, person in people.items():
             self.stdout.write(
-                f"{who:<6} {person['role']:<7} {person['email']:<32} memberId {person['memberId']}"
+                f"{who:<9} {person['role']:<7} {person['email']:<36} memberId {person['memberId']}"
             )
             if "token" in person:
-                self.stdout.write(f"       token {person['token']}")
+                self.stdout.write(f"          token {person['token']}")
+        b = out.get("tenantB")
+        if b:
+            self.stdout.write(f"tenantId   {b['tenantId']}  ({b['slug']})")
+            self.stdout.write(f"site q1    {b['sites']['q1']}")
+            for who, person in b["people"].items():
+                self.stdout.write(f"{who:<9} {person['role']:<7} {person['email']:<36} (tenant B)")
+            self.stdout.write(f"multi is also admin of tenant B (memberId {b['multiMemberId']})")
