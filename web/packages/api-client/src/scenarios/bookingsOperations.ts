@@ -9,10 +9,10 @@ import type {
 	RuleImpactRequest,
 	RuleImpactResult,
 	RuleReason,
-	UpcomingBookingSummary,
 } from '../generated/models';
 import { openingWindowsForDate } from '../opening-windows';
 import { currentOffsetFor, isoStringAtOffset, nowInSiteOffset } from '../timezone';
+import type { UpcomingBookingSummary } from '../upcoming-bookings';
 import { uuidv7 } from '../uuid';
 import { exceptionsCovering } from './availabilityExceptionsOperations';
 import { resolveBookingForm, validateBookingFormRequest } from './bookingFormsOperations';
@@ -585,13 +585,7 @@ export function ruleImpactOp(body: RuleImpactRequest): OperationResult<RuleImpac
 
 	return {
 		status: 200,
-		body: {
-			bookingsInRange: contexts.length,
-			affectedCount,
-			// The contract's impact decision has no `set_price` yet although the backend can
-			// answer it (open item G10); cast until that gap is settled.
-			decision: body.consequence as RuleImpactResult['decision'],
-		},
+		body: { bookingsInRange: contexts.length, affectedCount, decision: body.consequence },
 	};
 }
 

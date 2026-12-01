@@ -13,5 +13,6 @@ export * from './mocks';
 export * from './opening-windows';
 export * from './scenarios';
 export * from './timezone';
+export * from './upcoming-bookings';
 export * from './use-all-pages';
 export * from './uuid';
