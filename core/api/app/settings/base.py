@@ -126,7 +126,7 @@ WORKER = {
 
 # Sign-in (modules/identity, D-003). Access tokens are short; refresh tokens rotate.
 AUTH = {
-    "ACCESS_TTL_SECONDS": int(env("AUTH_ACCESS_TTL_SECONDS", "900")),
+    "ACCESS_TTL_SECONDS": int(env("AUTH_ACCESS_TTL_SECONDS", "86400")),
     "REFRESH_TTL_DAYS": int(env("AUTH_REFRESH_TTL_DAYS", "30")),
     "GUEST_TTL_SECONDS": int(env("AUTH_GUEST_TTL_SECONDS", "7200")),
     "RESET_TTL_SECONDS": int(env("AUTH_RESET_TTL_SECONDS", "3600")),
